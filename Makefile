@@ -15,7 +15,13 @@ CORE_SRCS := \
 	src/drivers/st7789.c \
 	src/platform/host/hal_host.c
 
-.PHONY: all bbs test test-m1 test-m2 clean
+NET_SRCS := \
+	src/storage/flash_store.c \
+	src/viz/qr_code.c \
+	src/net/wifi_manager.c \
+	src/net/http_ws_server.c
+
+.PHONY: all bbs test test-m1 test-m2 test-m3 clean
 
 all: bbs test
 
@@ -30,13 +36,19 @@ src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) scripts/pack_bbs.p
 $(BUILD_DIR)/test_milestone1: $(CORE_SRCS) tests/test_milestone1.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+$(BUILD_DIR)/test_milestone3: src/net/bbs_assets.h $(CORE_SRCS) $(NET_SRCS) tests/test_milestone3.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(CORE_SRCS) $(NET_SRCS) tests/test_milestone3.c -o $@ $(LDFLAGS)
+
 test-m1: $(BUILD_DIR)/test_milestone1
 	./$(BUILD_DIR)/test_milestone1
 
 test-m2: bbs
 	node tests/test_bbs.mjs
 
-test: test-m1 test-m2
+test-m3: $(BUILD_DIR)/test_milestone3
+	./$(BUILD_DIR)/test_milestone3
+
+test: test-m1 test-m2 test-m3
 
 clean:
 	rm -rf $(BUILD_DIR) src/net/bbs_assets.h
