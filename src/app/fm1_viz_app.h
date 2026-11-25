@@ -1,0 +1,42 @@
+#ifndef FM1_VIZ_APP_H
+#define FM1_VIZ_APP_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#include "../core/viz_frame.h"
+#include "../viz/renderer.h"
+#include "../viz/qr_code.h"
+#include "../ui/hw_ui.h"
+#include "../dsp/audio_fft.h"
+#include "../usb/usb_device_viz.h"
+#include "../usb/usb_host_fm1.h"
+#include "../net/wifi_manager.h"
+#include "../net/http_ws_server.h"
+#include "../storage/flash_store.h"
+
+typedef struct {
+    fm1_op_mode_t       mode;
+    fm1_stored_config_t config;
+    viz_frame_t         frame;
+    viz_renderer_t      renderer;
+    hw_ui_t             ui;
+    audio_fft_t         dsp;
+    usb_device_viz_t    usb_dev;
+    usb_host_fm1_t      usb_host;
+    wifi_manager_t      wifi;
+    net_server_t        net_srv;
+    uint16_t            http_port;
+    bool                enable_dac_passthrough;
+    uint32_t            last_ext_telemetry_ms;
+
+    /* Cached QR code for GLO screen */
+    qr_matrix_t         qr_cache;
+    char                qr_cached_url[48];
+} fm1_viz_app_t;
+
+bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrough);
+bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode);
+void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms);
+void fm1_viz_app_shutdown(fm1_viz_app_t *app);
+
+#endif /* FM1_VIZ_APP_H */

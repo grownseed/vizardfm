@@ -1,0 +1,145 @@
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../src/dsp/audio_fft.h"
+#include "../src/usb/usb_host_fm1.h"
+#include "../src/app/fm1_viz_app.h"
+#include "../src/platform/host/hal_host.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static void gen_stereo_sine(int16_t *pcm, size_t frames, double freq_hz, double amp) {
+    for (size_t i = 0; i < frames; i++) {
+        int16_t s = (int16_t)(sin(2.0 * M_PI * freq_hz * (double)i / (double)VIZ_AUDIO_SAMPLE_RATE) * amp);
+        pcm[i * 2] = s;
+        pcm[i * 2 + 1] = s;
+    }
+}
+
+static void test_fixed_point_fft_and_sync_delay(void) {
+    audio_fft_t dsp;
+    audio_fft_init(&dsp);
+
+    int16_t pcm[VIZ_FFT_SIZE * 2];
+
+    /* 1. Feed low-frequency 375 Hz sine (bin 2 @ 48kHz/256) -> energy in low bands */
+    gen_stereo_sine(pcm, VIZ_FFT_SIZE, 375.0, 22000.0);
+    assert(audio_fft_process_pcm(&dsp, pcm, VIZ_FFT_SIZE, 0));
+    viz_frame_t f_lo;
+    viz_frame_init(&f_lo);
+    audio_fft_fill_frame(&dsp, &f_lo, 0);
+    assert(f_lo.rms > 150);
+    assert(f_lo.bands[1] > 80);
+    assert(f_lo.bands[1] > f_lo.bands[13] * 3);
+    assert(f_lo.beat_pulse > 80); /* Silence -> loud low tone triggers onset */
+
+    /* 2. Feed high-frequency 6000 Hz sine (bin 32 @ 48kHz/256) -> energy in upper-mid/high bands */
+    gen_stereo_sine(pcm, VIZ_FFT_SIZE, 6000.0, 22000.0);
+    assert(audio_fft_process_pcm(&dsp, pcm, VIZ_FFT_SIZE, 0));
+    viz_frame_t f_hi;
+    viz_frame_init(&f_hi);
+    audio_fft_fill_frame(&dsp, &f_hi, 0);
+    assert(f_hi.bands[9] > 60 || f_hi.bands[10] > 60);
+
+    /* 3. Sync delay ring buffer: push 10 distinct RMS frames and read back 80ms (~5 frames) ago */
+    audio_fft_init(&dsp);
+    uint8_t dummy_bands[16] = {0};
+    for (uint8_t i = 1; i <= 10; i++) {
+        dummy_bands[0] = (uint8_t)(i * 20);
+        audio_fft_push_external(&dsp, dummy_bands, (uint8_t)(i * 20), 0);
+    }
+    viz_frame_t f_now, f_delayed;
+    viz_frame_init(&f_now);
+    viz_frame_init(&f_delayed);
+    audio_fft_fill_frame(&dsp, &f_now, 0);
+    audio_fft_fill_frame(&dsp, &f_delayed, 80); /* 80 / 16 = 5 frames back -> i = 5 -> rms 100 */
+    assert(f_now.rms == 200);
+    assert(f_delayed.rms == 100);
+}
+
+static void test_standalone_usb_host_boot_and_mode_switching(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->use_sim_time = true;
+    hs->sim_time_ms = 500;
+
+    /* Scenario A: 0V VBUS on boot, no override held -> Mode 1 (USB Host Standalone, Wi-Fi OFF) */
+    hs->vbus_present = false;
+    static fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, true));
+    assert(app.mode == FM1_MODE_USB_HOST_STANDALONE);
+    assert(hs->usb_host_active == true);
+    assert(hs->wifi_state == HAL_WIFI_OFF);
+    assert(hs->dac_active == true);
+
+    /* Inject UAC1 PCM from FM-1 (A) -> local FFT + CS4344 DAC pass-through */
+    int16_t pcm[VIZ_FFT_SIZE * 2];
+    gen_stereo_sine(pcm, VIZ_FFT_SIZE, 375.0, 20000.0);
+    usb_host_fm1_on_audio(&app.usb_host, pcm, VIZ_FFT_SIZE);
+    assert(hs->dac_frames_written == VIZ_FFT_SIZE);
+    assert(app.dsp.frames_analyzed == 1);
+
+    /* Inject MIDI Note On & 24-PPQN MIDI Clock from FM-1 (A) */
+    uint8_t note_on[3] = { 0x90, 60, 120 };
+    usb_host_fm1_on_midi(&app.usb_host, note_on, 3);
+    assert(app.usb_host.last_note == 60 && app.usb_host.last_velocity == 120);
+
+    uint8_t clk = 0xF8;
+    for (int i = 0; i < 48; i++) {
+        hs->sim_time_ms += 20; /* 24 ticks * 20ms = 480ms/beat -> 125 BPM */
+        usb_host_fm1_on_midi(&app.usb_host, &clk, 1);
+    }
+    assert(app.usb_host.detected_bpm == 125);
+
+    /* Step main loop -> renders 240x240 TFT, flushes ST7789, updates LEDs */
+    fm1_viz_app_step(&app, hs->sim_time_ms);
+    assert(app.frame.rms > 100);
+    assert(hs->display_flushes == 1);
+    assert(hs->led_commits == 1);
+
+    /* Scenario B: Live switch from Mode 1 -> Mode 3 (SoftAP) enforcing mutual exclusion */
+    assert(fm1_viz_app_switch_mode(&app, FM1_MODE_WIFI_SOFTAP));
+    assert(app.mode == FM1_MODE_WIFI_SOFTAP);
+    assert(hs->usb_host_active == false);
+    assert(hs->dac_active == false);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+    assert(hs->usb_device_active == true);
+    assert(app.net_srv.running == true);
+
+    /* Open GLO screen and verify QR code renders cleanly onto 240x240 framebuffer */
+    app.ui.screen = UI_SCREEN_GLO_SYSTEM;
+    fm1_viz_app_step(&app, hs->sim_time_ms + 16);
+    assert(app.qr_cache.size == 25);
+
+    /* Scenario C: Save Wi-Fi creds & switch sequentially to Mode 2 (STA) */
+    assert(flash_store_save_wifi_creds("StudioNet", "pw123"));
+    flash_store_load_config(&app.config);
+    hs->sta_should_succeed = true;
+    assert(fm1_viz_app_switch_mode(&app, FM1_MODE_WIFI_STA));
+    assert(app.mode == FM1_MODE_WIFI_STA);
+    assert(hs->wifi_state == HAL_WIFI_STA_CONNECTED);
+    assert(strcmp(app.wifi.url_str, "http://fm1-viz.local") == 0);
+
+    fm1_viz_app_shutdown(&app);
+
+    /* Scenario D: 0V VBUS on boot WITH GLO wireless override held -> Wireless mode (SoftAP/STA) */
+    hal_host_reset();
+    hs = hal_host_state();
+    hs->vbus_present = false;
+    hs->next_input.buttons_state = (1u << BTN_GLO);
+    assert(fm1_viz_app_init(&app, 0, true));
+    assert(app.mode == FM1_MODE_WIFI_SOFTAP);
+    assert(hs->usb_host_active == false);
+    fm1_viz_app_shutdown(&app);
+}
+
+int main(void) {
+    test_fixed_point_fft_and_sync_delay();
+    test_standalone_usb_host_boot_and_mode_switching();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, sync delay, USB Host Mode 1, Mode 2/3 switching)\n");
+    return 0;
+}
