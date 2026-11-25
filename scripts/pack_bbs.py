@@ -21,6 +21,7 @@ OUT_H = os.path.join(ROOT, "src", "net", "bbs_assets.h")
 MODULES = [
     "protocol.js",
     "mediabunny.js",
+    "fmviz_world.js",
     "renderer.js",
     "io.js",
     "app.js",
@@ -192,8 +193,8 @@ def main() -> int:
         f.write(header)
 
     print(f"Packed BBS (+User Guide): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
-    if len(gz_bytes) > 45 * 1024:
-        print("WARNING: Gzipped BBS exceeds 45 kB target!", file=sys.stderr)
+    if len(gz_bytes) > 64 * 1024:
+        print("WARNING: Gzipped BBS exceeds 64 kB target!", file=sys.stderr)
         return 1
     return 0
 

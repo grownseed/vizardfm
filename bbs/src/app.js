@@ -6,6 +6,7 @@ import { CTRL_SUBTYPE, VIZ_FLAG, packRgb565 } from './protocol.js';
 import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
+import { HORIZON_FACTORY_PRESETS, formatHorizonParam } from './fmviz_world.js';
 import { AudioHub, Fm1Transport } from './io.js';
 import {
   Output, Mp4OutputFormat, CanvasSource, AudioSampleSource,
@@ -276,6 +277,22 @@ function buildPresetPayload() {
   };
 }
 
+function formatKnobVal(pidx, val) {
+  return state.sceneId === 5 ? formatHorizonParam(pidx, val) : String(val);
+}
+
+function loadFactoryPreset(preset) {
+  state.sceneId = preset.sceneId;
+  state.paletteId = preset.paletteId;
+  state.params = [...preset.params];
+  state.flags = preset.flags;
+  controlDirtyMask |= 7;
+  $('preset-name').value = preset.name.toUpperCase();
+  $('preset-slot').value = String(preset.slot);
+  showToast(`Preset: ${preset.name}`, 1500);
+  syncUiFromState();
+}
+
 function renderKnobsDeck() {
   const edit = isEditActive();
   const labels = SCENE_PARAM_LABELS[state.sceneId % SCENE_PARAM_LABELS.length];
@@ -301,7 +318,7 @@ function renderKnobsDeck() {
       sl.min = '0';
       sl.max = '255';
       sl.value = String(cur);
-      valEl.textContent = String(cur);
+      valEl.textContent = formatKnobVal(pidx, cur);
     }
   }
 }
@@ -349,7 +366,17 @@ function syncUiFromState() {
 
   for (let i = 0; i < SCENE_NAMES.length; i++) {
     const sk = $(`scene-key-${i}`);
-    if (sk) sk.classList.toggle('active', state.sceneId === i);
+    if (!sk) continue;
+    if (state.sceneBank === 1 && i < HORIZON_FACTORY_PRESETS.length) {
+      const fp = HORIZON_FACTORY_PRESETS[i];
+      sk.innerHTML = `${i + 1} ${fp.name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
+      sk.title = `Bank 2 Preset ${i + 1}: ${fp.name} [${i + 1}]`;
+      sk.classList.toggle('active', state.sceneId === fp.sceneId && state.params[0] === fp.params[0] && state.params[2] === fp.params[2] && state.params[3] === fp.params[3]);
+    } else {
+      sk.innerHTML = `${i + 1} ${SCENE_NAMES[i].split(' ')[0]} <kbd>${i + 1}</kbd>`;
+      sk.title = `Scene ${i + 1}: ${SCENE_NAMES[i]} [${i + 1}]`;
+      sk.classList.toggle('active', state.sceneId === i);
+    }
   }
   updateGloSummary();
 }
@@ -404,13 +431,13 @@ function initUi() {
         const pidx = state.knobPage * 4 + k;
         state.params[pidx] = v;
         controlDirtyMask |= 2;
-        $(`knob-val-${k}`).textContent = String(v);
+        $(`knob-val-${k}`).textContent = formatKnobVal(pidx, v);
       }
     };
     knobsBox.appendChild(cell);
   }
 
-  // Lower keys: 1-press scene hot-select (1..6)
+  // Lower keys: Bank 1 = scene hot-select (1..7); Bank 2 = Horizon World factory presets (1..6)
   const sceneKeysRow = $('scene-keys-row');
   SCENE_NAMES.forEach((name, i) => {
     const b = document.createElement('button');
@@ -418,9 +445,24 @@ function initUi() {
     b.className = 'key-btn';
     b.title = `Scene ${i + 1}: ${name} [${i + 1}]`;
     b.innerHTML = `${i + 1} ${name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
-    b.onclick = () => setScene(i);
+    b.onclick = () => {
+      if (state.sceneBank === 1 && i < HORIZON_FACTORY_PRESETS.length) loadFactoryPreset(HORIZON_FACTORY_PRESETS[i]);
+      else setScene(i);
+    };
     sceneKeysRow.appendChild(b);
   });
+
+  // Horizon World Factory Presets quick buttons inside Preset Designer modal
+  const fpRow = $('factory-presets-row');
+  if (fpRow) {
+    HORIZON_FACTORY_PRESETS.forEach((fp) => {
+      const b = document.createElement('button');
+      b.className = 'step-btn';
+      b.textContent = `${fp.slot + 1}. ${fp.name}`;
+      b.onclick = () => loadFactoryPreset(fp);
+      fpRow.appendChild(b);
+    });
+  }
 
   // Upper 15 keys: momentary VJ stingers (pointerdown/up + keyboard hold)
   const stingerRow = $('stinger-keys-row');
@@ -538,7 +580,7 @@ function initUi() {
   $('btn-shader-apply').onclick = () => {
     const ok = engine.compileCustomShader($('glsl-code').value);
     $('shader-err').textContent = ok ? 'Compiled OK — Streaming 60x60 preview to FM-1 (B)' : engine.glError;
-    if (ok) setScene(5);
+    if (ok) setScene(6);
   };
 
   $('btn-preset-open').onclick = () => $('modal-preset').classList.toggle('hidden');
@@ -622,7 +664,11 @@ function initUi() {
     }
     if (e.repeat && k !== '-' && k !== '=') return;
 
-    if (k >= '1' && k <= String(SCENE_NAMES.length)) { setScene(Number(k) - 1); }
+    if (k >= '1' && k <= String(SCENE_NAMES.length)) {
+      const idx = Number(k) - 1;
+      if (state.sceneBank === 1 && idx < HORIZON_FACTORY_PRESETS.length) loadFactoryPreset(HORIZON_FACTORY_PRESETS[idx]);
+      else setScene(idx);
+    }
     else if (e.key === '[') { setScene(state.sceneId - 1); }
     else if (e.key === ']') { setScene(state.sceneId + 1); }
     else if (e.key === ',') { setPalette(state.paletteId - 1); }
@@ -688,7 +734,7 @@ function frameLoop(nowMs) {
     if (state.flags & VIZ_FLAG.SEQ_AUTO) {
       const beatsPerCycle = Math.max(1, state.globals.cycleBars) * 4;
       if (beatCount % beatsPerCycle === 0) {
-        setScene((state.sceneId + 1) % 5);
+        setScene((state.sceneId + 1) % 6);
       }
     }
   }
@@ -713,7 +759,7 @@ function frameLoop(nowMs) {
   controlDirtyMask = 0;
 
   // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active
-  if (state.sceneId === 5 && (nowMs - lastPreviewSentMs) >= 66) {
+  if (state.sceneId === 6 && (nowMs - lastPreviewSentMs) >= 66) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }

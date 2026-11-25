@@ -2,6 +2,7 @@
 // Mirrors all 5 C scenes + custom browser shaders + 60x60 indexed preview downsampler
 
 import { VIZ_FLAG, packRgb565 } from './protocol.js';
+import { HorizonWorldEngine } from './fmviz_world.js';
 
 export const BUILTIN_PALETTES = [
   { name: 'DX7 Teal/Olive', stops: [[10,14,12],[22,52,46],[36,128,114],[134,166,92],[230,240,195]] },
@@ -17,6 +18,7 @@ export const SCENE_NAMES = [
   'Atari C240',
   'LZX Rasterizer',
   'DX7 Wireframe',
+  'Horizon World',
   'Custom GLSL Shader',
 ];
 
@@ -26,6 +28,7 @@ export const SCENE_PARAM_LABELS = [
   ['Width', 'Height', 'Rings', 'Trails', 'Cycle', 'Shape', 'Bold', 'Pulse'],
   ['Warp', 'Lines', 'Poster', 'Key', 'Feedback', 'Scroll', 'Freq', 'Sync'],
   ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Attack', 'Decay', 'Release'],
+  ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Backdrop'],
   ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
 ];
 
@@ -104,6 +107,7 @@ export class VizEngine {
     this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, stops: p.stops.map((c) => [...c]) }));
     this.frameCount = 0;
     this.lfoPhase = 0;
+    this.horizon = new HorizonWorldEngine();
     this.customGlsl = DEFAULT_CUSTOM_GLSL;
     if (this.gl) this.compileCustomShader(this.customGlsl);
     this.resize();
@@ -190,9 +194,11 @@ export class VizEngine {
 
     const trails = !!(state.flags & VIZ_FLAG.FX_TRAILS) || !!(state.stingers & (1 << 11));
 
-    if (state.sceneId === 5 && this.gl && this.glProg) {
+    if (state.sceneId === 6 && this.gl && this.glProg) {
       this.renderCustomGlsl(bands, rms, beat, params, timeSec);
       ctx.drawImage(this.glCanvas, 0, 0, W, H);
+    } else if (state.sceneId === 5) {
+      this.horizon.render(ctx, W, H, (t) => paletteToCss(pal, t, 1), state, bands, beat, state.params, timeSec);
     } else {
       // Background fade / trails
       if (trails) {

@@ -273,9 +273,22 @@ void hw_ui_process_input(hw_ui_t *ui,
     uint32_t key_pressed  = in->keys_state & ~ui->prev_keys;
     uint32_t key_released = ~in->keys_state & ui->prev_keys;
 
-    /* Lower 12 keys (0..11): 1-press scene hot-select across banks of 12 */
+    /* Lower 12 keys (0..11): Bank 1 = 1-press scene hot-select; Bank 2 = recall saved/factory preset slots 0..11 */
     for (uint8_t k = 0; k < FM1_LOWER_KEYS_COUNT; k++) {
         if (key_pressed & (1u << k)) {
+            if (ui->scene_bank > 0u && ui->cb.on_load_preset) {
+                char pname[24] = {0};
+                if (ui->cb.on_load_preset(k, frame, pname, sizeof(pname), ui->cb.ctx)) {
+                    emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+                    emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
+                    emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+                    for (uint8_t p = 0; p < 8u; p++) {
+                        emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
+                    }
+                    hw_ui_show_toast(ui, "PRESET LOAD", pname[0] ? pname : "SLOT", now_ms);
+                    continue;
+                }
+            }
             uint8_t target = (uint8_t)(ui->scene_bank * 12u + k);
             frame->scene_id = (uint8_t)(target % viz_scenes_count());
             emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);

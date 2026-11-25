@@ -9,6 +9,9 @@ import {
 import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
 } from '../bbs/src/mediabunny.js';
+import {
+  HORIZON_FACTORY_PRESETS, formatHorizonParam,
+} from '../bbs/src/fmviz_world.js';
 
 // 1. Telemetry packet exact layout & CRC16
 const state = {
@@ -106,12 +109,24 @@ assert.equal(arm.state, 'ARMED');
 assert.equal(stops, 1);
 assert.equal(lastRearmed, true);
 
-// 8. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
+// 8. Verify Horizon World layer mapping (None + 4 choices on all layers) & factory presets
+assert.equal(formatHorizonParam(0, 0), 'None');
+assert.equal(formatHorizonParam(0, 76), 'Muscle Car');
+assert.equal(formatHorizonParam(0, 228), 'Motorbike');
+assert.equal(formatHorizonParam(1, 0), 'None');
+assert.equal(formatHorizonParam(2, 0), 'None');
+assert.equal(formatHorizonParam(3, 0), 'None');
+assert.equal(formatHorizonParam(4, 0), 'None');
+assert.equal(formatHorizonParam(4, 224), '3D Mesh');
+assert.equal(HORIZON_FACTORY_PRESETS.length, 6);
+
+// 9. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
 const gz = fs.readFileSync('build/bbs.html.gz');
-assert.ok(gz.length > 2000 && gz.length < 42 * 1024, `Unexpected gzipped size: ${gz.length}`);
+assert.ok(gz.length > 2000 && gz.length < 64 * 1024, `Unexpected gzipped size: ${gz.length}`);
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
+assert.ok(html.includes('Horizon World') && html.includes('id="factory-presets-row"'), 'Missing Horizon World scene or factory presets in BBS');
 for (const id of ['btn-fx', 'btn-env', 'btn-lfo', 'btn-arp', 'btn-seq', 'btn-play', 'btn-tap', 'btn-edit', 'btn-save', 'btn-home', 'btn-glo', 'btn-oct-minus', 'btn-oct-plus', 'btn-select-page', 'master-gain']) {
   assert.ok(html.includes(`id="${id}"`), `Missing FM-1 control ${id} in BBS`);
 }

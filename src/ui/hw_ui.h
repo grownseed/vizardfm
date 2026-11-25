@@ -28,6 +28,7 @@ typedef void (*ui_ctrl_emit_cb_t)(const viz_ctrl_pkt_t *evt, void *ctx);
 typedef struct {
     ui_ctrl_emit_cb_t on_ctrl_event;
     void (*on_save_preset)(uint8_t slot, void *ctx);
+    bool (*on_load_preset)(uint8_t slot, viz_frame_t *frame, char *name_out, size_t name_cap, void *ctx);
     void (*on_mode_change_req)(fm1_op_mode_t new_mode, void *ctx);
     void (*on_global_cfg_changed)(const viz_global_cfg_t *cfg, void *ctx);
     void (*on_draw_qr)(uint16_t *fb, int x, int y, int size, const char *url, void *ctx);

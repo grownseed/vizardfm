@@ -26,5 +26,6 @@ bool flash_store_save_wifi_creds(const char *ssid, const char *pass);
 bool flash_store_load_preset(uint8_t slot, viz_user_preset_t *out);
 bool flash_store_save_preset(const viz_user_preset_t *preset);
 bool flash_store_snapshot_frame(uint8_t slot, const viz_frame_t *frame, const char *name);
+void flash_store_seed_factory_presets(void);
 
 #endif /* FM1_FLASH_STORE_H */

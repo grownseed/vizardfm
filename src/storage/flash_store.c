@@ -119,3 +119,40 @@ bool flash_store_snapshot_frame(uint8_t slot, const viz_frame_t *frame, const ch
     snprintf(p.name, sizeof(p.name), "%s", name ? name : "SNAPSHOT");
     return flash_store_save_preset(&p);
 }
+
+/* Pre-populate empty flash slots 0..5 with curated Horizon World factory presets */
+void flash_store_seed_factory_presets(void) {
+    static const struct {
+        const char *name;
+        uint8_t palette_id;
+        uint8_t params[8];
+        uint8_t flags;
+    } k_factory[VIZ_FACTORY_PRESETS] = {
+        /* K1:Main K2:BG K3:Land K4:Sky K5:Viz K6:Speed K7:Opac K8:Backdrop */
+        { "OUTRUN CRUISE",  0, {  76,  76,  76,  76, 224, 128, 216, 196 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "RAINY GROOVE",   3, { 128, 128, 128, 128,  96, 112, 216,  52 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "SPACE COWBOY",   2, { 178, 178, 228, 178, 160, 120, 180, 240 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_LFO_DRIFT  },
+        { "NEON MOTORBIKE", 3, { 228, 228, 128, 228, 224, 168, 200, 156 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "COASTAL DRIFT",  1, {  76,  76, 178,  76, 160, 108, 216, 120 }, VIZ_FLAG_FX_TRAILS },
+        { "PURE HORIZON",   1, {   0,   0,  76, 178, 224,  96, 170,  16 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+    };
+
+    for (uint8_t i = 0; i < VIZ_FACTORY_PRESETS; i++) {
+        viz_user_preset_t existing;
+        if (flash_store_load_preset(i, &existing)) continue; /* Never overwrite user presets */
+        viz_user_preset_t p;
+        memset(&p, 0, sizeof(p));
+        p.slot_id    = i;
+        p.scene_id   = VIZ_SCENE_HORIZON;
+        p.palette_id = k_factory[i].palette_id;
+        memcpy(p.params, k_factory[i].params, sizeof(p.params));
+        p.flags      = k_factory[i].flags;
+        p.lfo_rate   = 64;
+        p.lfo_depth  = 96;
+        p.lfo_target_mask = 0x05;
+        const viz_palette_t *pal = viz_palette_get(p.palette_id);
+        memcpy(p.custom_pal, pal->colors, sizeof(p.custom_pal));
+        snprintf(p.name, sizeof(p.name), "%s", k_factory[i].name);
+        flash_store_save_preset(&p);
+    }
+}

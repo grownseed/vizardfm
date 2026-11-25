@@ -85,6 +85,24 @@ static void on_ui_save_preset(uint8_t slot, void *ctx) {
     flash_store_snapshot_frame(slot, &app->frame, name);
 }
 
+static bool on_ui_load_preset(uint8_t slot, viz_frame_t *frame, char *name_out, size_t name_cap, void *ctx) {
+    (void)ctx;
+    viz_user_preset_t p;
+    if (!flash_store_load_preset(slot, &p)) return false;
+    frame->scene_id = p.scene_id;
+    if (p.palette_id == 0x80u) {
+        uint8_t user_slot = (uint8_t)(p.slot_id % (VIZ_MAX_PALETTES - VIZ_BUILTIN_PALETTES));
+        viz_palette_set_user(user_slot, p.name, p.custom_pal);
+        frame->palette_id = (uint8_t)(VIZ_BUILTIN_PALETTES + user_slot);
+    } else {
+        frame->palette_id = p.palette_id;
+    }
+    memcpy(frame->params, p.params, sizeof(frame->params));
+    frame->flags = p.flags;
+    if (name_out && name_cap) snprintf(name_out, name_cap, "%s", p.name);
+    return true;
+}
+
 static void on_ui_mode_req(fm1_op_mode_t new_mode, void *ctx) {
     fm1_viz_app_t *app = (fm1_viz_app_t *)ctx;
     fm1_viz_app_switch_mode(app, new_mode);
@@ -184,6 +202,9 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
     audio_fft_init(&app->dsp);
     wifi_manager_init(&app->wifi);
 
+    /* Seed factory Horizon World presets into empty slots (never overwrites user saves) */
+    flash_store_seed_factory_presets();
+
     /* Load saved user presets' custom palettes into palette table */
     for (uint8_t slot = 0; slot < (VIZ_MAX_PALETTES - VIZ_BUILTIN_PALETTES); slot++) {
         viz_user_preset_t p;
@@ -195,6 +216,7 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
     hw_ui_callbacks_t uicb = {
         .on_ctrl_event         = on_ui_ctrl_event,
         .on_save_preset        = on_ui_save_preset,
+        .on_load_preset        = on_ui_load_preset,
         .on_mode_change_req    = on_ui_mode_req,
         .on_global_cfg_changed = on_ui_global_cfg,
         .on_draw_qr            = on_ui_draw_qr,

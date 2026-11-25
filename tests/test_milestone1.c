@@ -134,6 +134,22 @@ static void test_renderer_and_all_scenes(void) {
         assert(non_zero > 200);
     }
 
+    /* Test Horizon World across all 5 layer choices including None + 4 options each */
+    f.scene_id = VIZ_SCENE_HORIZON;
+    for (uint8_t opt = 0; opt < 5u; opt++) {
+        uint8_t v = (uint8_t)(opt * 52u + 10u);
+        f.params[0] = v; f.params[1] = v; f.params[2] = v; f.params[3] = v;
+        f.params[4] = (uint8_t)((opt & 3u) * 64u + 16u);
+        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 40u);
+        gfx_clear(r.framebuffer, 0);
+        viz_renderer_render_frame(&r, &f, 0, 160, 200 + opt * 16);
+        if (opt > 0u) {
+            uint32_t nz = 0;
+            for (int i = 0; i < VIZ_DISP_PIXELS; i++) if (r.framebuffer[i] != 0) nz++;
+            assert(nz > 500);
+        }
+    }
+
     /* Verify 4-way kaleidoscope symmetry */
     viz_frame_set_symmetry(&f, VIZ_SYM_4WAY);
     f.scene_id = 0;

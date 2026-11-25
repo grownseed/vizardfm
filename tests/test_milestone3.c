@@ -76,6 +76,13 @@ static void test_flash_store(void) {
     /* Corrupt preset flash byte -> CRC must reject */
     hal_host_state()->flash_presets[5 * sizeof(viz_user_preset_t) + 10] ^= 0xFF;
     assert(!flash_store_load_preset(5, &loaded));
+
+    /* Factory preset seeding populates empty slots without overwriting user saves */
+    assert(flash_store_snapshot_frame(1, &f, "USER KEEP"));
+    flash_store_seed_factory_presets();
+    assert(flash_store_load_preset(0, &loaded) && loaded.scene_id == VIZ_SCENE_HORIZON);
+    assert(flash_store_load_preset(5, &loaded) && loaded.scene_id == VIZ_SCENE_HORIZON);
+    assert(flash_store_load_preset(1, &loaded) && strcmp(loaded.name, "USER KEEP") == 0);
 }
 
 static void test_qr_code(void) {

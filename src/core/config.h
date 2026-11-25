@@ -42,11 +42,13 @@
 #define VIZ_SYNC_DELAY_MAX_MS   250
 
 /* Scene / palette / preset capacities */
-#define VIZ_BUILTIN_SCENES      5
-#define VIZ_SCENE_BBS_PREVIEW   5   /* Dedicated slot for browser custom shader preview */
+#define VIZ_BUILTIN_SCENES      6
+#define VIZ_SCENE_HORIZON       5   /* Composable 5-layer retro-phosphor parallax world */
+#define VIZ_SCENE_BBS_PREVIEW   6   /* Dedicated slot for browser custom shader preview */
 #define VIZ_MAX_SCENES          24  /* 2 banks of 12 scenes */
 #define VIZ_BUILTIN_PALETTES    5
 #define VIZ_MAX_USER_PRESETS    24
+#define VIZ_FACTORY_PRESETS     6
 #define VIZ_MAX_PALETTES        16
 
 /* Audio / DSP constants */
