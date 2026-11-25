@@ -1,0 +1,73 @@
+name: CI Build & Test
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - dev
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build Firmware, Pack BBS & Run Test Suites
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure build toolchain (gcc, make, python3, node)
+        run: |
+          if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+            if command -v apt-get >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              (command -v sudo >/dev/null 2>&1 && sudo apt-get update || apt-get update)
+              (command -v sudo >/dev/null 2>&1 && sudo apt-get install -y --no-install-recommends build-essential python3 nodejs || apt-get install -y --no-install-recommends build-essential python3 nodejs)
+            fi
+          fi
+          gcc --version | head -n 1
+          python3 --version
+          node --version
+
+      - name: Pack self-hosted gzipped BBS & User Guide
+        run: make bbs
+
+      - name: Build host emulator & WL82 target compile-check
+        run: |
+          make emulator
+          make wl82-check
+
+      - name: Run all milestone test suites (M1–M4)
+        run: make test
+
+      - name: Cross-compile WL82 firmware (when pi32v2 toolchain & WL82_SDK_DIR are configured)
+        env:
+          WL82_SDK_DIR: ${{ vars.WL82_SDK_DIR }}
+        run: |
+          if [ -n "${WL82_SDK_DIR}" ] && [ -d "${WL82_SDK_DIR}" ] && command -v pi32v2-lto-gcc >/dev/null 2>&1; then
+            echo "Found WL82 SDK and pi32v2-lto-gcc — cross-compiling AC7911B firmware..."
+            make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR}"
+          else
+            echo "Skipping full pi32v2 cross-link (set repo variable WL82_SDK_DIR on a wl82-enabled runner to enable)."
+          fi
+
+      - name: Package distributable artifacts
+        run: |
+          make dist
+          ls -lh build/dist build/fm1-viz-dist.tar.gz
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: fm1-viz-build-${{ github.sha }}
+          path: |
+            build/fm1-viz-dist.tar.gz
+            build/dist/SHA256SUMS.txt
+            build/bbs.html.gz
+            build/fm1_viz_host
+          retention-days: 14

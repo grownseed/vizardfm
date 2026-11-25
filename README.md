@@ -55,3 +55,16 @@ Run FM-1 (B) locally on Linux and open the self-hosted gzipped BBS app in your b
    ```
 2. Add `src/` (excluding `src/platform/host/`) to your `wl82` SDK application build with `-DFM1_TARGET_WL82=1` and call `fm1_viz_main()` from your `wl82` application task.
 3. Map board-specific encoder/key-matrix/LED GPIO pins in `src/platform/wl82/hal_wl82.c` and register USB Product String `"FM-1 VIZ"` in the `wl82` USB descriptor table.
+4. Or run directly via `Makefile`:
+   ```bash
+   # Compile-check all FM1_TARGET_WL82=1 sources locally against SDK interface stubs
+   make wl82-check
+
+   # Cross-compile against a local JieLi AC7911B wl82 SDK & pi32v2 toolchain
+   make firmware-wl82 WL82_SDK_DIR=/path/to/ac791n_wl82_sdk
+   ```
+
+## Gitea Actions CI / Automated Releases
+
+* [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml): Runs on every push and PR — packs `bbs.html.gz`, builds `fm1_viz_host`, compile-checks all `FM1_TARGET_WL82=1` sources (`make wl82-check`), executes all 4 milestone test suites (`make test`), optionally cross-compiles `libfm1_viz_wl82.a` when repository variable `WL82_SDK_DIR` and `pi32v2-lto-gcc` are present on the runner, and uploads `fm1-viz-dist.tar.gz`.
+* [`.gitea/workflows/release.yml`](.gitea/workflows/release.yml): Runs on `v*` tags or manual `workflow_dispatch` — builds & verifies everything, packages `fm1-viz-<tag>.tar.gz` + SHA256 checksums, and publishes assets directly to the Gitea Release via Gitea's REST API.

@@ -1,10 +1,18 @@
 CC      ?= gcc
+AR      ?= ar
 CFLAGS  := -std=c11 -Wall -Wextra -Werror -O2 -Isrc -DFM1_TARGET_HOST=1
 LDFLAGS := -lm
 
-BUILD_DIR := build
+# JieLi AC7911B (wl82) cross-compilation toolchain settings
+WL82_CC      ?= pi32v2-lto-gcc
+WL82_AR      ?= pi32v2-lto-ar
+WL82_SDK_DIR ?=
+WL82_CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -Os -Isrc -DFM1_TARGET_WL82=1
 
-CORE_SRCS := \
+BUILD_DIR := build
+DIST_DIR  := $(BUILD_DIR)/dist
+
+COMMON_SRCS := \
 	src/core/protocol.c \
 	src/viz/palettes.c \
 	src/viz/gfx.c \
@@ -12,8 +20,9 @@ CORE_SRCS := \
 	src/viz/renderer.c \
 	src/ui/hw_ui.c \
 	src/usb/usb_device_viz.c \
-	src/drivers/st7789.c \
-	src/platform/host/hal_host.c
+	src/drivers/st7789.c
+
+CORE_SRCS := $(COMMON_SRCS) src/platform/host/hal_host.c
 
 NET_SRCS := \
 	src/storage/flash_store.c \
@@ -27,10 +36,14 @@ M4_SRCS := \
 	src/app/fm1_viz_app.c
 
 ALL_HOST_SRCS := $(CORE_SRCS) $(NET_SRCS) $(M4_SRCS)
+ALL_WL82_SRCS := $(COMMON_SRCS) $(NET_SRCS) $(M4_SRCS) src/platform/wl82/hal_wl82.c src/main.c
 
-.PHONY: all bbs emulator test test-m1 test-m2 test-m3 test-m4 clean
+WL82_CHECK_OBJS := $(patsubst %.c,$(BUILD_DIR)/wl82_check/%.o,$(ALL_WL82_SRCS))
+WL82_OBJS       := $(patsubst %.c,$(BUILD_DIR)/wl82/%.o,$(ALL_WL82_SRCS))
 
-all: bbs emulator test
+.PHONY: all bbs emulator wl82-check firmware-wl82 dist test test-m1 test-m2 test-m3 test-m4 clean
+
+all: bbs emulator wl82-check test
 
 $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)
@@ -44,6 +57,42 @@ emulator: $(BUILD_DIR)/fm1_viz_host
 
 $(BUILD_DIR)/fm1_viz_host: src/net/bbs_assets.h $(ALL_HOST_SRCS) src/main.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(ALL_HOST_SRCS) src/main.c -o $@ $(LDFLAGS)
+
+# Compile-check all FM1_TARGET_WL82=1 sources against SDK interface stubs
+$(BUILD_DIR)/wl82_check/%.o: %.c src/net/bbs_assets.h
+	@mkdir -p $(dir $@)
+	$(CC) -std=c11 -Wall -Wextra -Werror -Os -Isrc -Itools/wl82_sdk_stubs -DFM1_TARGET_WL82=1 -c $< -o $@
+
+wl82-check: $(WL82_CHECK_OBJS)
+	$(AR) rcs $(BUILD_DIR)/libfm1_viz_wl82_check.a $(WL82_CHECK_OBJS)
+	@echo "PASS: WL82 target compile-check ($(words $(ALL_WL82_SRCS)) translation units)"
+
+# Real JieLi AC7911B (wl82) cross-compile target (requires pi32v2-lto-gcc & WL82_SDK_DIR)
+$(BUILD_DIR)/wl82/%.o: %.c src/net/bbs_assets.h
+	@mkdir -p $(dir $@)
+	$(WL82_CC) $(WL82_CFLAGS) -I$(WL82_SDK_DIR)/include_lib -I$(WL82_SDK_DIR)/include_lib/system \
+		-I$(WL82_SDK_DIR)/include_lib/driver/cpu/wl82 -I$(WL82_SDK_DIR)/include_lib/net/lwip_2_1_3/lwip/src/include \
+		-c $< -o $@
+
+firmware-wl82: src/net/bbs_assets.h
+	@if [ -z "$(WL82_SDK_DIR)" ] || [ ! -d "$(WL82_SDK_DIR)" ]; then \
+		echo "ERROR: Set WL82_SDK_DIR=/path/to/ac791n_wl82_sdk to cross-compile firmware-wl82"; \
+		exit 1; \
+	fi
+	@command -v $(WL82_CC) >/dev/null 2>&1 || { echo "ERROR: $(WL82_CC) not found in PATH"; exit 1; }
+	@$(MAKE) $(WL82_OBJS) WL82_SDK_DIR=$(WL82_SDK_DIR) WL82_CC=$(WL82_CC)
+	$(WL82_AR) rcs $(BUILD_DIR)/libfm1_viz_wl82.a $(WL82_OBJS)
+	@echo "Built $(BUILD_DIR)/libfm1_viz_wl82.a"
+
+# Package distributable firmware & BBS artifacts with SHA256 checksums
+dist: bbs emulator wl82-check
+	@rm -rf $(DIST_DIR) && mkdir -p $(DIST_DIR)
+	cp $(BUILD_DIR)/bbs.html.gz $(BUILD_DIR)/bbs.html src/net/bbs_assets.h $(BUILD_DIR)/fm1_viz_host docs/USER_GUIDE.md $(DIST_DIR)/
+	@if [ -f $(BUILD_DIR)/libfm1_viz_wl82.a ]; then cp $(BUILD_DIR)/libfm1_viz_wl82.a $(DIST_DIR)/; fi
+	@if [ -f $(BUILD_DIR)/fm1_viz.bin ]; then cp $(BUILD_DIR)/fm1_viz.bin $(DIST_DIR)/; fi
+	cd $(DIST_DIR) && sha256sum * > SHA256SUMS.txt
+	tar -czf $(BUILD_DIR)/fm1-viz-dist.tar.gz -C $(DIST_DIR) .
+	@echo "Packaged $(BUILD_DIR)/fm1-viz-dist.tar.gz"
 
 $(BUILD_DIR)/test_milestone1: $(CORE_SRCS) tests/test_milestone1.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)

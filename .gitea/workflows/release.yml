@@ -1,0 +1,95 @@
+name: Firmware Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+jobs:
+  release:
+    name: Build & Publish FM-1 VIZ Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure build toolchain (gcc, make, python3, node, curl)
+        run: |
+          if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+            if command -v apt-get >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              (command -v sudo >/dev/null 2>&1 && sudo apt-get update || apt-get update)
+              (command -v sudo >/dev/null 2>&1 && sudo apt-get install -y --no-install-recommends build-essential python3 nodejs curl ca-certificates || apt-get install -y --no-install-recommends build-essential python3 nodejs curl ca-certificates)
+            fi
+          fi
+
+      - name: Build, verify WL82 target & run full test suite
+        env:
+          WL82_SDK_DIR: ${{ vars.WL82_SDK_DIR }}
+        run: |
+          make clean
+          make all
+          if [ -n "${WL82_SDK_DIR}" ] && [ -d "${WL82_SDK_DIR}" ] && command -v pi32v2-lto-gcc >/dev/null 2>&1; then
+            make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR}"
+          fi
+          make dist
+
+      - name: Prepare versioned release archive
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "${TAG}" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          ARCHIVE="fm1-viz-${TAG}.tar.gz"
+          cp build/fm1-viz-dist.tar.gz "build/${ARCHIVE}"
+          (cd build && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "archive=${ARCHIVE}" >> "${GITHUB_OUTPUT}"
+          ls -lh "build/${ARCHIVE}" "build/${ARCHIVE}.sha256"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: fm1-viz-release-${{ steps.meta.outputs.tag }}
+          path: |
+            build/${{ steps.meta.outputs.archive }}
+            build/${{ steps.meta.outputs.archive }}.sha256
+            build/dist/SHA256SUMS.txt
+
+      - name: Publish Gitea Release
+        env:
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ARCHIVE: ${{ steps.meta.outputs.archive }}
+        run: |
+          if [ -z "${GITEA_TOKEN}" ]; then
+            echo "No GITHUB_TOKEN available — skipping Gitea Release API publish."
+            exit 0
+          fi
+          API="${SERVER_URL}/api/v1/repos/${REPO}/releases"
+          REL_ID=$(curl -fsSL -H "Authorization: token ${GITEA_TOKEN}" "${API}/tags/${TAG}" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin).get('id',''))" || true)
+          if [ -z "${REL_ID}" ]; then
+            REL_ID=$(curl -fsSL -X POST \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "{\"tag_name\":\"${TAG}\",\"name\":\"FM-1 VIZ ${TAG}\",\"body\":\"Automated Gitea Actions firmware & BBS build for ${TAG}.\"}" \
+              "${API}" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+          fi
+          for FILE in "build/${ARCHIVE}" "build/${ARCHIVE}.sha256" "build/bbs.html.gz"; do
+            NAME=$(basename "${FILE}")
+            curl -fsSL -X POST \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              -F "attachment=@${FILE}" \
+              "${API}/${REL_ID}/assets?name=${NAME}" >/dev/null
+            echo "Uploaded release asset: ${NAME}"
+          done
