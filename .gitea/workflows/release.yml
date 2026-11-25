@@ -10,6 +10,14 @@ on:
         description: "Release tag name (e.g. v1.0.0)"
         required: true
         default: "v1.0.0"
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 jobs:
   release:
@@ -50,55 +58,66 @@ jobs:
             make clean && make all && make dist
           fi
 
-      - name: Prepare versioned release archive
+      - name: Prepare versioned release packages
         id: meta
         run: |
           TAG="${{ github.event.inputs.tag }}"
           if [ -z "${TAG}" ]; then
             TAG="${GITHUB_REF_NAME}"
           fi
-          ARCHIVE="vizard-${TAG}.tar.gz"
-          cp build/vizard-dist.tar.gz "build/${ARCHIVE}"
-          (cd build && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          mkdir -p build/release
+          cp build/vizard-dist.tar.gz "build/release/vizard-${TAG}.tar.gz"
+          cp build/bbs.html.gz "build/release/vizard-${TAG}-bbs.html.gz"
+          cp build/vizard_host "build/release/vizard-${TAG}-linux-amd64"
+          if [ -f build/libvizard_wl82.a ]; then
+            cp build/libvizard_wl82.a "build/release/vizard-${TAG}-wl82.a"
+          fi
+          if [ -f build/vizard.bin ]; then
+            cp build/vizard.bin "build/release/vizard-${TAG}-wl82.bin"
+          fi
+          (cd build/release && sha256sum * > SHA256SUMS.txt)
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          echo "archive=${ARCHIVE}" >> "${GITHUB_OUTPUT}"
-          ls -lh "build/${ARCHIVE}" "build/${ARCHIVE}.sha256"
+          ls -lh build/release
 
-      - name: Upload release artifacts
+      - name: Upload workflow artifacts
         uses: actions/upload-artifact@v3
         with:
           name: vizard-release-${{ steps.meta.outputs.tag }}
-          path: |
-            build/${{ steps.meta.outputs.archive }}
-            build/${{ steps.meta.outputs.archive }}.sha256
-            build/dist/SHA256SUMS.txt
+          path: build/release/
 
-      - name: Publish Gitea Release
+      - name: Publish packages to Gitea Release
         env:
-          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEA_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           SERVER_URL: ${{ github.server_url }}
           REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
-          ARCHIVE: ${{ steps.meta.outputs.archive }}
+          COMMIT_SHA: ${{ github.sha }}
+          PRERELEASE: ${{ github.event.inputs.prerelease }}
         run: |
-          if [ -z "${GITEA_TOKEN}" ]; then
-            echo "No GITHUB_TOKEN available — skipping Gitea Release API publish."
-            exit 0
+          PRE_FLAG=""
+          if [ "${PRERELEASE}" = "true" ]; then
+            PRE_FLAG="--prerelease"
           fi
-          API="${SERVER_URL}/api/v1/repos/${REPO}/releases"
-          REL_ID=$(curl -fsSL -H "Authorization: token ${GITEA_TOKEN}" "${API}/tags/${TAG}" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin).get('id',''))" || true)
-          if [ -z "${REL_ID}" ]; then
-            REL_ID=$(curl -fsSL -X POST \
-              -H "Authorization: token ${GITEA_TOKEN}" \
-              -H "Content-Type: application/json" \
-              -d "{\"tag_name\":\"${TAG}\",\"name\":\"Vizard ${TAG}\",\"body\":\"Automated Gitea Actions firmware & BBS build for ${TAG}.\"}" \
-              "${API}" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+          ASSETS="build/release/vizard-${TAG}.tar.gz build/release/vizard-${TAG}-bbs.html.gz build/release/vizard-${TAG}-linux-amd64 build/release/vizard-${TAG}-wl82.a build/release/vizard-${TAG}-wl82.bin build/release/SHA256SUMS.txt"
+          if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
+              -e GITEA_TOKEN="${GITEA_TOKEN}" \
+              vizard-builder:release \
+              python3 scripts/publish_gitea_release.py \
+                --server-url "${SERVER_URL}" \
+                --repo "${REPO}" \
+                --tag "${TAG}" \
+                --commit "${COMMIT_SHA}" \
+                --checksums build/release/SHA256SUMS.txt \
+                ${PRE_FLAG} \
+                ${ASSETS}
+          else
+            python3 scripts/publish_gitea_release.py \
+              --server-url "${SERVER_URL}" \
+              --repo "${REPO}" \
+              --tag "${TAG}" \
+              --commit "${COMMIT_SHA}" \
+              --checksums build/release/SHA256SUMS.txt \
+              ${PRE_FLAG} \
+              ${ASSETS}
           fi
-          for FILE in "build/${ARCHIVE}" "build/${ARCHIVE}.sha256" "build/bbs.html.gz"; do
-            NAME=$(basename "${FILE}")
-            curl -fsSL -X POST \
-              -H "Authorization: token ${GITEA_TOKEN}" \
-              -F "attachment=@${FILE}" \
-              "${API}/${REL_ID}/assets?name=${NAME}" >/dev/null
-            echo "Uploaded release asset: ${NAME}"
-          done
