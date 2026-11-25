@@ -176,6 +176,17 @@ static void test_http_ws_server(void) {
     assert(strstr(resp, "Content-Encoding: gzip") != NULL);
     close(c1);
 
+    /* 1b. GET /docs redirects straight into BBS User Guide (/?docs=1) */
+    int c1b = connect_local(srv.port);
+    const char *req1b = "GET /docs HTTP/1.1\r\nHost: fm1-viz.local\r\n\r\n";
+    assert(send(c1b, req1b, strlen(req1b), 0) > 0);
+    pump_server(&srv, 4);
+    ssize_t n1b = recv(c1b, resp, sizeof(resp) - 1, 0);
+    assert(n1b > 0);
+    resp[n1b] = '\0';
+    assert(strstr(resp, "302 Found") != NULL && strstr(resp, "/?docs=1") != NULL);
+    close(c1b);
+
     /* 2. Captive portal probe /generate_204 -> 302 redirect */
     int c2 = connect_local(srv.port);
     const char *req2 = "GET /generate_204 HTTP/1.1\r\nHost: connectivitycheck.gstatic.com\r\n\r\n";

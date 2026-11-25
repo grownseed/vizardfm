@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Packs the Browser-Based "Sister" (BBS) web app into a single self-contained
-gzipped HTML file (build/bbs.html.gz) and generates a C byte-array header
-(src/net/bbs_assets.h) for FM-1 (B)'s XIP SPI flash HTTP server.
+Packs the Browser-Based "Sister" (BBS) web app + end-user guide (docs/USER_GUIDE.md)
+into a single self-contained gzipped HTML file (build/bbs.html.gz) and generates a
+C byte-array header (src/net/bbs_assets.h) for FM-1 (B)'s XIP SPI flash HTTP server.
 """
 import gzip
+import html as html_lib
 import os
 import re
 import sys
@@ -12,11 +13,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BBS_DIR = os.path.join(ROOT, "bbs")
 SRC_DIR = os.path.join(BBS_DIR, "src")
+DOCS_MD = os.path.join(ROOT, "docs", "USER_GUIDE.md")
 OUT_GZ = os.path.join(ROOT, "build", "bbs.html.gz")
 OUT_HTML = os.path.join(ROOT, "build", "bbs.html")
 OUT_H = os.path.join(ROOT, "src", "net", "bbs_assets.h")
 
-# Ordered ES modules to bundle into a single classic inline script (zero external requests)
 MODULES = [
     "protocol.js",
     "mediabunny.js",
@@ -25,33 +26,125 @@ MODULES = [
     "app.js",
 ]
 
+def render_inline_md(text: str) -> str:
+    s = html_lib.escape(text, quote=False)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", s)
+    return s
+
+def markdown_to_sections_html(md: str) -> str:
+    """Convert docs/USER_GUIDE.md into searchable <section> HTML blocks."""
+    lines = md.splitlines()
+    out = ["<section>"]
+    in_ul = False
+    in_ol = False
+    in_table = False
+
+    def close_blocks():
+        nonlocal in_ul, in_ol, in_table
+        if in_ul:
+            out.append("</ul>")
+            in_ul = False
+        if in_ol:
+            out.append("</ol>")
+            in_ol = False
+        if in_table:
+            out.append("</tbody></table>")
+            in_table = False
+
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        s = raw.strip()
+        if not s:
+            close_blocks()
+            i += 1
+            continue
+        if s == "---":
+            close_blocks()
+            out.append("<hr>")
+            i += 1
+            continue
+        if s.startswith("## "):
+            close_blocks()
+            out.append("</section><section>")
+            out.append(f"<h2>{render_inline_md(s[3:])}</h2>")
+            i += 1
+            continue
+        if s.startswith("# "):
+            close_blocks()
+            out.append(f"<h1>{render_inline_md(s[2:])}</h1>")
+            i += 1
+            continue
+        if s.startswith("### "):
+            close_blocks()
+            out.append(f"<h3>{render_inline_md(s[4:])}</h3>")
+            i += 1
+            continue
+        if s.startswith("|") and s.endswith("|"):
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if not in_table:
+                close_blocks()
+                out.append("<table><thead><tr>" + "".join(f"<th>{render_inline_md(c)}</th>" for c in cells) + "</tr></thead><tbody>")
+                in_table = True
+                # Skip separator row | :--- | ... |
+                if i + 1 < len(lines) and re.match(r"^\|\s*:?-+", lines[i + 1].strip()):
+                    i += 1
+            else:
+                out.append("<tr>" + "".join(f"<td>{render_inline_md(c)}</td>" for c in cells) + "</tr>")
+            i += 1
+            continue
+        m_ol = re.match(r"^\d+\.\s+(.*)$", s)
+        if m_ol:
+            if in_ul or in_table:
+                close_blocks()
+            if not in_ol:
+                out.append("<ol>")
+                in_ol = True
+            out.append(f"<li>{render_inline_md(m_ol.group(1))}</li>")
+            i += 1
+            continue
+        if s.startswith("* ") or s.startswith("- "):
+            if in_ol or in_table:
+                close_blocks()
+            if not in_ul:
+                out.append("<ul>")
+                in_ul = True
+            out.append(f"<li>{render_inline_md(s[2:])}</li>")
+            i += 1
+            continue
+
+        close_blocks()
+        out.append(f"<p>{render_inline_md(s)}</p>")
+        i += 1
+
+    close_blocks()
+    out.append("</section>")
+    return "".join(out)
+
 def strip_module_syntax(src: str) -> str:
-    # Remove single-line // comments (outside strings/urls like http://)
     lines = []
     for line in src.splitlines():
-        s = line.strip()
-        if s.startswith("//"):
+        if line.strip().startswith("//"):
             continue
         lines.append(line)
     src = "\n".join(lines)
-    # Remove ES import statements (single or multi-line)
     src = re.sub(r"^\s*import\s+[\s\S]*?from\s+['\"][^'\"]+['\"];?\s*$", "", src, flags=re.MULTILINE)
-    # Strip 'export ' prefix while preserving declarations
     src = re.sub(r"^\s*export\s+", "", src, flags=re.MULTILINE)
     return src
 
 def minify_js(src: str) -> str:
-    out = []
-    for line in src.splitlines():
-        s = line.strip()
-        if not s:
-            continue
-        out.append(s)
-    return "\n".join(out)
+    return "\n".join(line.strip() for line in src.splitlines() if line.strip())
 
 def main() -> int:
     with open(os.path.join(BBS_DIR, "index.html"), "r", encoding="utf-8") as f:
         html = f.read()
+
+    if os.path.exists(DOCS_MD):
+        with open(DOCS_MD, "r", encoding="utf-8") as f:
+            docs_html = markdown_to_sections_html(f.read())
+        html = html.replace("<!--BBS_USER_GUIDE_HTML-->", docs_html)
 
     bundled_parts = ["(function(){'use strict';"]
     for mod in MODULES:
@@ -61,7 +154,6 @@ def main() -> int:
     bundled_parts.append("})();")
     bundle_js = "\n".join(bundled_parts)
 
-    # Replace external module script tag with inlined bundle
     tag = '<script type="module" src="./src/app.js"></script>'
     if tag not in html:
         print("ERROR: Could not find app.js script tag in bbs/index.html", file=sys.stderr)
@@ -79,7 +171,6 @@ def main() -> int:
     with open(OUT_GZ, "wb") as f:
         f.write(gz_bytes)
 
-    # Emit C header for XIP SPI flash
     hex_lines = []
     for i in range(0, len(gz_bytes), 16):
         chunk = gz_bytes[i:i+16]
@@ -90,7 +181,7 @@ def main() -> int:
         "#define FM1_BBS_ASSETS_H\n\n"
         "#include <stdint.h>\n"
         "#include <stddef.h>\n\n"
-        f"/* Auto-generated from bbs/ ({len(raw_bytes)} B raw -> {len(gz_bytes)} B gzip) */\n"
+        f"/* Auto-generated from bbs/ + docs/USER_GUIDE.md ({len(raw_bytes)} B raw -> {len(gz_bytes)} B gzip) */\n"
         f"static const size_t g_bbs_html_gz_len = {len(gz_bytes)}u;\n"
         "static const uint8_t g_bbs_html_gz[] = {\n"
         + "\n".join(hex_lines)
@@ -100,7 +191,7 @@ def main() -> int:
     with open(OUT_H, "w", encoding="utf-8") as f:
         f.write(header)
 
-    print(f"Packed BBS: {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
+    print(f"Packed BBS (+User Guide): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
     if len(gz_bytes) > 45 * 1024:
         print("WARNING: Gzipped BBS exceeds 45 kB target!", file=sys.stderr)
         return 1

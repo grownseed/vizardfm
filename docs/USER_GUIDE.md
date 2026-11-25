@@ -1,0 +1,146 @@
+# FM-1 VIZ User Guide
+
+Welcome to **FM-1 VIZ** — a tactile visual synthesizer firmware for the **M-VAVE FM-1** (**FM-1 B**) paired with the self-hosted **Browser-Based "Sister" (BBS)** web app for 1080p/4K rendering, preset design, custom GLSL shaders, and automatic MP4 recording.
+
+---
+
+## 1. Quick Start & Operating Modes
+
+FM-1 (B) automatically chooses its operating mode at power-on and lets you switch modes anytime from the **GLO System Screen** (hold `GLO` for 0.6s, then press `OCT−` / `OCT+`).
+
+### Mode 1: Direct Standalone USB-C (`FM-1 A → FM-1 B`)
+* **Best for:** Cable-only live jams without a computer, phone, or Wi-Fi.
+* **How to enter:** Connect FM-1 (A) directly to FM-1 (B) with a passive USB-C cable and power on FM-1 (B) (no 5V PC/phone host VBUS detected).
+* **What happens:** Wi-Fi stays OFF to maximize battery life. FM-1 (B) mounts FM-1 (A) in USB Host mode, runs a local fixed-point FFT on FM-1 (A)'s USB audio, responds to FM-1 (A)'s MIDI notes/clock, and renders directly on its 240×240 TFT. Audio optionally passes through to FM-1 (B)'s headphone output.
+
+### Mode 2: Studio / Home Wi-Fi (`STA` Mode)
+* **Best for:** Using BBS on a laptop, tablet, or phone connected to your studio router.
+* **How to enter:** Boot connected to USB power/PC or hold `GLO` at boot for wireless override. If Wi-Fi credentials are saved in flash, FM-1 (B) connects to your 2.4 GHz router (5-second timeout).
+* **How to open BBS:** Visit `http://fm1-viz.local` or scan the QR code on the `GLO` System screen.
+
+### Mode 3: Live Gig Hotspot (`SoftAP` Fallback)
+* **Best for:** Venues without Wi-Fi or first-time Wi-Fi setup.
+* **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 5 seconds.
+* **How to open BBS:** Join Wi-Fi network **`FM1-VIZ`** and open `http://192.168.4.1` (or scan the QR code on FM-1 B's screen). Use the **Wi-Fi** panel inside BBS to save your studio router's 2.4 GHz SSID and password to flash.
+
+### Wired USB-C to BBS (Zero Wireless Latency)
+* In Modes 2 or 3, plug FM-1 (B) into your computer via USB-C. It appears as **`FM-1 VIZ`** (USB MIDI + UAC1 Audio).
+* Click **USB WebMIDI** in BBS to stream 60 Hz telemetry and knob/key sync directly over USB-C without Wi-Fi.
+
+---
+
+## 2. FM-1 (B) Hardware Controls
+
+The 240×240 screen stays dedicated to full-screen visuals. Turning any knob displays a clean circular HUD arc for 1.5 seconds, while a 4-dot indicator in the top-right corner shows your active knob page and recording/freeze status.
+
+### Encoders & Master Pot
+| Control | Action |
+| :--- | :--- |
+| **`PRESETS`** | Cycle active visual scene (`1–5` built-in + `6` BBS Custom Shader preview) |
+| **`ALGORITHM`** | Cycle color palette (*DX7 Teal/Olive*, *P31 Phosphor*, *Amber CRT*, *Cyber Magenta*, *Monochrome*, + user palettes) |
+| **`SELECT`** | Toggle between Knob Page 1 (`K1–K4`) and Knob Page 2 (`K5–K8`) |
+| **`KNOB 1–4`** | Adjust the 4 parameters on the active knob page |
+| **`MASTER` (Pot)** | Master audio reactivity sensitivity (`0%` ambient drift → `100%` nominal → `200%` high gain) |
+
+### Function Buttons & LEDs
+| Button | Action | LED Feedback |
+| :--- | :--- | :--- |
+| **`FX`** | Toggle frame-buffer feedback / motion trails | Lit when ON |
+| **`ENV`** | Toggle Beat Punch (transient-reactive) vs. Smooth RMS | Lit in Beat Punch mode |
+| **`LFO`** | Toggle autonomous LFO drift / parameter morphing | Lit when ON |
+| **`ARP`** | Cycle kaleidoscope mirror symmetry: `Off → 2-Way → 4-Way` | Dim / Amber (2-way) / Green (4-way) |
+| **`SEQ`** | Toggle automatic scene cycling on bar intervals | Green when ON |
+| **`PLAY`** | Freeze / pause the current frame | Amber when frozen |
+| **`REC`** | Tap tempo (2–4 taps sets BPM) | Pulses on beat; **solid red** while BBS records MP4 |
+| **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
+| **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
+| **`HOME` (Short)** | Dismiss HUD / `GLO` screen & toggle BBS **Graphics-Only Mode** | Lit when overlay open |
+| **`GLO` (Long 0.6s)** | Open System/Network screen (Wi-Fi status, IP/mDNS, QR code) | Green when open |
+| **`OCT−` / `OCT+`** | Shift 12-scene key bank (or switch Operating Mode in `GLO` screen) | Shows active bank |
+
+### Global Settings (`Hold EDIT + KNOB 1–4`)
+* **`EDIT + KNOB 1` — TFT Brightness:** Adjust display backlight (`4%–100%`).
+* **`EDIT + KNOB 2` — Sync Delay (`0–250 ms`):** Compensate for Bluetooth speakers, PA distance, or capture latency so visuals lock tightly to the beat.
+* **`EDIT + KNOB 3` — FFT Smoothing:** Balance snappy transients (`0%`) vs. fluid ambient motion (`100%`).
+* **`EDIT + KNOB 4` — Auto-Cycle Bars (`1–32`):** Number of bars between automatic scene changes when `SEQ` is active.
+
+### 27 Backlit Keys (`F3–G5`)
+* **Lower 12 Keys (`F3–E4`):** Instant 1-press scene hot-select (active scene key stays brightly lit; use `OCT−`/`OCT+` to shift banks of 12).
+* **Upper 15 Keys (`F4–G5`):** Momentary **VJ Stingers & Strobes** (active while held):
+  1. `F4`: Color Invert
+  2. `F#4`: Phosphor Flash
+  3. `G4`: Radial Zoom Burst
+  4. `G#4`: Scanline Tear Glitch
+  5. `A4`: Camera 180° Spin
+  6. `A#4`: Strobe Blackout
+  7. `B4`: Solarize Fold
+  8. `C5`: 4×4 Mosaic Pixelate
+  9. `C#5`: RGB Chromatic Split
+  10. `D5`: Momentary Mirror X
+  11. `D#5`: Momentary Mirror Y
+  12. `E5`: Max Trail Feedback Smear
+  13. `F5`: CRT White Noise Static
+  14. `F#5`: Fast Palette Hue Rotate
+  15. `G5`: Synthetic Beat Drop Pulse
+
+---
+
+## 3. Built-in Visual Engines
+
+| # | Scene | Aesthetic | Page 1 (`K1–K4`) | Page 2 (`K5–K8`) |
+| :---: | :--- | :--- | :--- | :--- |
+| **1** | **EYESY Orbit** | Procedural audio-reactive shapes with zoom trails | Shapes, Radius, Spin, Trails | Zoom, Size, Color, Morph |
+| **2** | **Tek P31 Scope** | Lissajous X-Y oscilloscope with phosphor glow & graticule | Freq X, Freq Y, Phase, Persist | Drift, FM Mod, Bloom, Grid |
+| **3** | **Atari C240** | Symmetrical pulsing concentric diamonds & satellites | Width, Height, Rings, Trails | Cycle, Shape, Bold, Pulse |
+| **4** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
+| **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator waves & ADSR curve | Ratio, Index, Tilt, Trails | Speed, Attack, Decay, Release |
+| **6** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
+
+---
+
+## 4. Browser-Based "Sister" (BBS) Guide
+
+BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero internet required) and renders synchronized 1080p/4K visuals while sharing lightweight telemetry with FM-1 (B).
+
+### Capturing Audio in BBS
+* **Mic / USB:** Select your USB audio interface or FM-1 (A). Echo cancellation, noise suppression, and auto-gain are automatically disabled for clean musical dynamics.
+* **System Audio:** Capture DAW or desktop audio via browser screen/tab audio sharing (`getDisplayMedia`).
+* **Test Synth:** Built-in FM kick/bass generator so you can audition scenes, presets, and MP4 recording with zero external gear.
+
+### Graphics-Only Mode & Waveform Monitor
+* Press **`G`** on your keyboard, click **Graphics Only [G]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD controls for clean projection or screen capture.
+* The optional corner **Signal Waveform Monitor (`220×48 px`)** stays visible even in Graphics-Only Mode (toggleable via the **Wave** checkbox). It displays live time-domain audio colored by peak level (**green** nominal, **amber** `-12 dBFS` to `-3 dBFS`, **red** clipping) and a dashed yellow **Auto-Record trigger threshold line**.
+* **Tip:** Drag vertically directly on the waveform canvas (or use the slider underneath) to set your exact Auto-Record trigger level in dBFS.
+
+### Recording MP4 Video & Auto-Record (`IDLE → ARMED → RECORDING`)
+BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel dimensions) at **60 fps / 12 Mbps H.264 + 192 kbps AAC** using built-in WebCodecs MP4 muxing — HUD overlays and the corner waveform are never burned into your recording.
+1. **Manual Recording:** Click **REC MP4** to start and click again to stop & download `fm1-viz-<timestamp>.mp4`.
+2. **Audio-Triggered Auto-Record:**
+   * Click **ARM AUTO-REC** (`IDLE → ARMED`).
+   * On the exact frame incoming audio crosses your threshold (default `-45 dBFS`), BBS automatically starts recording (`RECORDING`) and turns FM-1 (B)'s `REC` LED **solid red**.
+   * Set **Silence Stop** to **`3s`** or **`5s`** to automatically finalize, download the take, and re-arm for the next track when audio drops below threshold.
+3. **Long Sets (`Disk Stream`):** On desktop Chrome/Edge, click **Disk Stream** before recording to stream directly to disk (`showSaveFilePicker`) instead of holding the MP4 in browser RAM.
+
+### Preset & Palette Designer
+* Open **Preset** in the top bar to name your patch, choose a flash slot (`0–23`), pick a 3-stop custom RGB565 gradient palette, and click **Push 128B Preset to FM-1 (B)**.
+* The preset is stored in FM-1 (B)'s CRC-protected SPI flash partition and immediately activated on hardware.
+
+### Custom GLSL Shaders
+* Open **Shader**, paste or edit any WebGL fragment shader, and click **Compile & Preview on TFT**.
+* Available uniforms:
+  * `uniform vec2 u_res;` — canvas resolution in pixels
+  * `uniform float u_time;` — elapsed time in seconds
+  * `uniform float u_rms;` — loudness (`0.0–1.0`)
+  * `uniform float u_beat;` — onset pulse (`0.0–1.0`)
+  * `uniform float u_bands[16];` — 16 frequency bands (`0.0–1.0`)
+  * `uniform float u_knob1 .. u_knob8;` — live FM-1 (B) knobs (`0.0–1.0`)
+* While Scene 6 (`Custom GLSL Shader`) is active, BBS automatically downsamples your shader to a 60×60 16-color indexed preview and streams it onto FM-1 (B)'s 240×240 TFT.
+
+---
+
+## 5. Troubleshooting
+
+* **Can't reach `http://fm1-viz.local`?** Hold `GLO` on FM-1 (B) to view the numeric IP address and scannable QR code. If your router is unavailable, FM-1 (B) automatically falls back to Wi-Fi hotspot **`FM1-VIZ`** at `http://192.168.4.1`.
+* **WebMIDI or WebCodecs unavailable?** Use a Chromium-based browser (Chrome, Edge, Brave) for full WebMIDI SysEx + WebCodecs H.264/AAC MP4 recording. Safari/Firefox still support Wi-Fi WebSocket visuals and HUD control.
+* **Visuals feel slightly ahead or behind the speakers?** Hold **`EDIT` + turn `KNOB 2`** to dial in `0–250 ms` of Audio-to-Visual Sync Delay.
+* **No audio movement in Standalone Mode 1?** Check that FM-1 (A) is powered on and sending USB audio, and turn up the **`MASTER`** knob on FM-1 (B) above `50%`.

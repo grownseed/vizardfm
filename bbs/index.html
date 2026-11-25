@@ -25,6 +25,21 @@ button.active{background:#184a40;border-color:#52f2c8;color:#fff}
 #wave-canvas{width:220px;height:48px;border:1px solid rgba(68,217,181,.45);border-radius:4px;cursor:ns-resize}
 .modal{position:fixed;right:14px;top:52px;width:340px;max-width:calc(100vw - 28px);background:rgba(10,16,22,.94);border:1px solid #38c4a4;border-radius:6px;padding:10px;z-index:30;pointer-events:auto;display:flex;flex-direction:column;gap:8px}
 .modal textarea{width:100%;height:180px;background:#060a0e;color:#8ef2d2;border:1px solid #2b4542;padding:6px;font:11px monospace}
+.modal-docs{position:fixed;inset:52px 14px 14px auto;width:540px;max-width:calc(100vw - 28px);background:rgba(8,14,20,.96);border:1px solid #38c4a4;border-radius:6px;z-index:40;pointer-events:auto;display:flex;flex-direction:column;overflow:hidden}
+.docs-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #24403d;background:#0d1820}
+.docs-head input{flex:1;min-width:100px}
+.docs-body{padding:12px 14px;overflow-y:auto;line-height:1.5;color:#cfe2dd}
+.docs-body h1{font-size:15px;color:#52f2c8;margin:0 0 8px}
+.docs-body h2{font-size:13px;color:#52f2c8;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid rgba(68,217,181,.25)}
+.docs-body h3{font-size:12px;color:#9ef5df;margin:10px 0 4px}
+.docs-body p,.docs-body ul,.docs-body ol{margin:0 0 8px}
+.docs-body ul,.docs-body ol{padding-left:18px}
+.docs-body li{margin:2px 0}
+.docs-body code{background:#12222c;color:#8ef2d2;padding:1px 4px;border-radius:3px}
+.docs-body table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:11px}
+.docs-body th,.docs-body td{border:1px solid #24403d;padding:4px 6px;text-align:left}
+.docs-body th{background:#112028;color:#7ef0d0}
+.docs-body hr{border:0;border-top:1px solid #223836;margin:10px 0}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .hidden{display:none!important}
 .muted{color:#8aa4a0;font-size:11px}
@@ -61,6 +76,7 @@ button.active{background:#184a40;border-color:#52f2c8;color:#fff}
     <button id="btn-shader-open">Shader</button>
     <button id="btn-preset-open">Preset</button>
     <button id="btn-wifi-open">Wi-Fi</button>
+    <button id="btn-docs-open" title="User Guide [?]">? Guide</button>
     <button id="btn-graphics" title="Shortcut: G or FM-1 HOME">Graphics Only [G]</button>
   </div>
 
@@ -88,6 +104,15 @@ button.active{background:#184a40;border-color:#52f2c8;color:#fff}
     <input id="wifi-pass" type="password" placeholder="Wi-Fi Password">
     <button id="btn-wifi-save">Save Credentials to Flash</button>
     <div id="wifi-status" class="muted">Saved STA auto-connects on boot (5s timeout -&gt; SoftAP)</div>
+  </div>
+
+  <div id="modal-docs" class="modal-docs hud-chrome hidden" role="dialog" aria-label="FM-1 VIZ User Guide">
+    <div class="docs-head">
+      <strong>User Guide</strong>
+      <input id="docs-search" type="text" placeholder="Filter guide (e.g. stinger, MP4, Wi-Fi)...">
+      <button id="btn-docs-close">Close [Esc]</button>
+    </div>
+    <div id="docs-content" class="docs-body"><!--BBS_USER_GUIDE_HTML--></div>
   </div>
 </div>
 

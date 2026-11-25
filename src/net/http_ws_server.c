@@ -263,8 +263,9 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
         return;
     }
 
-    /* Serve gzipped BBS single-page app on GET / or GET /index.html */
-    if (strncmp(req, "GET / ", 6) == 0 || strncmp(req, "GET /index.html", 15) == 0) {
+    /* Serve gzipped BBS single-page app on GET /, GET /?..., or GET /index.html */
+    if (strncmp(req, "GET / ", 6) == 0 || strncmp(req, "GET /?", 6) == 0 ||
+        strncmp(req, "GET /index.html", 15) == 0) {
         char hdr[256];
         int hlen = snprintf(hdr, sizeof(hdr),
             "HTTP/1.1 200 OK\r\n"
@@ -275,6 +276,18 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
             "Connection: close\r\n\r\n", g_bbs_html_gz_len);
         send_all(c->fd, hdr, (size_t)hlen);
         send_all(c->fd, g_bbs_html_gz, g_bbs_html_gz_len);
+        drop_client(c);
+        return;
+    }
+
+    /* Convenience shortcut: GET /docs redirects straight into BBS User Guide */
+    if (strncmp(req, "GET /docs", 9) == 0) {
+        const char *redir =
+            "HTTP/1.1 302 Found\r\n"
+            "Location: /?docs=1\r\n"
+            "Content-Length: 0\r\n"
+            "Connection: close\r\n\r\n";
+        send_all(c->fd, redir, strlen(redir));
         drop_client(c);
         return;
     }

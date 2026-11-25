@@ -2,6 +2,8 @@
 
 Custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (**FM-1 B**, JieLi AC7911B / `wl82`) paired with a self-hosted **Browser-Based "Sister" (BBS)** web application served directly from SPI flash.
 
+> **End-User Documentation:** See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (also built into the BBS web app via the **? Guide** button, `?` hotkey, or `/docs` URL).
+
 ## Architecture Overview
 
 ```text

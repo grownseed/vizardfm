@@ -106,11 +106,13 @@ assert.equal(arm.state, 'ARMED');
 assert.equal(stops, 1);
 assert.equal(lastRearmed, true);
 
-// 8. Verify bundled gzipped BBS asset exists, decompresses cleanly, and syntax-checks in JS!
+// 8. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
 const gz = fs.readFileSync('build/bbs.html.gz');
 assert.ok(gz.length > 2000 && gz.length < 42 * 1024, `Unexpected gzipped size: ${gz.length}`);
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
+assert.ok(html.includes('id="modal-docs"') && html.includes('FM-1 VIZ User Guide'), 'Missing embedded User Guide in BBS');
+assert.ok(!html.includes('<!--BBS_USER_GUIDE_HTML-->'), 'Unexpanded User Guide placeholder in BBS');
 const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
 assert.ok(m, 'Missing inlined script in bbs.html.gz');
 new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!

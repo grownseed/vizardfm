@@ -275,11 +275,48 @@ function initUi() {
     }
   };
 
+  // Built-in End-User Guide modal (? button, ? hotkey, or /docs -> /?docs=1)
+  const toggleDocs = (forceOpen) => {
+    const m = $('modal-docs');
+    const open = typeof forceOpen === 'boolean' ? forceOpen : m.classList.contains('hidden');
+    m.classList.toggle('hidden', !open);
+    $('btn-docs-open').classList.toggle('active', open);
+    if (open) {
+      if (graphicsOnly) toggleGraphicsOnly();
+      bumpHudActivity();
+    }
+  };
+  $('btn-docs-open').onclick = () => toggleDocs();
+  $('btn-docs-close').onclick = () => toggleDocs(false);
+  $('docs-search').oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    const sections = $('docs-content').querySelectorAll('section');
+    sections.forEach((sec) => {
+      sec.classList.toggle('hidden', !!q && !sec.textContent.toLowerCase().includes(q));
+    });
+  };
+  if (!$('docs-content').innerHTML.trim() || $('docs-content').innerHTML.includes('BBS_USER_GUIDE_HTML')) {
+    fetch('../docs/USER_GUIDE.md').then((r) => (r.ok ? r.text() : '')).then((md) => {
+      if (md) $('docs-content').innerHTML = `<section><pre style="white-space:pre-wrap;font:inherit">${md.replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</pre></section>`;
+    }).catch(() => {});
+  }
+  if (new URLSearchParams(location.search).get('docs') === '1') {
+    toggleDocs(true);
+  }
+
   window.addEventListener('resize', () => engine.resize());
   window.addEventListener('pointermove', bumpHudActivity);
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      toggleDocs(false);
+      $('modal-shader').classList.add('hidden');
+      $('modal-preset').classList.add('hidden');
+      $('modal-wifi').classList.add('hidden');
+      return;
+    }
     if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
     if (e.key === 'g' || e.key === 'G') toggleGraphicsOnly();
+    if (e.key === '?') toggleDocs();
     bumpHudActivity();
   });
 

@@ -37,7 +37,7 @@ $(BUILD_DIR):
 
 bbs: src/net/bbs_assets.h
 
-src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) scripts/pack_bbs.py
+src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) docs/USER_GUIDE.md scripts/pack_bbs.py
 	python3 scripts/pack_bbs.py
 
 emulator: $(BUILD_DIR)/fm1_viz_host
