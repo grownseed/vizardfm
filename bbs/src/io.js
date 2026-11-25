@@ -54,8 +54,8 @@ export class AudioHub {
 
   stopSource() {
     if (this.testTimer) { clearInterval(this.testTimer); this.testTimer = null; }
-    if (this.sourceNode) { try { this.sourceNode.disconnect(); } catch {} this.sourceNode = null; }
-    if (this.processorNode) { try { this.processorNode.disconnect(); } catch {} this.processorNode = null; }
+    if (this.sourceNode) { try { this.sourceNode.disconnect(); } catch { } this.sourceNode = null; }
+    if (this.processorNode) { try { this.processorNode.disconnect(); } catch { } this.processorNode = null; }
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
   }
 
@@ -270,7 +270,7 @@ export class Fm1Transport {
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => { this.mode = 'WS'; this.onStatus('Wi-Fi WS Connected'); };
       ws.onclose = () => { if (this.mode === 'WS') { this.mode = 'DISCONNECTED'; this.onStatus('WS Disconnected'); } };
-      ws.onerror = () => {};
+      ws.onerror = () => { };
       ws.onmessage = (ev) => {
         if (ev.data instanceof ArrayBuffer) {
           const ctrl = parseCtrlPacket(new Uint8Array(ev.data));
@@ -278,7 +278,7 @@ export class Fm1Transport {
         }
       };
       this.ws = ws;
-    } catch {}
+    } catch { }
   }
 
   async connectWebMidi() {
