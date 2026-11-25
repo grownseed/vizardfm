@@ -1,0 +1,298 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../src/core/viz_frame.h"
+#include "../src/core/protocol.h"
+#include "../src/viz/palettes.h"
+#include "../src/viz/gfx.h"
+#include "../src/viz/scene.h"
+#include "../src/viz/renderer.h"
+#include "../src/ui/hw_ui.h"
+#include "../src/usb/usb_device_viz.h"
+#include "../src/drivers/st7789.h"
+#include "../src/platform/host/hal_host.h"
+
+static int g_ctrl_events = 0;
+static viz_ctrl_pkt_t g_last_ctrl;
+static int g_telemetry_rx = 0;
+static viz_telemetry_pkt_t g_last_telemetry;
+static int g_preset_rx = 0;
+static viz_user_preset_t g_last_preset;
+static int g_preview_rx = 0;
+static int g_rec_rx = 0;
+static uint8_t g_last_rec_state = 0;
+static int g_saved_slot = -1;
+static int g_mode_req = -1;
+
+static void on_ctrl(const viz_ctrl_pkt_t *evt, void *ctx) {
+    (void)ctx;
+    g_ctrl_events++;
+    g_last_ctrl = *evt;
+}
+
+static void on_save(uint8_t slot, void *ctx) {
+    (void)ctx;
+    g_saved_slot = slot;
+}
+
+static void on_mode_req(fm1_op_mode_t m, void *ctx) {
+    (void)ctx;
+    g_mode_req = (int)m;
+}
+
+static void on_usb_telemetry(const viz_telemetry_pkt_t *pkt, void *ctx) {
+    (void)ctx;
+    g_telemetry_rx++;
+    g_last_telemetry = *pkt;
+}
+
+static void on_usb_preset(const viz_user_preset_t *p, void *ctx) {
+    (void)ctx;
+    g_preset_rx++;
+    g_last_preset = *p;
+}
+
+static void on_usb_preview(const uint8_t *raw, size_t len, void *ctx) {
+    viz_renderer_t *r = (viz_renderer_t *)ctx;
+    assert(viz_proto_parse_preview(raw, len, &r->preview, 1000));
+    g_preview_rx++;
+}
+
+static void on_usb_rec(uint8_t rec_state, int8_t thr, void *ctx) {
+    (void)thr; (void)ctx;
+    g_rec_rx++;
+    g_last_rec_state = rec_state;
+}
+
+static uint32_t g_spi_cmds = 0;
+static uint32_t g_spi_dma_pixels = 0;
+static void mock_spi_cmd(uint8_t c) { (void)c; g_spi_cmds++; }
+static void mock_spi_data(const uint8_t *d, size_t n) { (void)d; (void)n; }
+static void mock_spi_dma(const uint16_t *p, size_t n) { (void)p; g_spi_dma_pixels += (uint32_t)n; }
+
+static void test_protocol_and_sysex(void) {
+    viz_frame_t f;
+    viz_frame_init(&f);
+    for (int i = 0; i < 16; i++) f.bands[i] = (uint8_t)(i * 15 + 10);
+    f.rms = 192;
+    f.beat_pulse = 240;
+    f.scene_id = 3;
+    f.palette_id = 2;
+
+    viz_telemetry_pkt_t pkt, decoded_pkt;
+    viz_proto_pack_telemetry(&pkt, 42, &f, VIZ_STINGER_INVERT | VIZ_STINGER_ZOOM_BURST, 2, -18, 128, 0x07);
+    assert(sizeof(pkt) == 48);
+    assert(viz_proto_validate_telemetry((const uint8_t *)&pkt, sizeof(pkt), &decoded_pkt));
+    assert(decoded_pkt.seq == 42);
+    assert(decoded_pkt.frame.rms == 192);
+    assert(decoded_pkt.frame.scene_id == 3);
+    assert(decoded_pkt.rec_state == 2);
+    assert(decoded_pkt.audio_db == -18);
+
+    /* Corrupt a byte -> CRC must reject */
+    uint8_t bad[48];
+    memcpy(bad, &pkt, 48);
+    bad[10] ^= 0xFF;
+    assert(!viz_proto_validate_telemetry(bad, 48, &decoded_pkt));
+
+    /* 7-bit SysEx roundtrip */
+    uint8_t sysex[128];
+    size_t slen = viz_sysex_encode((const uint8_t *)&pkt, sizeof(pkt), sysex, sizeof(sysex));
+    assert(slen > 5 && sysex[0] == 0xF0 && sysex[slen - 1] == 0xF7);
+    for (size_t i = 1; i + 1 < slen; i++) {
+        assert((sysex[i] & 0x80u) == 0); /* Strict 7-bit MIDI safety */
+    }
+    uint8_t raw_out[64];
+    size_t rlen = viz_sysex_decode(sysex, slen, raw_out, sizeof(raw_out));
+    assert(rlen == sizeof(pkt));
+    assert(memcmp(raw_out, &pkt, sizeof(pkt)) == 0);
+}
+
+static void test_renderer_and_all_scenes(void) {
+    viz_renderer_t r;
+    viz_renderer_init(&r);
+    assert(viz_palettes_count() == VIZ_BUILTIN_PALETTES);
+    assert(viz_scenes_count() == VIZ_BUILTIN_SCENES + 1);
+
+    viz_frame_t f;
+    viz_frame_init(&f);
+    for (int i = 0; i < 16; i++) f.bands[i] = (uint8_t)(80 + i * 10);
+    f.rms = 180;
+    f.beat_pulse = 200;
+
+    /* Render every built-in scene and verify non-empty pixels */
+    for (uint8_t s = 0; s < VIZ_BUILTIN_SCENES; s++) {
+        f.scene_id = s;
+        f.palette_id = s % VIZ_BUILTIN_PALETTES;
+        gfx_clear(r.framebuffer, 0);
+        viz_renderer_render_frame(&r, &f, 0, 160, 100 + s * 16);
+        uint32_t non_zero = 0;
+        for (int i = 0; i < VIZ_DISP_PIXELS; i++) {
+            if (r.framebuffer[i] != 0) non_zero++;
+        }
+        assert(non_zero > 200);
+    }
+
+    /* Verify 4-way kaleidoscope symmetry */
+    viz_frame_set_symmetry(&f, VIZ_SYM_4WAY);
+    f.scene_id = 0;
+    viz_renderer_render_frame(&r, &f, 0, 160, 500);
+    assert(r.framebuffer[10 * 240 + 20] == r.framebuffer[10 * 240 + (239 - 20)]);
+    assert(r.framebuffer[10 * 240 + 20] == r.framebuffer[(239 - 10) * 240 + 20]);
+
+    /* Verify PLAY freeze stops framebuffer modification */
+    uint16_t snap = r.framebuffer[120 * 240 + 120];
+    f.flags |= VIZ_FLAG_FREEZE;
+    viz_renderer_render_frame(&r, &f, VIZ_STINGER_INVERT, 160, 516);
+    assert(r.framebuffer[120 * 240 + 120] == snap);
+
+    /* Verify ST7789 SPI flush transfers full 240x240 = 57600 pixels */
+    st7789_bus_t bus = {
+        .spi_write_cmd = mock_spi_cmd,
+        .spi_write_data = mock_spi_data,
+        .spi_write_dma = mock_spi_dma
+    };
+    assert(st7789_init(&bus));
+    g_spi_dma_pixels = 0;
+    st7789_flush_rgb565(r.framebuffer, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
+    assert(g_spi_dma_pixels == VIZ_DISP_PIXELS);
+}
+
+static void test_hw_ui_and_usb_device(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->use_sim_time = true;
+    hs->sim_time_ms = 1000;
+
+    viz_renderer_t r;
+    viz_renderer_init(&r);
+
+    viz_frame_t f;
+    viz_frame_init(&f);
+    viz_global_cfg_t gcfg = {
+        .tft_brightness = 200,
+        .sync_delay_ms = 20,
+        .fft_smoothing = 120,
+        .auto_cycle_bars = 4,
+        .master_gain = 128,
+        .preferred_mode = 0
+    };
+
+    hw_ui_t ui;
+    hw_ui_callbacks_t uicb = {
+        .on_ctrl_event = on_ctrl,
+        .on_save_preset = on_save,
+        .on_mode_change_req = on_mode_req
+    };
+    hw_ui_init(&ui, &uicb);
+
+    /* Test PRESETS encoder + KNOB1 + ARP symmetry */
+    hal_input_state_t in;
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.encoder_delta[ENC_PRESETS] = 1;
+    in.encoder_delta[ENC_KNOB1] = 2;
+    in.buttons_state = (1u << BTN_ARP);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1000);
+    assert(f.scene_id == 1);
+    assert(f.params[0] == 140);
+    assert(viz_frame_get_symmetry(&f) == VIZ_SYM_2WAY);
+    assert(ui.hud_kind == HUD_KNOB_ARC);
+
+    /* Test SAVE snapshots active scene slot 1 and shows toast */
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.buttons_state = (1u << BTN_SAVE);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1010);
+    assert(g_saved_slot == 1);
+    assert(ui.hud_kind == HUD_TOAST);
+
+    /* Test EDIT hold + KNOB2 -> Audio-to-Visual Sync Delay */
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.buttons_state = (1u << BTN_EDIT);
+    in.encoder_delta[ENC_KNOB2] = 4; /* +20ms -> 40ms */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1020);
+    assert(gcfg.sync_delay_ms == 40);
+
+    /* Test lower 12 keys scene hot-select & upper 15 keys momentary stinger */
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.keys_state = (1u << 2) | (1u << (12 + 0)); /* Scene 2 + INVERT stinger */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1040);
+    assert(f.scene_id == 2);
+    assert((ui.stinger_mask & VIZ_STINGER_INVERT) != 0);
+
+    /* Release stinger key */
+    in.keys_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1060);
+    assert((ui.stinger_mask & VIZ_STINGER_INVERT) == 0);
+
+    /* Test GLO long press -> System screen -> OCT+ mode switcher -> HOME exit */
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.buttons_state = (1u << BTN_GLO);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2000);
+    assert(ui.screen == UI_SCREEN_CANVAS);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2700);
+    assert(ui.screen == UI_SCREEN_GLO_SYSTEM);
+    in.buttons_state = (1u << BTN_OCT_PLUS);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2750);
+    assert(g_mode_req == FM1_MODE_WIFI_STA);
+    in.buttons_state = (1u << BTN_HOME);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2800);
+    assert(ui.screen == UI_SCREEN_CANVAS);
+
+    /* Test REC LED solid red when BBS recording */
+    hw_ui_set_recording_state(&ui, &f, true);
+    hw_ui_update_leds(&ui, &f, 2800);
+    assert(hs->button_leds[BTN_REC] == LED_RED);
+
+    /* Test USB Device mode: Product String "FM-1 VIZ", SysEx telemetry + preset + preview */
+    usb_device_viz_t udev;
+    usb_device_viz_cb_t ucb = {
+        .on_telemetry = on_usb_telemetry,
+        .on_preset_push = on_usb_preset,
+        .on_preview_frame = on_usb_preview,
+        .on_rec_state = on_usb_rec,
+        .ctx = &r
+    };
+    assert(usb_device_viz_start(&udev, &ucb));
+    assert(strcmp(hs->usb_product, "FM-1 VIZ") == 0);
+
+    /* Feed SysEx telemetry packet */
+    viz_telemetry_pkt_t tpkt;
+    viz_proto_pack_telemetry(&tpkt, 7, &f, 0, 2, -12, 124, 0x07);
+    uint8_t sysex[128];
+    size_t slen = viz_sysex_encode((const uint8_t *)&tpkt, sizeof(tpkt), sysex, sizeof(sysex));
+    usb_device_viz_feed_midi(&udev, sysex, slen);
+    assert(g_telemetry_rx == 1);
+    assert(g_last_telemetry.seq == 7);
+
+    /* Feed 60x60 4bpp indexed preview frame (~1840 bytes raw) */
+    uint8_t pv_raw[8 + 32 + 1800];
+    pv_raw[0] = VIZ_PKT_MAGIC_0; pv_raw[1] = VIZ_PKT_MAGIC_1;
+    pv_raw[2] = VIZ_PKT_VERSION; pv_raw[3] = VIZ_PKT_PREVIEW_FRAME;
+    pv_raw[4] = 60; pv_raw[5] = 60; pv_raw[6] = 16; pv_raw[7] = 1;
+    memset(pv_raw + 8, 0x55, sizeof(pv_raw) - 8);
+    uint8_t pv_sysex[4096];
+    size_t pv_slen = viz_sysex_encode(pv_raw, sizeof(pv_raw), pv_sysex, sizeof(pv_sysex));
+    usb_device_viz_feed_midi(&udev, pv_sysex, pv_slen);
+    assert(g_preview_rx == 1);
+    assert(r.preview.active == 1 && r.preview.width == 60 && r.preview.height == 60);
+
+    /* Send upstream control event */
+    assert(usb_device_viz_send_ctrl(&udev, &g_last_ctrl));
+    assert(udev.tx_events == 1);
+    assert(hs->midi_tx_count >= 2);
+    usb_device_viz_stop(&udev);
+}
+
+int main(void) {
+    test_protocol_and_sysex();
+    test_renderer_and_all_scenes();
+    test_hw_ui_and_usb_device();
+    printf("PASS: Milestone 1 test suite (protocol, 5 scenes + renderer, ST7789, HW UI/LEDs, USB Device)\n");
+    return 0;
+}

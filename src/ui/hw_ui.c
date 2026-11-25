@@ -1,0 +1,470 @@
+#include "hw_ui.h"
+#include "../viz/gfx.h"
+#include "../viz/palettes.h"
+#include "../viz/scene.h"
+#include <stdio.h>
+#include <string.h>
+
+#define GLO_LONG_PRESS_MS 600u
+
+static inline int clamp_int(int v, int lo, int hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static void emit_ctrl(hw_ui_t *ui, viz_ctrl_subtype_t sub, uint8_t id, uint8_t val, uint8_t aux) {
+    if (!ui->cb.on_ctrl_event) return;
+    viz_ctrl_pkt_t pkt;
+    viz_proto_pack_ctrl(&pkt, ++ui->ctrl_seq, sub, id, val, aux);
+    ui->cb.on_ctrl_event(&pkt, ui->cb.ctx);
+}
+
+void hw_ui_init(hw_ui_t *ui, const hw_ui_callbacks_t *cb) {
+    memset(ui, 0, sizeof(*ui));
+    ui->screen = UI_SCREEN_CANVAS;
+    ui->bpm = 120;
+    ui->prev_master_pot = 128;
+    snprintf(ui->status_url, sizeof(ui->status_url), "http://%s", FM1_VIZ_SOFTAP_IP);
+    snprintf(ui->status_net, sizeof(ui->status_net), "AP: %s", FM1_VIZ_SOFTAP_SSID);
+    if (cb) ui->cb = *cb;
+}
+
+void hw_ui_show_toast(hw_ui_t *ui, const char *title, const char *subtitle, uint32_t now_ms) {
+    ui->hud_kind = HUD_TOAST;
+    ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+    snprintf(ui->hud_label, sizeof(ui->hud_label), "%s", title ? title : "");
+    snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", subtitle ? subtitle : "");
+}
+
+void hw_ui_set_network_status(hw_ui_t *ui, fm1_op_mode_t mode, const char *net_info, const char *url) {
+    ui->active_mode = mode;
+    if (net_info) snprintf(ui->status_net, sizeof(ui->status_net), "%s", net_info);
+    if (url)      snprintf(ui->status_url, sizeof(ui->status_url), "%s", url);
+}
+
+void hw_ui_set_recording_state(hw_ui_t *ui, viz_frame_t *frame, bool recording) {
+    ui->bbs_recording = recording;
+    if (frame) {
+        if (recording) frame->flags |= VIZ_FLAG_REC_ACTIVE;
+        else           frame->flags &= (uint8_t)~VIZ_FLAG_REC_ACTIVE;
+    }
+}
+
+static void handle_tap_tempo(hw_ui_t *ui, uint32_t now_ms) {
+    if (ui->tap_count > 0 && (now_ms - ui->tap_times_ms[ui->tap_count - 1u]) > 2000u) {
+        ui->tap_count = 0;
+    }
+    if (ui->tap_count < 4u) {
+        ui->tap_times_ms[ui->tap_count++] = now_ms;
+    } else {
+        ui->tap_times_ms[0] = ui->tap_times_ms[1];
+        ui->tap_times_ms[1] = ui->tap_times_ms[2];
+        ui->tap_times_ms[2] = ui->tap_times_ms[3];
+        ui->tap_times_ms[3] = now_ms;
+    }
+    if (ui->tap_count >= 2u) {
+        uint32_t span = ui->tap_times_ms[ui->tap_count - 1u] - ui->tap_times_ms[0];
+        uint32_t avg_ms = span / (uint32_t)(ui->tap_count - 1u);
+        if (avg_ms >= 250u && avg_ms <= 1500u) {
+            ui->bpm = (uint8_t)clamp_int((int)(60000u / avg_ms), 40, 240);
+            ui->last_beat_ms = now_ms;
+            emit_ctrl(ui, VIZ_CTRL_TAP_TEMPO, 0, (uint8_t)(ui->bpm - 40u), 0);
+            char sub[24];
+            snprintf(sub, sizeof(sub), "%u BPM", ui->bpm);
+            hw_ui_show_toast(ui, "TAP TEMPO", sub, now_ms);
+        }
+    }
+}
+
+void hw_ui_process_input(hw_ui_t *ui,
+                         const hal_input_state_t *in,
+                         viz_frame_t *frame,
+                         viz_global_cfg_t *gcfg,
+                         uint32_t now_ms) {
+    if (!ui || !in || !frame || !gcfg) return;
+
+    uint16_t pressed  = (uint16_t)(in->buttons_state & ~ui->prev_buttons);
+    uint16_t held     = in->buttons_state;
+    bool     edit_held = (held & (1u << BTN_EDIT)) != 0;
+
+    /* ---- Long-press GLO detection ---- */
+    if (pressed & (1u << BTN_GLO)) {
+        ui->glo_press_ms = now_ms;
+        ui->glo_long_fired = false;
+    }
+    if ((held & (1u << BTN_GLO)) && !ui->glo_long_fired) {
+        if ((now_ms - ui->glo_press_ms) >= GLO_LONG_PRESS_MS) {
+            ui->glo_long_fired = true;
+            ui->screen = (ui->screen == UI_SCREEN_GLO_SYSTEM) ? UI_SCREEN_CANVAS : UI_SCREEN_GLO_SYSTEM;
+        }
+    }
+
+    /* ---- HOME (Short): dismiss overlays / GLO screen to pure canvas & notify BBS ---- */
+    if (pressed & (1u << BTN_HOME)) {
+        ui->screen = UI_SCREEN_CANVAS;
+        ui->hud_kind = HUD_NONE;
+        ui->hud_expire_ms = 0;
+        emit_ctrl(ui, VIZ_CTRL_GRAPHICS_ONLY, 0, 1, 0);
+    }
+
+    /* ---- OCT- / OCT+: Mode switcher in GLO screen, or scene bank shift in Canvas ---- */
+    if (pressed & (1u << BTN_OCT_MINUS)) {
+        if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
+            int m = ((int)ui->active_mode + 2) % 3;
+            ui->active_mode = (fm1_op_mode_t)m;
+            if (ui->cb.on_mode_change_req) ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
+        } else {
+            ui->scene_bank = (ui->scene_bank == 0) ? 0 : (uint8_t)(ui->scene_bank - 1u);
+            char sub[24];
+            snprintf(sub, sizeof(sub), "BANK %u", ui->scene_bank + 1u);
+            hw_ui_show_toast(ui, "SCENE BANK", sub, now_ms);
+        }
+    }
+    if (pressed & (1u << BTN_OCT_PLUS)) {
+        if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
+            int m = ((int)ui->active_mode + 1) % 3;
+            ui->active_mode = (fm1_op_mode_t)m;
+            if (ui->cb.on_mode_change_req) ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
+        } else {
+            if (ui->scene_bank < 1u) ui->scene_bank++;
+            char sub[24];
+            snprintf(sub, sizeof(sub), "BANK %u", ui->scene_bank + 1u);
+            hw_ui_show_toast(ui, "SCENE BANK", sub, now_ms);
+        }
+    }
+
+    /* ---- Function Buttons (FX, ENV, LFO, ARP, SEQ, PLAY, REC, SAVE) ---- */
+    if (pressed & (1u << BTN_FX)) {
+        frame->flags ^= VIZ_FLAG_FX_TRAILS;
+        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+        hw_ui_show_toast(ui, "FX TRAILS", (frame->flags & VIZ_FLAG_FX_TRAILS) ? "ON" : "OFF", now_ms);
+    }
+    if (pressed & (1u << BTN_ENV)) {
+        frame->flags ^= VIZ_FLAG_BEAT_PUNCH;
+        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+        hw_ui_show_toast(ui, "ENV RESPONSE", (frame->flags & VIZ_FLAG_BEAT_PUNCH) ? "BEAT PUNCH" : "SMOOTH RMS", now_ms);
+    }
+    if (pressed & (1u << BTN_LFO)) {
+        frame->flags ^= VIZ_FLAG_LFO_DRIFT;
+        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+        hw_ui_show_toast(ui, "LFO DRIFT", (frame->flags & VIZ_FLAG_LFO_DRIFT) ? "ON" : "OFF", now_ms);
+    }
+    if (pressed & (1u << BTN_ARP)) {
+        viz_symmetry_t sym = viz_frame_get_symmetry(frame);
+        sym = (viz_symmetry_t)(((int)sym + 1) % 3);
+        viz_frame_set_symmetry(frame, sym);
+        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+        const char *lbl = (sym == VIZ_SYM_OFF) ? "OFF" : (sym == VIZ_SYM_2WAY ? "2-WAY" : "4-WAY");
+        hw_ui_show_toast(ui, "SYMMETRY", lbl, now_ms);
+    }
+    if (pressed & (1u << BTN_SEQ)) {
+        frame->flags ^= VIZ_FLAG_SEQ_AUTO;
+        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+        hw_ui_show_toast(ui, "AUTO CYCLE", (frame->flags & VIZ_FLAG_SEQ_AUTO) ? "ON" : "OFF", now_ms);
+    }
+    if (pressed & (1u << BTN_PLAY)) {
+        frame->flags ^= VIZ_FLAG_FREEZE;
+        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+        hw_ui_show_toast(ui, "FRAME", (frame->flags & VIZ_FLAG_FREEZE) ? "FROZEN" : "LIVE", now_ms);
+    }
+    if (pressed & (1u << BTN_REC)) {
+        handle_tap_tempo(ui, now_ms);
+    }
+
+    /* ---- Encoders: PRESETS, ALGORITHM, SELECT ---- */
+    if (in->encoder_delta[ENC_PRESETS] != 0) {
+        uint8_t n = viz_scenes_count();
+        int next = ((int)frame->scene_id + in->encoder_delta[ENC_PRESETS]) % (int)n;
+        if (next < 0) next += n;
+        frame->scene_id = (uint8_t)next;
+        emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+        ui->hud_kind = HUD_SCENE_BANNER;
+        ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+        snprintf(ui->hud_label, sizeof(ui->hud_label), "SCENE %u", frame->scene_id + 1u);
+        snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_scene_get(frame->scene_id)->name);
+    }
+
+    if (in->encoder_delta[ENC_ALGORITHM] != 0) {
+        uint8_t n = viz_palettes_count();
+        int next = ((int)frame->palette_id + in->encoder_delta[ENC_ALGORITHM]) % (int)n;
+        if (next < 0) next += n;
+        frame->palette_id = (uint8_t)next;
+        emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
+        ui->hud_kind = HUD_PALETTE_BANNER;
+        ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+        snprintf(ui->hud_label, sizeof(ui->hud_label), "PALETTE %u", frame->palette_id + 1u);
+        snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_palette_get(frame->palette_id)->name);
+    }
+
+    if (in->encoder_delta[ENC_SELECT] != 0) {
+        int next = ((int)ui->knob_page + in->encoder_delta[ENC_SELECT]) & 1;
+        ui->knob_page = (uint8_t)next;
+        char sub[24];
+        snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);
+        hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
+    }
+
+    /* ---- KNOB 1-4 (Normal = Scene params[0..7], Shift EDIT held = Global settings) ---- */
+    for (int k = 0; k < 4; k++) {
+        int8_t d = in->encoder_delta[ENC_KNOB1 + k];
+        if (d == 0) continue;
+
+        if (edit_held) {
+            bool cfg_changed = true;
+            if (k == 0) {
+                gcfg->tft_brightness = (uint8_t)clamp_int((int)gcfg->tft_brightness + d * 8, 10, 255);
+                hal_display_set_brightness(gcfg->tft_brightness);
+                ui->hud_val = gcfg->tft_brightness;
+                snprintf(ui->hud_label, sizeof(ui->hud_label), "BRIGHTNESS");
+                snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u%%", (unsigned)(gcfg->tft_brightness * 100u / 255u));
+            } else if (k == 1) {
+                gcfg->sync_delay_ms = (uint8_t)clamp_int((int)gcfg->sync_delay_ms + d * 5, 0, VIZ_SYNC_DELAY_MAX_MS);
+                ui->hud_val = (uint8_t)((uint32_t)gcfg->sync_delay_ms * 255u / VIZ_SYNC_DELAY_MAX_MS);
+                snprintf(ui->hud_label, sizeof(ui->hud_label), "SYNC DELAY");
+                snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u MS", gcfg->sync_delay_ms);
+            } else if (k == 2) {
+                gcfg->fft_smoothing = (uint8_t)clamp_int((int)gcfg->fft_smoothing + d * 8, 0, 245);
+                ui->hud_val = gcfg->fft_smoothing;
+                snprintf(ui->hud_label, sizeof(ui->hud_label), "FFT SMOOTH");
+                snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u%%", (unsigned)(gcfg->fft_smoothing * 100u / 245u));
+            } else {
+                gcfg->auto_cycle_bars = (uint8_t)clamp_int((int)gcfg->auto_cycle_bars + d, 1, 32);
+                ui->hud_val = (uint8_t)((uint32_t)gcfg->auto_cycle_bars * 255u / 32u);
+                snprintf(ui->hud_label, sizeof(ui->hud_label), "CYCLE BARS");
+                snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u BARS", gcfg->auto_cycle_bars);
+            }
+            ui->hud_kind = HUD_GLOBAL_PARAM;
+            ui->hud_knob_idx = (uint8_t)k;
+            ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+            emit_ctrl(ui, VIZ_CTRL_GLOBAL_PARAM, (uint8_t)k, ui->hud_val, 0);
+            if (cfg_changed && ui->cb.on_global_cfg_changed) {
+                ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
+            }
+        } else {
+            uint8_t pidx = (uint8_t)(ui->knob_page * 4u + (uint8_t)k);
+            int nv = clamp_int((int)frame->params[pidx] + d * 6, 0, 255);
+            frame->params[pidx] = (uint8_t)nv;
+            emit_ctrl(ui, VIZ_CTRL_KNOB, pidx, frame->params[pidx], 0);
+            ui->hud_kind = HUD_KNOB_ARC;
+            ui->hud_knob_idx = pidx;
+            ui->hud_val = frame->params[pidx];
+            ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+            const viz_scene_t *sc = viz_scene_get(frame->scene_id);
+            snprintf(ui->hud_label, sizeof(ui->hud_label), "%s", sc->param_labels[pidx]);
+            snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u", frame->params[pidx]);
+        }
+    }
+
+    /* ---- MASTER analog pot (0% ambient drift to 200% high gain) ---- */
+    int pot_diff = (int)in->master_pot - (int)ui->prev_master_pot;
+    if (pot_diff < -2 || pot_diff > 2) {
+        ui->prev_master_pot = in->master_pot;
+        gcfg->master_gain = in->master_pot;
+        emit_ctrl(ui, VIZ_CTRL_MASTER_GAIN, 0, gcfg->master_gain, 0);
+        ui->hud_kind = HUD_KNOB_ARC;
+        ui->hud_val = gcfg->master_gain;
+        ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+        snprintf(ui->hud_label, sizeof(ui->hud_label), "MASTER GAIN");
+        snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u%%", (unsigned)((uint32_t)gcfg->master_gain * 200u / 255u));
+    }
+
+    /* ---- 27 Backlit Silicone Keys (F3..G5) ---- */
+    uint32_t key_pressed  = in->keys_state & ~ui->prev_keys;
+    uint32_t key_released = ~in->keys_state & ui->prev_keys;
+
+    /* Lower 12 keys (0..11): 1-press scene hot-select across banks of 12 */
+    for (uint8_t k = 0; k < FM1_LOWER_KEYS_COUNT; k++) {
+        if (key_pressed & (1u << k)) {
+            uint8_t target = (uint8_t)(ui->scene_bank * 12u + k);
+            frame->scene_id = (uint8_t)(target % viz_scenes_count());
+            emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+            ui->hud_kind = HUD_SCENE_BANNER;
+            ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+            snprintf(ui->hud_label, sizeof(ui->hud_label), "KEY SCENE %u", target + 1u);
+            snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_scene_get(frame->scene_id)->name);
+        }
+    }
+
+    /* Upper 15 keys (12..26): momentary VJ stingers/strobes */
+    for (uint8_t s = 0; s < FM1_UPPER_KEYS_COUNT; s++) {
+        uint32_t bit = 1u << (FM1_LOWER_KEYS_COUNT + s);
+        if (key_pressed & bit) {
+            ui->stinger_mask |= (uint16_t)(1u << s);
+            emit_ctrl(ui, VIZ_CTRL_STINGER, s, 1, 0);
+        } else if (key_released & bit) {
+            ui->stinger_mask &= (uint16_t)~(1u << s);
+            emit_ctrl(ui, VIZ_CTRL_STINGER, s, 0, 0);
+        }
+    }
+
+    /* ---- SAVE button (snapshot current scene + parameters after encoder updates) ---- */
+    if (pressed & (1u << BTN_SAVE)) {
+        uint8_t slot = (uint8_t)(frame->scene_id % VIZ_MAX_USER_PRESETS);
+        if (ui->cb.on_save_preset) ui->cb.on_save_preset(slot, ui->cb.ctx);
+        char sub[24];
+        snprintf(sub, sizeof(sub), "SLOT %u", slot + 1u);
+        hw_ui_show_toast(ui, "SAVED PRESET", sub, now_ms);
+    }
+
+    ui->prev_buttons = in->buttons_state;
+    ui->prev_keys    = in->keys_state;
+}
+
+void hw_ui_tick(hw_ui_t *ui,
+                viz_frame_t *frame,
+                const viz_global_cfg_t *gcfg,
+                uint32_t now_ms) {
+    if (!ui || !frame || !gcfg) return;
+
+    /* Expire transient 1.5s HUD */
+    if (ui->hud_kind != HUD_NONE && now_ms >= ui->hud_expire_ms) {
+        ui->hud_kind = HUD_NONE;
+    }
+
+    /* Beat clock for REC LED pulse & SEQ auto-scene cycling */
+    uint32_t beat_ms = (ui->bpm > 0) ? (60000u / ui->bpm) : 500u;
+    if ((now_ms - ui->last_beat_ms) >= beat_ms) {
+        ui->last_beat_ms = now_ms;
+        ui->beat_count++;
+        if (frame->flags & VIZ_FLAG_SEQ_AUTO) {
+            uint32_t beats_per_cycle = (uint32_t)(gcfg->auto_cycle_bars ? gcfg->auto_cycle_bars : 4u) * 4u;
+            if (ui->beat_count % beats_per_cycle == 0) {
+                uint8_t builtin = VIZ_BUILTIN_SCENES;
+                frame->scene_id = (uint8_t)((frame->scene_id + 1u) % builtin);
+                emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+            }
+        }
+    }
+}
+
+void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now_ms) {
+    if (!ui || !frame) return;
+
+    hal_led_set_button(BTN_FX,   (frame->flags & VIZ_FLAG_FX_TRAILS)  ? LED_ON : LED_DIM);
+    hal_led_set_button(BTN_ENV,  (frame->flags & VIZ_FLAG_BEAT_PUNCH) ? LED_ON : LED_DIM);
+    hal_led_set_button(BTN_LFO,  (frame->flags & VIZ_FLAG_LFO_DRIFT)  ? LED_ON : LED_DIM);
+
+    viz_symmetry_t sym = viz_frame_get_symmetry(frame);
+    hal_led_set_button(BTN_ARP, sym == VIZ_SYM_OFF ? LED_DIM : (sym == VIZ_SYM_2WAY ? LED_AMBER : LED_GREEN));
+    hal_led_set_button(BTN_SEQ,  (frame->flags & VIZ_FLAG_SEQ_AUTO) ? LED_GREEN : LED_DIM);
+    hal_led_set_button(BTN_PLAY, (frame->flags & VIZ_FLAG_FREEZE)   ? LED_AMBER : LED_ON);
+
+    /* REC LED: solid red when BBS is recording MP4, else pulses on beat */
+    if (ui->bbs_recording || (frame->flags & VIZ_FLAG_REC_ACTIVE)) {
+        hal_led_set_button(BTN_REC, LED_RED);
+    } else {
+        bool on_beat = (now_ms - ui->last_beat_ms) < 90u;
+        hal_led_set_button(BTN_REC, on_beat ? LED_ON : LED_OFF);
+    }
+
+    hal_led_set_button(BTN_GLO,  ui->screen == UI_SCREEN_GLO_SYSTEM ? LED_GREEN : LED_DIM);
+    hal_led_set_button(BTN_HOME, ui->screen == UI_SCREEN_CANVAS ? LED_DIM : LED_ON);
+    hal_led_set_button(BTN_OCT_MINUS, ui->scene_bank == 0 ? LED_ON : LED_DIM);
+    hal_led_set_button(BTN_OCT_PLUS,  ui->scene_bank > 0  ? LED_ON : LED_DIM);
+
+    /* Lower 12 keys: active scene LED lit bright */
+    for (uint8_t k = 0; k < FM1_LOWER_KEYS_COUNT; k++) {
+        uint8_t scene_slot = (uint8_t)(ui->scene_bank * 12u + k);
+        bool active = (scene_slot == frame->scene_id);
+        hal_led_set_key(k, active ? 255u : 20u);
+    }
+    /* Upper 15 keys: momentary VJ stinger highlight */
+    for (uint8_t s = 0; s < FM1_UPPER_KEYS_COUNT; s++) {
+        bool held = (ui->stinger_mask & (1u << s)) != 0;
+        hal_led_set_key((uint8_t)(FM1_LOWER_KEYS_COUNT + s), held ? 255u : 12u);
+    }
+
+    hal_led_commit();
+}
+
+static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_cfg_t *gcfg) {
+    uint16_t bg = rgb565(8, 12, 16);
+    uint16_t fg = rgb565(230, 245, 240);
+    uint16_t acc = rgb565(40, 220, 175);
+    uint16_t dim = rgb565(120, 140, 150);
+
+    gfx_clear(fb, bg);
+    gfx_draw_rect(fb, 2, 2, 236, 236, acc);
+    gfx_fill_rect(fb, 2, 2, 236, 22, rgb565(18, 48, 44));
+    gfx_draw_text(fb, 10, 9, "FM-1 VIZ SYSTEM", fg, 1);
+
+    char bat[16];
+    snprintf(bat, sizeof(bat), "BAT %u%%", hal_battery_percent());
+    gfx_draw_text(fb, 178, 9, bat, acc, 1);
+
+    const char *mode_str =
+        (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) ? "MODE 1: USB HOST" :
+        (ui->active_mode == FM1_MODE_WIFI_STA)            ? "MODE 2: WIFI STA" :
+                                                            "MODE 3: SOFTAP";
+    gfx_draw_text(fb, 10, 30, mode_str, acc, 1);
+    gfx_draw_text(fb, 10, 42, ui->status_net, fg, 1);
+    gfx_draw_text(fb, 10, 54, ui->status_url, dim, 1);
+
+    /* QR Code area (centered 116x116 white card for scannable LAN/AP URL) */
+    if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE && ui->cb.on_draw_qr) {
+        gfx_fill_rect(fb, 60, 68, 120, 120, rgb565(255, 255, 255));
+        ui->cb.on_draw_qr(fb, 64, 72, 112, ui->status_url, ui->cb.ctx);
+    } else {
+        gfx_draw_rect(fb, 28, 76, 184, 100, dim);
+        gfx_draw_text(fb, 46, 104, "DIRECT FM-1 A LINK", fg, 1);
+        gfx_draw_text(fb, 54, 122, "WIFI OFF (LOW PWR)", dim, 1);
+        gfx_draw_text(fb, 44, 144, "LOCAL FIXED-PT FFT", acc, 1);
+    }
+
+    char footer[36];
+    snprintf(footer, sizeof(footer), "SYNC:%uMS  BR:%u%%", gcfg->sync_delay_ms,
+             (unsigned)(gcfg->tft_brightness * 100u / 255u));
+    gfx_draw_text(fb, 10, 198, footer, dim, 1);
+    gfx_draw_text(fb, 10, 214, "OCT-/+:MODE  HOME:EXIT", acc, 1);
+}
+
+void hw_ui_render_overlay(const hw_ui_t *ui,
+                          uint16_t *fb,
+                          const viz_frame_t *frame,
+                          const viz_global_cfg_t *gcfg,
+                          uint32_t now_ms) {
+    if (!ui || !fb || !frame || !gcfg) return;
+
+    if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
+        render_glo_screen(ui, fb, gcfg);
+        return;
+    }
+
+    /* Subtle 4-dot corner page indicator (top-right) */
+    uint16_t dot_on  = viz_palette_sample(frame->palette_id, 240);
+    uint16_t dot_off = rgb565_scale(dot_on, 64);
+    for (int i = 0; i < 4; i++) {
+        bool lit = (i == (int)ui->knob_page) || (i == 2 && (frame->flags & VIZ_FLAG_REC_ACTIVE)) ||
+                   (i == 3 && (frame->flags & VIZ_FLAG_FREEZE));
+        gfx_fill_rect(fb, 206 + i * 8, 6, 4, 4, lit ? dot_on : dot_off);
+    }
+
+    /* Transient 1.5s HUD arc/banner overlay */
+    if (ui->hud_kind == HUD_NONE || now_ms >= ui->hud_expire_ms) {
+        return;
+    }
+
+    uint16_t panel_bg  = rgb565(10, 14, 18);
+    uint16_t panel_fg  = rgb565(245, 250, 250);
+    uint16_t panel_acc = viz_palette_sample(frame->palette_id, 224);
+
+    if (ui->hud_kind == HUD_KNOB_ARC || ui->hud_kind == HUD_GLOBAL_PARAM) {
+        /* Circular arc gauge centered on TFT */
+        gfx_fill_circle(fb, 120, 120, 48, panel_bg);
+        gfx_draw_arc(fb, 120, 120, 46, 5, 135, 270, rgb565(45, 55, 65));
+        int sweep = ((int)ui->hud_val * 270) / 255;
+        gfx_draw_arc(fb, 120, 120, 46, 5, 135, sweep, panel_acc);
+
+        int lbl_w = (int)strlen(ui->hud_label) * 6;
+        int sub_w = (int)strlen(ui->hud_sublabel) * 12;
+        gfx_draw_text(fb, 120 - lbl_w / 2, 102, ui->hud_label, panel_fg, 1);
+        gfx_draw_text(fb, 120 - sub_w / 2, 118, ui->hud_sublabel, panel_acc, 2);
+    } else {
+        /* Compact bottom toast banner */
+        gfx_fill_rect(fb, 16, 186, 208, 40, panel_bg);
+        gfx_draw_rect(fb, 16, 186, 208, 40, panel_acc);
+        gfx_draw_text(fb, 26, 194, ui->hud_label, panel_acc, 1);
+        gfx_draw_text(fb, 26, 208, ui->hud_sublabel, panel_fg, 1);
+    }
+}
