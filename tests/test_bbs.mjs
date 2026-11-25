@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+
+import {
+  crc16, packTelemetry, parseCtrlPacket, packUserPreset, packPreviewFrame,
+  sysexEncode, sysexDecode, PKT_TYPE, CTRL_SUBTYPE, VIZ_FLAG, packRgb565,
+} from '../bbs/src/protocol.js';
+import {
+  Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
+} from '../bbs/src/mediabunny.js';
+
+// 1. Telemetry packet exact layout & CRC16
+const state = {
+  bands: Uint8Array.from({ length: 16 }, (_, i) => i * 12),
+  rms: 185,
+  beatPulse: 220,
+  sceneId: 2,
+  paletteId: 1,
+  params: [10, 20, 30, 40, 50, 60, 70, 80],
+  flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH,
+  stingers: 0x0005,
+};
+const pkt = packTelemetry(123, state, 2, -14, 128, 0x07);
+assert.equal(pkt.length, 48);
+assert.equal(pkt[0], 0x46);
+assert.equal(pkt[1], 0x56);
+assert.equal(pkt[3], PKT_TYPE.TELEMETRY);
+const dv = new DataView(pkt.buffer);
+assert.equal(dv.getUint16(46, true), crc16(pkt, 46));
+
+// 2. SysEx 7-bit roundtrip
+const sx = sysexEncode(pkt);
+assert.equal(sx[0], 0xf0);
+assert.equal(sx[sx.length - 1], 0xf7);
+for (let i = 1; i < sx.length - 1; i++) assert.equal(sx[i] & 0x80, 0);
+const decoded = sysexDecode(sx);
+assert.deepEqual(decoded, pkt);
+
+// 3. Control event packet parser
+const ctrlBuf = new Uint8Array(12);
+const cdv = new DataView(ctrlBuf.buffer);
+ctrlBuf.set([0x46, 0x56, 0x01, PKT_TYPE.CONTROL_EVENT, CTRL_SUBTYPE.KNOB, 3, 210, 0]);
+cdv.setUint16(8, 9, true);
+cdv.setUint16(10, crc16(ctrlBuf, 10), true);
+const ctrl = parseCtrlPacket(ctrlBuf);
+assert.equal(ctrl.subtype, CTRL_SUBTYPE.KNOB);
+assert.equal(ctrl.id, 3);
+assert.equal(ctrl.val, 210);
+
+// 4. 128B User Preset packet
+const pal16 = Array.from({ length: 16 }, (_, i) => packRgb565(i * 16, 200, 128));
+const presetBuf = packUserPreset({ slotId: 4, sceneId: 1, params: state.params, customPal: pal16, name: 'DX7 NEON' });
+assert.equal(presetBuf.length, 132); // 4B header + 128B viz_user_preset_t
+const pdv = new DataView(presetBuf.buffer);
+assert.equal(pdv.getUint16(4 + 126, true), crc16(presetBuf.subarray(4, 4 + 126), 126));
+
+// 5. 60x60 4bpp Preview frame packet
+const pvBuf = packPreviewFrame(60, 60, pal16, new Uint8Array(3600).fill(7));
+assert.equal(pvBuf.length, 8 + 32 + 1800);
+
+// 6. Mediabunny ISO BMFF MP4 Muxer verification (synthetic encoded H.264 + AAC chunks)
+const target = new BufferTarget();
+const out = new Output({ format: new Mp4OutputFormat(), target });
+out.videoSource = {
+  width: 1280, height: 720,
+  avcC: new Uint8Array([1, 0x64, 0, 0x28, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 0x28, 1, 0, 2, 0x68, 0xee]),
+  chunks: [{ data: new Uint8Array([0, 0, 0, 2, 0x65, 0x88]), timestampUs: 0, durationUs: 16667, isKey: true }],
+  async init() {}, async flush() {},
+};
+out.audioSource = {
+  sampleRate: 48000, numberOfChannels: 2,
+  audioSpecificConfig: new Uint8Array([0x11, 0x90]),
+  chunks: [{ data: new Uint8Array([0x21, 0x10, 0x04, 0x60]), timestampUs: 0, durationUs: 21333 }],
+  async init() {}, async flush() {},
+};
+await out.finalize();
+assert.ok(target.buffer && target.buffer.byteLength > 200);
+const mp4Str = Buffer.from(target.buffer).toString('latin1');
+assert.ok(mp4Str.includes('ftyp'), 'MP4 missing ftyp box');
+assert.ok(mp4Str.includes('mdat'), 'MP4 missing mdat box');
+assert.ok(mp4Str.includes('moov'), 'MP4 missing moov box');
+assert.ok(mp4Str.includes('avc1'), 'MP4 missing H.264 avc1 track');
+assert.ok(mp4Str.includes('mp4a'), 'MP4 missing AAC mp4a track');
+
+// 7. Auto-Record State Machine (IDLE -> ARMED -> RECORDING -> Silence Auto-Stop -> ARMED)
+let starts = 0, stops = 0, lastRearmed = false;
+const arm = new AutoRecordMachine({
+  thresholdDb: -45,
+  silenceStopSec: 3,
+  onStart: () => starts++,
+  onStop: (r) => { stops++; lastRearmed = r; },
+});
+assert.equal(arm.state, 'IDLE');
+arm.arm();
+assert.equal(arm.state, 'ARMED');
+assert.equal(arm.tick(-60, 1000), null);
+assert.equal(arm.state, 'ARMED');
+assert.equal(arm.tick(-44, 1016), 'STARTED');
+assert.equal(arm.state, 'RECORDING');
+assert.equal(starts, 1);
+assert.equal(arm.tick(-70, 2000), null); // Silence starts
+assert.equal(arm.tick(-70, 4900), null); // Still < 3s
+assert.equal(arm.tick(-70, 5050), 'AUTO_STOPPED');
+assert.equal(arm.state, 'ARMED');
+assert.equal(stops, 1);
+assert.equal(lastRearmed, true);
+
+// 8. Verify bundled gzipped BBS asset exists, decompresses cleanly, and syntax-checks in JS!
+const gz = fs.readFileSync('build/bbs.html.gz');
+assert.ok(gz.length > 2000 && gz.length < 42 * 1024, `Unexpected gzipped size: ${gz.length}`);
+const html = zlib.gunzipSync(gz).toString('utf8');
+assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
+const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
+assert.ok(m, 'Missing inlined script in bbs.html.gz');
+new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!
+
+console.log(`PASS: Milestone 2 BBS test suite (bundle ${(gz.length / 1024).toFixed(1)} kB gzipped, MP4 muxer, Auto-Rec, protocol)`);

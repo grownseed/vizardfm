@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FM-1 VIZ — Browser-Based Sister (BBS)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#05080b;color:#dcebe6;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace}
+#viz-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none;transition:opacity .35s}
+body.hud-idle #hud .auto-hide,body.graphics-only #hud .hud-chrome{opacity:0;pointer-events:none}
+.bar{pointer-events:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:rgba(8,13,18,.78);backdrop-filter:blur(6px);border-bottom:1px solid rgba(56,196,164,.28)}
+.bottom{position:fixed;left:10px;bottom:10px;right:244px;border:1px solid rgba(56,196,164,.28);border-radius:6px;border-bottom:1px solid rgba(56,196,164,.28)}
+button,select,input[type=text],input[type=password]{background:#101a22;color:#dcebe6;border:1px solid #2b4542;border-radius:4px;padding:4px 8px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#44d9b5}
+button.active{background:#184a40;border-color:#52f2c8;color:#fff}
+#rec-status{padding:3px 7px;border-radius:4px;font-weight:700;border:1px solid #394d4a}
+#rec-status[data-state=ARMED]{background:#4a3408;border-color:#ffb020;color:#ffd060}
+#rec-status[data-state=RECORDING]{background:#660d18;border-color:#ff4055;color:#fff}
+#knobs-grid{display:grid;grid-template-columns:repeat(4,minmax(90px,1fr));gap:6px;width:100%}
+#knobs-grid label{display:flex;align-items:center;gap:5px;font-size:11px}
+#knobs-grid input[type=range]{width:100%;accent-color:#44d9b5}
+#wave-wrap{position:fixed;right:12px;bottom:12px;z-index:20;pointer-events:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#wave-canvas{width:220px;height:48px;border:1px solid rgba(68,217,181,.45);border-radius:4px;cursor:ns-resize}
+.modal{position:fixed;right:14px;top:52px;width:340px;max-width:calc(100vw - 28px);background:rgba(10,16,22,.94);border:1px solid #38c4a4;border-radius:6px;padding:10px;z-index:30;pointer-events:auto;display:flex;flex-direction:column;gap:8px}
+.modal textarea{width:100%;height:180px;background:#060a0e;color:#8ef2d2;border:1px solid #2b4542;padding:6px;font:11px monospace}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hidden{display:none!important}
+.muted{color:#8aa4a0;font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="viz-canvas"></canvas>
+
+<div id="hud">
+  <div class="bar hud-chrome auto-hide">
+    <strong>FM-1 VIZ</strong>
+    <select id="scene-select"></select>
+    <select id="palette-select"></select>
+    <button id="btn-fx">FX</button>
+    <button id="btn-env">ENV</button>
+    <button id="btn-lfo">LFO</button>
+    <button id="btn-sym">SYM: OFF</button>
+    <button id="btn-freeze">FREEZE</button>
+    <button id="btn-audio-synth">Test Synth</button>
+    <button id="btn-audio-mic">Mic/USB</button>
+    <button id="btn-audio-sys">System Audio</button>
+    <button id="btn-connect-ws">Wi-Fi WS</button>
+    <button id="btn-connect-midi">USB WebMIDI</button>
+    <span id="conn-status" class="muted">Offline</span>
+    <button id="btn-arm">ARM AUTO-REC</button>
+    <button id="btn-rec">REC MP4</button>
+    <span id="rec-status" data-state="IDLE">IDLE</span>
+    <select id="sel-silence" title="Auto-stop on silence">
+      <option value="0">Silence Stop: Off</option>
+      <option value="3">Silence Stop: 3s</option>
+      <option value="5">Silence Stop: 5s</option>
+    </select>
+    <button id="btn-stream-target" title="Desktop StreamTarget">Disk Stream</button>
+    <button id="btn-shader-open">Shader</button>
+    <button id="btn-preset-open">Preset</button>
+    <button id="btn-wifi-open">Wi-Fi</button>
+    <button id="btn-graphics" title="Shortcut: G or FM-1 HOME">Graphics Only [G]</button>
+  </div>
+
+  <div class="bar bottom hud-chrome auto-hide">
+    <div id="knobs-grid"></div>
+  </div>
+
+  <div id="modal-shader" class="modal hud-chrome hidden">
+    <div class="row"><strong>Custom GLSL Shader</strong><button id="btn-shader-apply">Compile &amp; Preview on TFT</button></div>
+    <textarea id="glsl-code" spellcheck="false"></textarea>
+    <div id="shader-err" class="muted">Uniforms: u_knob1..8, u_bands[16], u_beat, u_rms, u_time, u_res</div>
+  </div>
+
+  <div id="modal-preset" class="modal hud-chrome hidden">
+    <strong>Preset &amp; Palette Designer (128B Flash)</strong>
+    <div class="row"><input id="preset-name" type="text" value="USER PATCH" maxlength="23"><input id="preset-slot" type="number" min="0" max="23" value="0" style="width:54px"></div>
+    <div class="row"><span>Colors:</span><input id="pal-c0" type="color" value="#0a0e0c"><input id="pal-c1" type="color" value="#248072"><input id="pal-c2" type="color" value="#e6f0c3"></div>
+    <button id="btn-preset-push">Push 128B Preset to FM-1 (B)</button>
+    <div id="preset-status" class="muted"></div>
+  </div>
+
+  <div id="modal-wifi" class="modal hud-chrome hidden">
+    <strong>FM-1 (B) Wi-Fi STA Provisioning</strong>
+    <input id="wifi-ssid" type="text" placeholder="2.4 GHz Router SSID">
+    <input id="wifi-pass" type="password" placeholder="Wi-Fi Password">
+    <button id="btn-wifi-save">Save Credentials to Flash</button>
+    <div id="wifi-status" class="muted">Saved STA auto-connects on boot (5s timeout -&gt; SoftAP)</div>
+  </div>
+</div>
+
+<div id="wave-wrap">
+  <canvas id="wave-canvas" width="220" height="48" title="Drag vertically to set Auto-Record threshold"></canvas>
+  <div class="row hud-chrome auto-hide">
+    <label class="muted"><input id="chk-wave" type="checkbox" checked> Wave</label>
+    <input id="thr-range" type="range" min="-90" max="-6" value="-45" style="width:110px" title="Trigger threshold dBFS">
+  </div>
+</div>
+
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
