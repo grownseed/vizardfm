@@ -3,8 +3,8 @@
 #   docker build -f docker/Dockerfile.wl82 \
 #     --build-arg WL82_TOOLCHAIN_URL="https://.../jl_toolchain.tar.xz" \
 #     --build-arg WL82_SDK_REPO="https://.../ac791n-wl82-sdk.git" \
-#     -t fm1-viz-wl82 .
-#   docker run --rm -v "$PWD:/work" fm1-viz-wl82 make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
+#     -t vizard-wl82 .
+#   docker run --rm -v "$PWD:/work" vizard-wl82 make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
 FROM debian:bookworm-slim
 
 ARG WL82_TOOLCHAIN_URL=""

@@ -9,9 +9,9 @@
 #define FM1_VIZ_VERSION_MAJOR   1
 #define FM1_VIZ_VERSION_MINOR   0
 #define FM1_VIZ_VERSION_PATCH   0
-#define FM1_VIZ_PRODUCT_STRING  "FM-1 VIZ"
-#define FM1_VIZ_MDNS_HOSTNAME   "fm1-viz"
-#define FM1_VIZ_SOFTAP_SSID     "FM1-VIZ"
+#define FM1_VIZ_PRODUCT_STRING  "Vizard"
+#define FM1_VIZ_MDNS_HOSTNAME   "vizard"
+#define FM1_VIZ_SOFTAP_SSID     "Vizard"
 #define FM1_VIZ_SOFTAP_IP       "192.168.4.1"
 #define FM1_VIZ_HTTP_PORT       80
 

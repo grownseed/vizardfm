@@ -80,13 +80,13 @@ static void test_flash_store(void) {
 
 static void test_qr_code(void) {
     qr_matrix_t qr;
-    assert(qr_encode_text("http://fm1-viz.local", &qr));
+    assert(qr_encode_text("http://vizard.local", &qr));
     assert(qr.size == 25);
     /* Verify top-left 7x7 finder pattern dark ring & center */
     assert(qr.modules[0][0] == 1 && qr.modules[3][3] == 1 && qr.modules[1][1] == 0);
 
     /* Long URL -> Version 3 (29x29) */
-    assert(qr_encode_text("http://192.168.100.200/fm1-viz-bbs-long-path", &qr));
+    assert(qr_encode_text("http://192.168.100.200/vizard-bbs-long-path-check", &qr));
     assert(qr.size == 29);
 
     uint16_t fb[VIZ_DISP_PIXELS];
@@ -123,7 +123,7 @@ static void test_wifi_manager_and_dns(void) {
     hs->sta_should_succeed = true;
     assert(wifi_manager_connect_auto(&wm, &cfg) == FM1_MODE_WIFI_STA);
     assert(wm.mdns_registered);
-    assert(strcmp(wm.url_str, "http://fm1-viz.local") == 0);
+    assert(strcmp(wm.url_str, "http://vizard.local") == 0);
 
     /* Saved creds + STA timeout -> sequential fallback to SoftAP */
     hs->sta_should_succeed = false;
@@ -133,7 +133,7 @@ static void test_wifi_manager_and_dns(void) {
     /* mDNS A-record builder */
     uint8_t ip4[4] = {192, 168, 1, 42};
     uint8_t pkt[128];
-    size_t mlen = mdns_build_a_response("fm1-viz", ip4, pkt, sizeof(pkt));
+    size_t mlen = mdns_build_a_response("vizard", ip4, pkt, sizeof(pkt));
     assert(mlen > 30);
     assert(memcmp(pkt + mlen - 4, ip4, 4) == 0);
 
@@ -178,7 +178,7 @@ static void test_http_ws_server(void) {
 
     /* 1b. GET /docs redirects straight into BBS User Guide (/?docs=1) */
     int c1b = connect_local(srv.port);
-    const char *req1b = "GET /docs HTTP/1.1\r\nHost: fm1-viz.local\r\n\r\n";
+    const char *req1b = "GET /docs HTTP/1.1\r\nHost: vizard.local\r\n\r\n";
     assert(send(c1b, req1b, strlen(req1b), 0) > 0);
     pump_server(&srv, 4);
     ssize_t n1b = recv(c1b, resp, sizeof(resp) - 1, 0);
@@ -218,7 +218,7 @@ static void test_http_ws_server(void) {
     /* 4. WebSocket upgrade + binary telemetry RX + upstream ctrl TX */
     int c4 = connect_local(srv.port);
     const char *req4 =
-        "GET /ws HTTP/1.1\r\nHost: fm1-viz.local\r\nUpgrade: websocket\r\n"
+        "GET /ws HTTP/1.1\r\nHost: vizard.local\r\nUpgrade: websocket\r\n"
         "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
         "Sec-WebSocket-Version: 13\r\n\r\n";
     assert(send(c4, req4, strlen(req4), 0) > 0);

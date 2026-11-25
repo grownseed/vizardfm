@@ -249,7 +249,7 @@ static void test_hw_ui_and_usb_device(void) {
     hw_ui_update_leds(&ui, &f, 2800);
     assert(hs->button_leds[BTN_REC] == LED_RED);
 
-    /* Test USB Device mode: Product String "FM-1 VIZ", SysEx telemetry + preset + preview */
+    /* Test USB Device mode: Product String "Vizard", SysEx telemetry + preset + preview */
     usb_device_viz_t udev;
     usb_device_viz_cb_t ucb = {
         .on_telemetry = on_usb_telemetry,
@@ -259,7 +259,7 @@ static void test_hw_ui_and_usb_device(void) {
         .ctx = &r
     };
     assert(usb_device_viz_start(&udev, &ucb));
-    assert(strcmp(hs->usb_product, "FM-1 VIZ") == 0);
+    assert(strcmp(hs->usb_product, "Vizard") == 0);
 
     /* Feed SysEx telemetry packet */
     viz_telemetry_pkt_t tpkt;

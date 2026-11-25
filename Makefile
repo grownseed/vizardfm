@@ -53,9 +53,9 @@ bbs: src/net/bbs_assets.h
 src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) docs/USER_GUIDE.md scripts/pack_bbs.py
 	python3 scripts/pack_bbs.py
 
-emulator: $(BUILD_DIR)/fm1_viz_host
+emulator: $(BUILD_DIR)/vizard_host
 
-$(BUILD_DIR)/fm1_viz_host: src/net/bbs_assets.h $(ALL_HOST_SRCS) src/main.c | $(BUILD_DIR)
+$(BUILD_DIR)/vizard_host: src/net/bbs_assets.h $(ALL_HOST_SRCS) src/main.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(ALL_HOST_SRCS) src/main.c -o $@ $(LDFLAGS)
 
 # Compile-check all FM1_TARGET_WL82=1 sources against SDK interface stubs
@@ -64,7 +64,7 @@ $(BUILD_DIR)/wl82_check/%.o: %.c src/net/bbs_assets.h
 	$(CC) -std=c11 -Wall -Wextra -Werror -Os -Isrc -Itools/wl82_sdk_stubs -DFM1_TARGET_WL82=1 -c $< -o $@
 
 wl82-check: $(WL82_CHECK_OBJS)
-	$(AR) rcs $(BUILD_DIR)/libfm1_viz_wl82_check.a $(WL82_CHECK_OBJS)
+	$(AR) rcs $(BUILD_DIR)/libvizard_wl82_check.a $(WL82_CHECK_OBJS)
 	@echo "PASS: WL82 target compile-check ($(words $(ALL_WL82_SRCS)) translation units)"
 
 # Real JieLi AC7911B (wl82) cross-compile target (requires pi32v2-lto-gcc & WL82_SDK_DIR)
@@ -81,23 +81,23 @@ firmware-wl82: src/net/bbs_assets.h
 	fi
 	@command -v $(WL82_CC) >/dev/null 2>&1 || { echo "ERROR: $(WL82_CC) not found in PATH"; exit 1; }
 	@$(MAKE) $(WL82_OBJS) WL82_SDK_DIR=$(WL82_SDK_DIR) WL82_CC=$(WL82_CC)
-	$(WL82_AR) rcs $(BUILD_DIR)/libfm1_viz_wl82.a $(WL82_OBJS)
-	@echo "Built $(BUILD_DIR)/libfm1_viz_wl82.a"
+	$(WL82_AR) rcs $(BUILD_DIR)/libvizard_wl82.a $(WL82_OBJS)
+	@echo "Built $(BUILD_DIR)/libvizard_wl82.a"
 
 # Package distributable firmware & BBS artifacts with SHA256 checksums
 dist: bbs emulator wl82-check
 	@rm -rf $(DIST_DIR) && mkdir -p $(DIST_DIR)
-	cp $(BUILD_DIR)/bbs.html.gz $(BUILD_DIR)/bbs.html src/net/bbs_assets.h $(BUILD_DIR)/fm1_viz_host docs/USER_GUIDE.md $(DIST_DIR)/
-	@if [ -f $(BUILD_DIR)/libfm1_viz_wl82.a ]; then cp $(BUILD_DIR)/libfm1_viz_wl82.a $(DIST_DIR)/; fi
-	@if [ -f $(BUILD_DIR)/fm1_viz.bin ]; then cp $(BUILD_DIR)/fm1_viz.bin $(DIST_DIR)/; fi
+	cp $(BUILD_DIR)/bbs.html.gz $(BUILD_DIR)/bbs.html src/net/bbs_assets.h $(BUILD_DIR)/vizard_host docs/USER_GUIDE.md $(DIST_DIR)/
+	@if [ -f $(BUILD_DIR)/libvizard_wl82.a ]; then cp $(BUILD_DIR)/libvizard_wl82.a $(DIST_DIR)/; fi
+	@if [ -f $(BUILD_DIR)/vizard.bin ]; then cp $(BUILD_DIR)/vizard.bin $(DIST_DIR)/; fi
 	cd $(DIST_DIR) && sha256sum * > SHA256SUMS.txt
-	tar -czf $(BUILD_DIR)/fm1-viz-dist.tar.gz -C $(DIST_DIR) .
-	@echo "Packaged $(BUILD_DIR)/fm1-viz-dist.tar.gz"
+	tar -czf $(BUILD_DIR)/vizard-dist.tar.gz -C $(DIST_DIR) .
+	@echo "Packaged $(BUILD_DIR)/vizard-dist.tar.gz"
 
 # Run the exact Gitea DinD containerized build locally
 docker-build:
-	docker build -f docker/Dockerfile.build -t fm1-viz-builder:local .
-	docker run --rm -u $$(id -u):$$(id -g) -v "$$(pwd):/work" -w /work fm1-viz-builder:local sh -c "make clean && make all && make dist"
+	docker build -f docker/Dockerfile.build -t vizard-builder:local .
+	docker run --rm -u $$(id -u):$$(id -g) -v "$$(pwd):/work" -w /work vizard-builder:local sh -c "make clean && make all && make dist"
 
 $(BUILD_DIR)/test_milestone1: $(CORE_SRCS) tests/test_milestone1.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)

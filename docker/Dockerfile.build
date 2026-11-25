@@ -1,4 +1,4 @@
-# Deterministic build & test container for FM-1 VIZ (host emulator, BBS packer, WL82 compile-check)
+# Deterministic build & test container for Vizard (host emulator, BBS packer, WL82 compile-check)
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive

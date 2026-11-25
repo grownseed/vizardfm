@@ -255,11 +255,11 @@ export class Fm1Transport {
     }
     const access = await navigator.requestMIDIAccess({ sysex: true });
     for (const out of access.outputs.values()) {
-      if ((out.name || '').includes('FM-1')) { this.midiOut = out; break; }
+      if ((out.name || '').includes('Vizard') || (out.name || '').includes('FM-1')) { this.midiOut = out; break; }
     }
     if (!this.midiOut) this.midiOut = access.outputs.values().next().value || null;
     for (const inp of access.inputs.values()) {
-      if ((inp.name || '').includes('FM-1')) { this.midiIn = inp; break; }
+      if ((inp.name || '').includes('Vizard') || (inp.name || '').includes('FM-1')) { this.midiIn = inp; break; }
     }
     if (!this.midiIn) this.midiIn = access.inputs.values().next().value || null;
     if (this.midiIn) {
@@ -270,7 +270,7 @@ export class Fm1Transport {
       this.onStatus(`USB WebMIDI: ${this.midiOut.name}`);
       return true;
     }
-    this.onStatus('No FM-1 VIZ USB MIDI device found');
+    this.onStatus('No Vizard USB MIDI device found');
     return false;
   }
 

@@ -6,7 +6,7 @@
 
 /*
  * Pure-C Zero-Malloc QR Code Generator (Version 2: 25x25 / Version 3: 29x29, ECC-L)
- * Supports URLs up to 53 ASCII bytes (e.g. "http://fm1-viz.local", "http://192.168.4.1")
+ * Supports URLs up to 53 ASCII bytes (e.g. "http://vizard.local", "http://192.168.4.1")
  * and renders crisp scannable modules onto the 240x240 RGB565 framebuffer.
  */
 

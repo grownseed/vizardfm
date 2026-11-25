@@ -1,7 +1,7 @@
 /*
- * FM-1 VIZ Firmware Entry Point
+ * Vizard Firmware Entry Point
  * - On JieLi AC7911B (FM1_TARGET_WL82): runs 60Hz visual + control loop in wl82 app task.
- * - On Host Linux (FM1_TARGET_HOST): runs a live local HTTP+WebSocket FM-1 B emulator
+ * - On Host Linux (FM1_TARGET_HOST): runs a live local HTTP+WebSocket Vizard emulator
  *   serving the self-hosted gzipped BBS app on http://127.0.0.1:<port>/ (default 8080).
  */
 
@@ -15,7 +15,7 @@
 int fm1_viz_main(void) {
     static fm1_viz_app_t s_app;
     if (!fm1_viz_app_init(&s_app, FM1_VIZ_HTTP_PORT, true)) {
-        hal_log("MAIN", "Failed to initialize FM-1 VIZ firmware");
+        hal_log("MAIN", "Failed to initialize Vizard firmware");
         return -1;
     }
     while (1) {
@@ -44,10 +44,10 @@ int main(int argc, char **argv) {
     signal(SIGINT, on_sigint);
     static fm1_viz_app_t s_app;
     if (!fm1_viz_app_init(&s_app, port, true)) {
-        fprintf(stderr, "Failed to start FM-1 VIZ host emulator on port %u\n", port);
+        fprintf(stderr, "Failed to start Vizard host emulator on port %u\n", port);
         return 1;
     }
-    printf("FM-1 VIZ Host Emulator running (mode=%d) — open http://127.0.0.1:%u/ in a browser (Ctrl-C to quit)\n",
+    printf("Vizard Host Emulator running (mode=%d) — open http://127.0.0.1:%u/ in a browser (Ctrl-C to quit)\n",
            (int)s_app.mode, s_app.net_srv.port);
 
     while (g_keep_running) {

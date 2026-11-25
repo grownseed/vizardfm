@@ -122,7 +122,7 @@ static void test_standalone_usb_host_boot_and_mode_switching(void) {
     assert(fm1_viz_app_switch_mode(&app, FM1_MODE_WIFI_STA));
     assert(app.mode == FM1_MODE_WIFI_STA);
     assert(hs->wifi_state == HAL_WIFI_STA_CONNECTED);
-    assert(strcmp(app.wifi.url_str, "http://fm1-viz.local") == 0);
+    assert(strcmp(app.wifi.url_str, "http://vizard.local") == 0);
 
     fm1_viz_app_shutdown(&app);
 

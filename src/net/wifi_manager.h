@@ -11,7 +11,7 @@
  * Guarantees strict SRAM discipline:
  *  - Never runs concurrent AP+STA
  *  - Always powers down active mode before starting another
- *  - Auto-falls back from STA (5s timeout) -> SoftAP (SSID: FM1-VIZ, 192.168.4.1)
+ *  - Auto-falls back from STA (5s timeout) -> SoftAP (SSID: Vizard, 192.168.4.1)
  */
 
 typedef struct {
@@ -32,7 +32,7 @@ fm1_op_mode_t wifi_manager_connect_auto(wifi_manager_t *wm, const fm1_stored_con
 bool wifi_manager_enter_sta(wifi_manager_t *wm, const char *ssid, const char *pass);
 bool wifi_manager_enter_softap(wifi_manager_t *wm);
 
-/* Build RFC 6762 mDNS A-record response packet for fm1-viz.local */
+/* Build RFC 6762 mDNS A-record response packet for vizard.local */
 size_t mdns_build_a_response(const char *hostname, const uint8_t ip4[4], uint8_t *out, size_t cap);
 
 /* Build SoftAP captive-portal DNS reply answering any A query with 192.168.4.1 */

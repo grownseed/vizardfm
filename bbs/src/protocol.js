@@ -1,4 +1,4 @@
-// FM-1 VIZ Binary Protocol, SysEx 7-bit Codec, Preset & Preview Packers
+// Vizard Binary Protocol, SysEx 7-bit Codec, Preset & Preview Packers
 // Exact wire-compatible mirror of src/core/protocol.c
 
 export const PKT_MAGIC_0 = 0x46; // 'F'

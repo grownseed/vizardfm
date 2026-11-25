@@ -1,4 +1,4 @@
-# M-VAVE FM-1 Visual Firmware & Browser-Based "Sister" (BBS) Specification
+# Vizard — M-VAVE FM-1 Visual Firmware & Browser-Based "Sister" (BBS) Specification
 
 ## 1. Project Overview
 Build a custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (**FM-1 B**) paired with a self-hosted **Browser-Based "Sister" (BBS)** web application.
@@ -42,12 +42,12 @@ FM-1 (B) supports three connection topologies via boot-time detection plus manua
 * **Data Flow:** FM-1 (B) enumerates FM-1 (A)'s UAC1 Audio IN and MIDI IN endpoints directly, runs a local fixed-point FFT / envelope follower on incoming PCM frames, populates `viz_frame_t`, and renders exclusively on its 240×240 TFT. (Optional audio pass-through to FM-1 B's CS4344 DAC / headphone out).
 
 ### Mode 2: Wi-Fi Client / Station (`STA` Mode)
-* **Trigger:** Boots into USB Device mode (`UAC1 Audio Out` + `USB MIDI`, custom USB Product String `"FM-1 VIZ"`) or wireless battery mode; attempts to connect to saved 2.4 GHz router credentials in flash for ~5 seconds.
-* **Behavior:** Joins LAN, registers mDNS (`http://fm1-viz.local`), serves the gzipped BBS single-page app via `lwIP` HTTP server, and renders a scannable LAN URL QR code on the 240×240 TFT.
+* **Trigger:** Boots into USB Device mode (`UAC1 Audio Out` + `USB MIDI`, custom USB Product String `"Vizard"`) or wireless battery mode; attempts to connect to saved 2.4 GHz router credentials in flash for ~5 seconds.
+* **Behavior:** Joins LAN, registers mDNS (`http://vizard.local`), serves the gzipped BBS single-page app via `lwIP` HTTP server, and renders a scannable LAN URL QR code on the 240×240 TFT.
 
 ### Mode 3: Wi-Fi Hotspot (`SoftAP` Mode — Automatic Fallback)
 * **Trigger:** No saved Wi-Fi credentials or router connection timeout (5s) / live gig usage.
-* **Behavior:** Spins up Wi-Fi AP (`SSID: FM1-VIZ`), serves BBS at `http://192.168.4.1`, displays QR code on TFT, and provides a Wi-Fi provisioning form to save STA credentials to flash.
+* **Behavior:** Spins up Wi-Fi AP (`SSID: Vizard`), serves BBS at `http://192.168.4.1`, displays QR code on TFT, and provides a Wi-Fi provisioning form to save STA credentials to flash.
 
 ### Browser Hub Telemetry Flow (Modes 2 & 3 + Wired USB-C)
 * **Audio Capture & Analysis (In Browser):** BBS captures audio from any external source (FM-1 A via USB, DAW/system audio via `getDisplayMedia`, mic via `getUserMedia` with echo/noise processing disabled, or external USB interface), plays it locally via WebAudio, and runs a 60 Hz `AnalyserNode` FFT + onset detector.
@@ -113,7 +113,7 @@ The 240×240 TFT stays dedicated to full-screen visuals with transient 1.5s HUD 
 ### Auto-Record State Machine (`IDLE` → `ARMED` → `RECORDING`)
 * When `ARMED`, BBS monitors incoming audio RMS in dBFS every frame (`16.6 ms`).
 * Automatically calls `startRecording()` on the exact frame audio crosses `thresholdDb` (default `-45 dBFS`, adjustable on the waveform monitor) and notifies FM-1 (B) to light its `REC` LED solid red.
-* Optional **Auto-Stop on Silence** timer (e.g., `Off` / `3s` / `5s`) finalizes the MP4, triggers download (`fm1-viz-<timestamp>.mp4`), and re-arms for the next take.
+* Optional **Auto-Stop on Silence** timer (e.g., `Off` / `3s` / `5s`) finalizes the MP4, triggers download (`vizard-<timestamp>.mp4`), and re-arms for the next take.
 
 ---
 

@@ -9,7 +9,7 @@
 
 /*
  * USB Device Mode (Modes 2 & 3 + Wired USB-C to BBS)
- * Exposes composite UAC1 Audio Out + USB MIDI with Product String "FM-1 VIZ".
+ * Exposes composite UAC1 Audio Out + USB MIDI with Product String "Vizard".
  * Handles incoming WebMIDI SysEx telemetry/presets/shader-previews and
  * streams upstream hardware control events over MIDI CC + SysEx.
  */

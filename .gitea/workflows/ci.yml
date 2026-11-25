@@ -30,8 +30,8 @@ jobs:
         run: |
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             echo "Using Docker-in-Docker builder image (docker/Dockerfile.build)"
-            docker build -f docker/Dockerfile.build -t fm1-viz-builder:ci .
-            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-builder:ci \
+            docker build -f docker/Dockerfile.build -t vizard-builder:ci .
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-builder:ci \
               sh -c "make clean && make all"
 
             # Optional JieLi AC7911B (wl82) cross-compile inside Docker when configured via repo vars
@@ -45,25 +45,25 @@ jobs:
                 --build-arg WL82_TOOLCHAIN_URL="${WL82_TOOLCHAIN_URL}" \
                 --build-arg WL82_SDK_REPO="${WL82_SDK_REPO}" \
                 --build-arg WL82_SDK_REF="${WL82_SDK_REF:-main}" \
-                -t fm1-viz-wl82:ci .
-              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-wl82:ci \
+                -t vizard-wl82:ci .
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-wl82:ci \
                 make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
             fi
 
-            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-builder:ci make dist
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-builder:ci make dist
           else
             echo "Docker daemon unavailable — falling back to direct runner build"
             make clean && make all && make dist
           fi
-          ls -lh build/dist build/fm1-viz-dist.tar.gz
+          ls -lh build/dist build/vizard-dist.tar.gz
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v3
         with:
-          name: fm1-viz-build-${{ github.sha }}
+          name: vizard-build-${{ github.sha }}
           path: |
-            build/fm1-viz-dist.tar.gz
+            build/vizard-dist.tar.gz
             build/dist/SHA256SUMS.txt
             build/bbs.html.gz
-            build/fm1_viz_host
+            build/vizard_host
           retention-days: 14

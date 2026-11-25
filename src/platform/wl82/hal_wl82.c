@@ -6,7 +6,7 @@
  *  - SPI2 DMA -> ST7789 240x240 RGB565 TFT + PWM backlight
  *  - GPIO/ADC/Shift-register scanner for 7 encoders, MASTER pot, 14 buttons, 27 keys & LEDs
  *  - XIP SPI Flash VM/SFC user partitions (Config & User Presets)
- *  - USB OTG: Device Mode (Composite UAC1 Audio Out + USB MIDI "FM-1 VIZ")
+ *  - USB OTG: Device Mode (Composite UAC1 Audio Out + USB MIDI "Vizard")
  *             Host Mode (software-forced usb_host_mount() on 0V VBUS without 5V boost)
  *  - Wi-Fi STA / SoftAP sequential switching (wifi_enter_sta_mode / wifi_enter_ap_mode / wifi_off)
  *  - CS4344 I2S DAC optional audio pass-through
@@ -186,7 +186,7 @@ bool hal_flash_erase(hal_flash_part_t part) {
 /* ---------- USB OTG: Device Mode (UAC1 + USB MIDI) & Host Mode ---------- */
 bool hal_usb_device_start(const char *product_string, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
     if (g_usb_host_active) return false;
-    (void)product_string; /* Bound in wl82 usb_device_descriptor product string "FM-1 VIZ" */
+    (void)product_string; /* Bound in wl82 usb_device_descriptor product string "Vizard" */
     g_dev_midi_cb = midi_cb;
     g_dev_ctx = ctx;
     usb_start();

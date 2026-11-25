@@ -132,7 +132,7 @@ bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode) {
         return true;
     }
 
-    /* Modes 2 & 3: Sequential Wi-Fi STA / SoftAP + USB Device ("FM-1 VIZ") + HTTP/WS server */
+    /* Modes 2 & 3: Sequential Wi-Fi STA / SoftAP + USB Device ("Vizard") + HTTP/WS server */
     fm1_op_mode_t actual = FM1_MODE_WIFI_SOFTAP;
     if (target_mode == FM1_MODE_WIFI_STA) {
         actual = wifi_manager_connect_auto(&app->wifi, &app->config);
