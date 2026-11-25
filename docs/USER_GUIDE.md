@@ -103,9 +103,10 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero internet required) and renders synchronized 1080p/4K visuals while sharing lightweight telemetry with FM-1 (B).
 
 ### Capturing Audio in BBS
-* **Mic / USB:** Select your USB audio interface or FM-1 (A). Echo cancellation, noise suppression, and auto-gain are automatically disabled for clean musical dynamics.
-* **System Audio:** Capture DAW or desktop audio via browser screen/tab audio sharing (`getDisplayMedia`).
-* **Test Synth:** Built-in FM kick/bass generator so you can audition scenes, presets, and MP4 recording with zero external gear.
+* **Mic / USB:** Select your USB audio interface or FM-1 (A). Echo cancellation, noise suppression, and auto-gain are automatically disabled for clean musical dynamics. Local BBS playback starts **OFF** to prevent feedback.
+* **System Audio:** Capture DAW or desktop audio via browser screen/tab audio sharing (`getDisplayMedia`). Local BBS playback stays **OFF** by default so system audio is not doubled.
+* **Test Synth:** Built-in FM kick/bass generator so you can audition scenes, presets, and MP4 recording with zero external gear (local playback starts **ON**).
+* **Monitor (`ON` / `OFF`):** Toggle local speaker playback inside BBS for any source (for example, mute **Test Synth** for silent visual testing, or enable monitoring to listen to a USB FM-1 directly through your computer).
 
 ### Graphics-Only Mode & Waveform Monitor
 * Press **`O`**, click **Graphics Only [O]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD panels for clean projection or screen capture.

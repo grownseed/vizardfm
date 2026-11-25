@@ -13,6 +13,7 @@ export class AudioHub {
     this.fftAnalyser = null;
     this.waveAnalyser = null; // Dedicated AnalyserNode for corner 220x48 waveform
     this.monitorGain = null;
+    this.monitorEnabled = false;
     this.sourceNode = null;
     this.stream = null;
     this.testTimer = null;
@@ -58,11 +59,18 @@ export class AudioHub {
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
   }
 
+  setMonitor(enabled) {
+    this.monitorEnabled = !!enabled;
+    if (this.monitorGain) {
+      this.monitorGain.gain.value = this.monitorEnabled ? 0.85 : 0.0;
+    }
+  }
+
   connectNode(node, monitor = false) {
     this.sourceNode = node;
     node.connect(this.fftAnalyser);
     node.connect(this.waveAnalyser);
-    this.monitorGain.gain.value = monitor ? 0.85 : 0.0;
+    this.setMonitor(monitor);
 
     // Tap raw PCM for WebCodecs AAC AudioSampleSource during recording (muted sink so it never leaks to speakers)
     if (this.ctx.createScriptProcessor) {

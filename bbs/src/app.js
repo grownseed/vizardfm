@@ -354,6 +354,13 @@ function syncUiFromState() {
   updateGloSummary();
 }
 
+function syncMonitorUi() {
+  const btn = $('btn-audio-monitor');
+  if (!btn) return;
+  btn.textContent = `Monitor: ${audio.monitorEnabled ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', audio.monitorEnabled);
+}
+
 function setAudioSourceUi(mode, label) {
   activeAudioMode = mode;
   $('btn-audio-synth').classList.toggle('active', mode === 'synth');
@@ -362,6 +369,7 @@ function setAudioSourceUi(mode, label) {
   const st = $('audio-status');
   st.textContent = label;
   st.classList.toggle('ok', !!mode);
+  syncMonitorUi();
 }
 
 function initUi() {
@@ -482,6 +490,7 @@ function initUi() {
   $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
   $('btn-audio-sys').onclick = () => audio.startSystemAudio().then(() => { applyFftSmoothing(); setAudioSourceUi('sys', 'System'); }).catch((e) => alert(e.message));
   $('btn-audio-synth').onclick = () => { audio.startTestSynth(); applyFftSmoothing(); setAudioSourceUi('synth', 'Test Synth'); };
+  $('btn-audio-monitor').onclick = () => { audio.setMonitor(!audio.monitorEnabled); syncMonitorUi(); };
 
   // Connectivity section
   $('btn-connect-ws').onclick = () => transport.connectWebSocket();
