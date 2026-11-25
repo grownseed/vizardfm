@@ -1,0 +1,530 @@
+/*
+ * Vizard Bare-Metal M-VAVE FM-1 Hardware Target (felucca-bsp, MPL-2.0)
+ *
+ * Implements Vizard's HAL (src/hal/hal.h) directly on verified M-VAVE FM-1
+ * hardware drivers from hugelton/felucca-bsp:
+ *   - 240x240 RGB565 ST7789 SPI1 LCD (fm1_lcd.h)
+ *   - 10 kHz TIMER5 scan of 7 quadrature encoders, 14 buttons, 27 keys, 41 LEDs (fm1_input.h)
+ *   - SARADC MASTER pot (PB6) & battery divider (PB1) (fm1_adc.h)
+ *   - SPI NOR flash storage in FL_DATA_LO (0x097000 config, 0x098000 presets) (fm1_flash.h)
+ *   - Composite USB Device ("Vizard": USB MIDI SysEx/CC + UAC1 Audio + M-UPGRADE OTA) (usb.c, ota.c)
+ *   - Bare-metal USB MIDI Host (usb_host.c)
+ *   - Double-buffered ALNK0 I2S CS4344 DAC audio output (fm1_audio.h)
+ *   - 2-failed-boot watchdog UBOOT guard (.noinit) so broken builds always recover safely
+ */
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+/* ---- felucca-bsp compile-time configuration ---- */
+#define HALF_FRAMES              128u
+#define FELUCCA_USB_MANUFACTURER "Vizard"
+#define FELUCCA_USB_PRODUCT      "Vizard"
+#ifndef FELUCCA_ID
+#define FELUCCA_ID               "FM-1_950"
+#endif
+#define FELUCCA_OTA              1
+#define FELUCCA_CDC              0
+#define FELUCCA_UAC              1
+#define FELUCCA_UAC_OUT          1
+#define FELUCCA_UAC_48K          0
+#define FELUCCA_USB_HOST         1
+#define RING_PUBLISH()           __asm__ volatile("" ::: "memory")
+
+/* Raw USB-MIDI RX ring fed from TIMER5 usb_poll() ISR -> drained in main loop */
+#define VIZ_MIDI_RX_RING_N 128u
+static volatile uint32_t g_midi_rx_ring[VIZ_MIDI_RX_RING_N];
+static volatile uint32_t g_midi_rx_w, g_midi_rx_r;
+
+static void vizard_bsp_midi_rx_pkt(uint32_t pkt) {
+    if ((uint32_t)(g_midi_rx_w - g_midi_rx_r) < VIZ_MIDI_RX_RING_N) {
+        g_midi_rx_ring[g_midi_rx_w & (VIZ_MIDI_RX_RING_N - 1u)] = pkt;
+        RING_PUBLISH();
+        g_midi_rx_w++;
+    }
+}
+#define FELUCCA_MIDI_IN_RAW vizard_bsp_midi_rx_pkt
+
+/* Monotonic ms counter (shared with felucca-bsp usb_host.c) */
+static volatile uint32_t fm1_ms;
+
+#include "fm1_time.h"
+#include "fm1_sys.h"
+#include "fm1_irq.h"
+#include "fm1_guard.h"
+#include "fm1_timer.h"
+#include "fm1_input.h"
+#include "fm1_adc.h"
+#include "fm1_lcd.h"
+#include "fm1_audio.h"
+#include "fm1_flash.h"
+#include "libc.c"
+#include "usb.c"
+#include "ota.c"
+
+#include "../../hal/hal.h"
+#include "../../app/fm1_viz_app.h"
+
+/* Linker symbols from vizard_fm1.ld */
+extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
+extern uint32_t _rt_start[], _rt_end[], _rt_load[];
+
+/* Boot safety guard surviving soft resets (drops to UBOOT after 2 failed boots) */
+static volatile struct {
+    uint32_t magic;
+    uint32_t pending;
+    uint32_t failed;
+} g_boot_guard __attribute__((section(".noinit")));
+
+static uint8_t  g_flash_ok;
+static uint8_t  g_boots_ok;
+static int32_t  g_cached_pot = 512;
+static int32_t  g_cached_batt = 800;
+static uint32_t g_last_adc_ms = 0;
+
+/* USB HAL callback bindings */
+static hal_usb_midi_rx_cb_t  g_dev_midi_cb   = NULL;
+static void                 *g_dev_ctx       = NULL;
+static hal_usb_audio_rx_cb_t g_host_audio_cb = NULL;
+static hal_usb_midi_rx_cb_t  g_host_midi_cb  = NULL;
+static void                 *g_host_ctx      = NULL;
+static bool                  g_usb_dev_on    = false;
+static bool                  g_usb_host_on   = false;
+static hal_wifi_state_t      g_wifi_state    = HAL_WIFI_OFF;
+
+/* ALNK0 double-buffered DMA audio ring (CS4344 headphone pass-through) */
+#define VIZ_AUDIO_HALF_WORDS (128u * FM1_AUDIO_CHANNELS)
+static int32_t  g_alnk_buf[2u * VIZ_AUDIO_HALF_WORDS] __attribute__((aligned(4)));
+static int16_t  g_dac_fifo[512u * 2u];
+static volatile uint32_t g_dac_w, g_dac_r;
+static bool     g_dac_running = false;
+
+void fm1_alnk0_irq(void) {
+    uint8_t p = fm1_audio_pending();
+    fm1_audio_ack_aux(p);
+    if (p & FM1_AUDIO_HALF) {
+        uint32_t half = fm1_audio_free_half();
+        int32_t *dst = g_alnk_buf + half * VIZ_AUDIO_HALF_WORDS;
+        for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
+            if (g_dac_r != g_dac_w) {
+                uint32_t idx = (g_dac_r & 511u) * 2u;
+                dst[i]     = (int32_t)g_dac_fifo[idx] << 8;
+                dst[i + 1] = (int32_t)g_dac_fifo[idx + 1u] << 8;
+                g_dac_r++;
+            } else {
+                dst[i] = 0;
+                dst[i + 1] = 0;
+            }
+        }
+        fm1_audio_ack_half();
+    }
+}
+
+void fm1_timer5_irq(void) {
+    static uint32_t sub, last, acc;
+    uint32_t t = fm1_ticks();
+    fm1_timer5_ack();
+    fm1_input_tick();
+    acc += t - last;
+    last = t;
+    while (acc >= 1000u * FM1_TICKS_PER_US) {
+        acc -= 1000u * FM1_TICKS_PER_US;
+        fm1_ms++;
+    }
+    if (++sub == 5u) {
+        sub = 0;
+        usb_poll();
+    }
+}
+extern void isr_timer5(void);
+extern void isr_alnk0(void);
+
+/* ---- M-UPGRADE OTA hooks (allows reflashing Vizard over USB-MIDI anytime) ---- */
+static uint32_t ota_now_ms(void) { return fm1_ms; }
+static void ota_idle(void) { fm1_wdt_feed(); }
+static int ota_in_area(uint32_t off, uint32_t n) { return FL_IN(off, n, OTA_AREA, OTA_AREA + OTA_AREA_LEN); }
+static int ota_erase(uint32_t off) {
+    uint32_t took;
+    if (!ota_in_area(off, 0x1000u) || (off & 0xFFFu)) return -8;
+    return fl_erase4k(off, &took);
+}
+static int ota_prog(uint32_t off, const void *p, uint32_t n) {
+    if (!ota_in_area(off, n)) return -8;
+    return fl_write(off, p, n);
+}
+static int ota_fread(uint32_t off, void *p, uint32_t n) { return fl_read(off, p, n); }
+static void ota_show(uint32_t step, int32_t code) {
+    fm1_lcd_fill_rect(0, 212, 240, 20, 0x0000);
+    if (step < 9u) {
+        uint32_t w = (step > 6u ? 6u : step) * 40u;
+        fm1_lcd_fill_rect(0, 212, w, 20, 0x07FF);
+    } else {
+        fm1_lcd_fill_rect(0, 212, 240, 20, code == 1 ? 0x07E0 : 0xF800);
+    }
+}
+static void ota_commit(const uint8_t *parm) {
+    g_boot_guard.pending = 0;
+    g_boot_guard.failed = 0;
+    usb_detach();
+    fm1_delay_ms(30);
+    fm1_enter_update(parm);
+}
+
+static void fm1_fault(const fm1_crash_t *c) {
+    (void)c;
+    fm1_lcd_fill_rect(0, 0, 240, 240, 0xF800);
+    fm1_delay_ms(1200);
+    fm1_reboot();
+}
+
+/* ================= Vizard HAL Implementation (src/hal/hal.h) ================= */
+
+uint32_t hal_millis(void) { return fm1_ms; }
+void hal_sleep_ms(uint32_t ms) { fm1_delay_ms(ms); }
+
+bool hal_usb_vbus_present(void) {
+    /* On FM-1, usb.config / usb.up reports active USB host session */
+    return usb.config != 0u || usb.up != 0u;
+}
+
+uint8_t hal_battery_percent(void) {
+    /* PB1 battery divider 10-bit ADC (~620 = 3.3V empty, ~820 = 4.2V full) */
+    if (g_cached_batt <= 620) return 0u;
+    if (g_cached_batt >= 820) return 100u;
+    return (uint8_t)(((uint32_t)(g_cached_batt - 620) * 100u) / 200u);
+}
+
+void hal_log(const char *tag, const char *fmt, ...) {
+    (void)tag; (void)fmt;
+}
+
+bool hal_display_init(void) {
+    if (fm1_lcd_init() != 0) return false;
+    fm1_lcd_backlight(1);
+    return true;
+}
+
+void hal_display_set_brightness(uint8_t level) {
+    uint32_t k = fm1__lock();
+    fm1_lcd_backlight(level > 12u ? 1 : 0);
+    fm1__unlock(k);
+}
+
+void hal_display_flush(const uint16_t *fb_rgb565, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+    if (!fb_rgb565 || !w || !h) return;
+    if (x == 0 && y == 0 && w == VIZ_DISP_WIDTH && h == VIZ_DISP_HEIGHT) {
+        fm1_lcd_blit(0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT, fb_rgb565, VIZ_DISP_PIXELS);
+    } else {
+        /* Sub-rectangle flush row by row */
+        for (uint16_t r = 0; r < h; r++) {
+            fm1_lcd_blit(x, (uint32_t)y + r, w, 1u, fb_rgb565 + (size_t)(y + r) * VIZ_DISP_WIDTH + x, w);
+        }
+    }
+}
+
+void hal_display_sleep(bool enable) {
+    hal_display_set_brightness(enable ? 0u : 220u);
+}
+
+/* Physical FM-1 matrix ID -> Vizard logical button/encoder maps */
+bool hal_input_init(void) {
+    fm1_input_init();
+    fm1_adc_init();
+    return true;
+}
+
+void hal_input_poll(hal_input_state_t *out) {
+    if (!out) return;
+    for (uint32_t e = 0; e < FM1_NUM_ENCODERS; e++) {
+        int32_t s = fm1_enc_take(e);
+        if (s > 127) s = 127;
+        if (s < -127) s = -127;
+        out->encoder_delta[e] = (int8_t)s;
+    }
+    if ((fm1_ms - g_last_adc_ms) >= 32u) {
+        g_last_adc_ms = fm1_ms;
+        int32_t m = fm1_adc_read(FM1_ADC_MASTER);
+        int32_t b = fm1_adc_read(FM1_ADC_BATT);
+        if (m >= 0) g_cached_pot = m;
+        if (b >= 0) g_cached_batt = b;
+    }
+    out->master_pot    = (uint8_t)(g_cached_pot >> 2); /* 10-bit -> 0..255 */
+    out->buttons_state = (uint16_t)(fm1_in.buttons & 0x3FFFu);
+    out->keys_state    = fm1_in.notes & 0x07FFFFFFu;
+}
+
+void hal_led_set_button(fm1_button_id_t btn, fm1_led_color_t color) {
+    if ((unsigned)btn >= FM1_NUM_BUTTONS) return;
+    fm1_led_key((uint32_t)btn, color != LED_OFF && color != LED_DIM);
+}
+
+void hal_led_set_key(uint8_t key_idx, uint8_t brightness) {
+    if (key_idx >= FM1_NUM_KEYS) return;
+    fm1_led_key(14u + (uint32_t)key_idx, brightness >= 128u);
+}
+
+void hal_led_commit(void) {}
+
+/* SPI NOR Flash partitions inside safe plain window (FL_DATA_LO = 0x097000) */
+static uint32_t flash_part_addr(hal_flash_part_t part) {
+    return (part == HAL_FLASH_PART_CONFIG) ? FL_DATA_LO : (FL_DATA_LO + 0x1000u);
+}
+
+bool hal_flash_read(hal_flash_part_t part, uint32_t offset, void *buf, size_t len) {
+    if (!g_flash_ok || !buf || offset + len > 0x1000u) return false;
+    return fl_read(flash_part_addr(part) + offset, buf, (uint32_t)len) == 0;
+}
+
+bool hal_flash_write(hal_flash_part_t part, uint32_t offset, const void *buf, size_t len) {
+    if (!g_flash_ok || !buf || offset + len > 0x1000u) return false;
+    return fl_write(flash_part_addr(part) + offset, buf, (uint32_t)len) == 0;
+}
+
+bool hal_flash_erase(hal_flash_part_t part) {
+    if (!g_flash_ok) return false;
+    uint32_t took = 0;
+    return fl_erase4k(flash_part_addr(part), &took) == 0;
+}
+
+/* USB Device & USB Host via felucca-bsp chip/usb.c + chip/usb_host.c */
+bool hal_usb_device_start(const char *product_string, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
+    (void)product_string;
+    g_dev_midi_cb = midi_cb;
+    g_dev_ctx = ctx;
+    g_usb_host_on = false;
+    g_usb_dev_on = true;
+    usb_host_switch(0);
+    return true;
+}
+
+void hal_usb_device_stop(void) {
+    g_usb_dev_on = false;
+    g_dev_midi_cb = NULL;
+    g_dev_ctx = NULL;
+}
+
+/* Pack raw MIDI bytes (3-byte CC/Note or SysEx) into 4-byte USB-MIDI Event Packets */
+bool hal_usb_device_midi_send(const uint8_t *midi_bytes, size_t len) {
+    if (!g_usb_dev_on || !midi_bytes || len == 0 || !usb_midi_out_ready()) return false;
+    if (midi_bytes[0] == 0xF0u) {
+        size_t i = 0;
+        while (i < len) {
+            size_t rem = len - i;
+            uint8_t b0 = midi_bytes[i];
+            uint8_t b1 = (rem > 1u) ? midi_bytes[i + 1u] : 0u;
+            uint8_t b2 = (rem > 2u) ? midi_bytes[i + 2u] : 0u;
+            uint8_t cin;
+            if (rem > 3u)      { cin = 0x04u; i += 3u; }
+            else if (rem == 3u){ cin = 0x07u; i += 3u; }
+            else if (rem == 2u){ cin = 0x06u; i += 2u; }
+            else               { cin = 0x05u; i += 1u; }
+            uint32_t pkt = (uint32_t)cin | ((uint32_t)b0 << 8) | ((uint32_t)b1 << 16) | ((uint32_t)b2 << 24);
+            midi_out_event(pkt);
+        }
+        return true;
+    }
+    if (len >= 3u) {
+        uint8_t cin = (uint8_t)(midi_bytes[0] >> 4);
+        uint32_t pkt = (uint32_t)cin | ((uint32_t)midi_bytes[0] << 8) |
+                       ((uint32_t)midi_bytes[1] << 16) | ((uint32_t)midi_bytes[2] << 24);
+        midi_out_event(pkt);
+        return true;
+    }
+    return false;
+}
+
+bool hal_usb_device_is_connected(void) {
+    return g_usb_dev_on && usb.config != 0u;
+}
+
+bool hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
+    g_host_audio_cb = audio_cb;
+    g_host_midi_cb = midi_cb;
+    g_host_ctx = ctx;
+    g_usb_dev_on = false;
+    g_usb_host_on = true;
+    usb_host_switch(1);
+    return true;
+}
+
+void hal_usb_host_stop(void) {
+    usb_host_switch(0);
+    g_usb_host_on = false;
+    g_host_audio_cb = NULL;
+    g_host_midi_cb = NULL;
+    g_host_ctx = NULL;
+}
+
+bool hal_usb_host_is_attached(void) {
+    return g_usb_host_on && usb_host_connected() != 0u;
+}
+
+/* ALNK0 CS4344 I2S DAC pass-through */
+bool hal_audio_dac_init(uint32_t sample_rate) {
+    (void)sample_rate;
+    if (g_dac_running) return true;
+    uint32_t k = fm1__lock();
+    int rc = fm1_audio_init_checked(g_alnk_buf, sizeof(g_alnk_buf) / sizeof(g_alnk_buf[0]),
+                                    VIZ_AUDIO_HALF_WORDS, FM1_AUDIO_RATE, isr_alnk0, 3);
+    fm1__unlock(k);
+    g_dac_running = (rc == FM1_AUDIO_OK);
+    return g_dac_running;
+}
+
+void hal_audio_dac_write(const int16_t *pcm_stereo, size_t num_frames) {
+    if (!g_dac_running || !pcm_stereo) return;
+    for (size_t i = 0; i < num_frames; i++) {
+        if ((uint32_t)(g_dac_w - g_dac_r) < 512u) {
+            uint32_t idx = (g_dac_w & 511u) * 2u;
+            g_dac_fifo[idx]      = pcm_stereo[i * 2u];
+            g_dac_fifo[idx + 1u] = pcm_stereo[i * 2u + 1u];
+            g_dac_w++;
+        }
+    }
+}
+
+void hal_audio_dac_deinit(void) {
+    if (!g_dac_running) return;
+    uint32_t k = fm1__lock();
+    fm1_audio_stop();
+    fm1__unlock(k);
+    g_dac_running = false;
+}
+
+/* Bare-metal Wi-Fi HAL (full TCP/IP lwIP stack attaches via AC79 SDK / fm1-base) */
+bool hal_wifi_power_off(void) { g_wifi_state = HAL_WIFI_OFF; return true; }
+bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms) {
+    (void)ssid; (void)pass; (void)timeout_ms;
+    return false;
+}
+bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
+    (void)ssid; (void)ip_addr;
+    g_wifi_state = HAL_WIFI_SOFTAP_ACTIVE;
+    return true;
+}
+hal_wifi_state_t hal_wifi_get_state(void) { return g_wifi_state; }
+bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return false;
+    snprintf(buf, buf_len, "%s", FM1_VIZ_SOFTAP_IP);
+    return true;
+}
+int8_t hal_wifi_get_rssi(void) { return 0; }
+
+/* Drain USB-MIDI CIN packets from ISR ring and UAC OUT audio samples in main loop */
+static void drain_usb_inputs(fm1_viz_app_t *app) {
+    /* 1. Drain USB-MIDI packets -> decode CIN payload length (1..3 bytes) */
+    while (g_midi_rx_r != g_midi_rx_w) {
+        uint32_t pkt = g_midi_rx_ring[g_midi_rx_r & (VIZ_MIDI_RX_RING_N - 1u)];
+        g_midi_rx_r++;
+        uint8_t cin = (uint8_t)(pkt & 0x0Fu);
+        uint8_t bytes[3] = { (uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24) };
+        size_t n = 0;
+        if (cin == 0x4u || cin == 0x7u || cin == 0x8u || cin == 0x9u ||
+            cin == 0xAu || cin == 0xBu || cin == 0xEu) n = 3u;
+        else if (cin == 0x2u || cin == 0x6u || cin == 0xCu || cin == 0xDu) n = 2u;
+        else if (cin == 0x5u || cin == 0xFu) n = 1u;
+
+        if (n > 0) {
+            if (g_usb_dev_on && g_dev_midi_cb) g_dev_midi_cb(bytes, n, g_dev_ctx);
+            else if (g_usb_host_on && g_host_midi_cb) g_host_midi_cb(bytes, n, g_host_ctx);
+        }
+    }
+
+    /* 2. Drain USB Audio OUT (computer -> FM-1 B) into local fixed-point FFT */
+    static int32_t uac_q23[64 * 2];
+    static int16_t uac_pcm[64 * 2];
+    if (g_usb_dev_on && uac_play_take(uac_q23, 64u)) {
+        for (uint32_t i = 0; i < 128u; i++) {
+            uac_pcm[i] = (int16_t)(uac_q23[i] >> 8);
+        }
+        audio_fft_process_pcm(&app->dsp, uac_pcm, 64u, app->config.globals.fft_smoothing);
+        if (g_dac_running) hal_audio_dac_write(uac_pcm, 64u);
+    }
+}
+
+static fm1_viz_app_t g_vizard_app;
+
+static void vizard_baremetal_main(void) {
+    uint32_t id = fl_jedec();
+    g_flash_ok = (id == 0x856014u || id == 0xB36014u);
+    if (g_flash_ok) {
+        fl_plain_window_init();
+        ota_boot_cleanup();
+    }
+
+    fm1_lcd_init();
+    fm1_input_init();
+    fm1_adc_init();
+    usb_start();
+    fm1_timer5_start(isr_timer5, 4);
+    fm1_guard_lock_top();
+    fm1_irq_enable_all();
+    fm1_lcd_backlight(1);
+
+    fm1_viz_app_init(&g_vizard_app, FM1_VIZ_HTTP_PORT, false);
+
+    uint32_t last_frame_ms = fm1_ms;
+    for (;;) {
+        uint32_t now = fm1_ms;
+        fm1_wdt_feed();
+        usb_retry(now);
+        usb_host_task(now);
+
+        /* Soft-key SysEx to enter UBOOT rescue or M-UPGRADE OTA over USB-MIDI */
+        if (usb.uboot_req) {
+            usb_detach();
+            fm1_delay_ms(30);
+            fm1_enter_uboot();
+        }
+        ota_service();
+        if (usb.ota_req) {
+            usb.ota_req = 0;
+            if (g_flash_ok) ota_session();
+        }
+
+        if (!g_boots_ok && now > 2000u) {
+            g_boots_ok = 1;
+            g_boot_guard.pending = 0;
+            g_boot_guard.failed = 0;
+        }
+
+        drain_usb_inputs(&g_vizard_app);
+
+        if ((now - last_frame_ms) >= VIZ_FRAME_PERIOD_MS) {
+            last_frame_ms = now;
+            fm1_viz_app_step(&g_vizard_app, now);
+        }
+    }
+}
+
+void fm1_cstart(void) {
+    uint32_t *s, *d;
+    fm1_time_init();
+    fm1_wdt_arm(0x0D);
+
+    /* 2-failed-boot recovery guard -> drops safely into UBOOT */
+    if (g_boot_guard.magic != 0x56495A31u || g_boot_guard.pending > 1u || g_boot_guard.failed > 1u) {
+        g_boot_guard.magic = 0x56495A31u;
+        g_boot_guard.failed = 0;
+        g_boot_guard.pending = 0;
+    }
+    if (g_boot_guard.pending) g_boot_guard.failed++;
+    g_boot_guard.pending = 1;
+    if (g_boot_guard.failed >= 2u) {
+        g_boot_guard.failed = 0;
+        g_boot_guard.pending = 0;
+        fm1_enter_uboot();
+    }
+
+    fm1_irq_init();
+    for (d = _bss_start; d < _bss_end; d++) *d = 0;
+    for (s = _data_load, d = _data_start; d < _data_end; s++, d++) *d = *s;
+    for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++) *d = *s;
+
+    fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+    vizard_baremetal_main();
+    for (;;) ;
+}

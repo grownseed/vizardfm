@@ -47,27 +47,25 @@ Run Vizard locally on Linux and open the self-hosted gzipped BBS app in your bro
 # Open http://127.0.0.1:8080/ in Chrome/Edge
 ```
 
-## Building for JieLi AC7911B (`ac791n` / `wl82` SDK)
+## Building & Flashing for M-VAVE FM-1 (JieLi AC7911B / `wl82`)
 
-1. Generate the flash-embedded gzipped BBS asset header:
-   ```bash
-   python3 scripts/pack_bbs.py
-   ```
-2. Add `src/` (excluding `src/platform/host/`) to your `wl82` SDK application build with `-DFM1_TARGET_WL82=1` and call `fm1_viz_main()` from your `wl82` application task.
-3. Map board-specific encoder/key-matrix/LED GPIO pins in `src/platform/wl82/hal_wl82.c` and register USB Product String `"Vizard"` in the `wl82` USB descriptor table.
-4. Or run directly via `Makefile`:
-   ```bash
-   # Compile-check all FM1_TARGET_WL82=1 sources locally against SDK interface stubs
-   make wl82-check
+Vizard builds a real, flashable **`.fwsc`** firmware package (`build/fm1/vizard.fwsc`) using JieLi's Linux `pi32v2` Clang toolchain, the MPL-2.0 [hugelton/felucca-bsp](https://github.com/hugelton/felucca-bsp) hardware layer, and the 3 Apache-2.0 boot/config blobs from `fw-AC79_AIoT_SDK`:
 
-   # Cross-compile against a local JieLi AC7911B wl82 SDK & pi32v2 toolchain
-   make firmware-wl82 WL82_SDK_DIR=/path/to/ac791n_wl82_sdk
-   ```
+```bash
+# Build inside docker/Dockerfile.wl82 (automatically used by Gitea Actions when WL82_TOOLCHAIN_URL & WL82_SDK_REPO are set)
+docker build -f docker/Dockerfile.wl82 -t vizard-wl82:local .
+docker run --rm -u $(id -u):$(id -g) -v "$PWD:/work" -w /work vizard-wl82:local make bbs firmware-fm1
+
+# Flash build/fm1/vizard.fwsc to your M-VAVE FM-1 over USB-MIDI
+python3 build/fm1/fm1_install.py build/fm1/vizard.fwsc
+```
+
+> **Recovery Safety:** The FM-1 build includes M-UPGRADE USB-MIDI OTA support (so you can reflash or return to stock/Felucca anytime over USB-MIDI) plus a 2-failed-boot watchdog guard that automatically enters UBOOT recovery if a boot ever fails.
 
 ## Gitea Actions CI / Automated Releases (Docker-in-Docker)
 
 Built for `docker.io/gitea/runner:5-dind` using self-contained Dockerfiles (`docker/Dockerfile.build` and `docker/Dockerfile.wl82`):
 
-* [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml): Runs on every push and PR — builds & tests inside `docker/Dockerfile.build` (packing `bbs.html.gz`, building `vizard_host`, compile-checking all 17 `FM1_TARGET_WL82=1` units, running M1–M4 tests), optionally cross-compiles `libvizard_wl82.a` in Docker when `WL82_DOCKER_IMAGE` (or `WL82_TOOLCHAIN_URL` + `WL82_SDK_REPO`) repository variables are set, and uploads `vizard-dist.tar.gz`.
-* [`.gitea/workflows/release.yml`](.gitea/workflows/release.yml): Runs on `v*` tags (`git tag v1.0.0 && git push origin v1.0.0`) or manual `workflow_dispatch` — runs the containerized build/tests, prepares versioned packages (`vizard-<tag>.tar.gz`, `vizard-<tag>-bbs.html.gz`, `vizard-<tag>-linux-amd64`, optional `wl82` binaries, and `SHA256SUMS.txt`), and publishes them directly to a Gitea Release via [scripts/publish_gitea_release.py](scripts/publish_gitea_release.py) (uses `secrets.RELEASE_TOKEN` if configured, otherwise `secrets.GITHUB_TOKEN`).
-* Run the identical containerized build locally with `make docker-build`.
+* [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml): Runs on every push and PR — builds & tests inside `docker/Dockerfile.build`, compiles the real flashable `build/fm1/vizard.fwsc` inside `docker/Dockerfile.wl82` when `WL82_TOOLCHAIN_URL` + `WL82_SDK_REPO` (or `WL82_DOCKER_IMAGE`) are set, and uploads `vizard-dist.tar.gz` + `vizard.fwsc`.
+* [`.gitea/workflows/release.yml`](.gitea/workflows/release.yml): Runs on `v*` tags (`git tag v1.0.0 && git push origin v1.0.0`) or manual `workflow_dispatch` — builds & attaches **`vizard-<tag>.fwsc`** (flashable FM-1 firmware), **`vizard-<tag>-app.bin`**, **`fm1_install.py`**, `vizard-<tag>.tar.gz`, `vizard-<tag>-bbs.html.gz`, `vizard-<tag>-linux-amd64`, and `SHA256SUMS.txt` directly to a Gitea Release via [scripts/publish_gitea_release.py](scripts/publish_gitea_release.py).
+* Run the identical containerized host build locally with `make docker-build`.

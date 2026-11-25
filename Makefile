@@ -41,7 +41,7 @@ ALL_WL82_SRCS := $(COMMON_SRCS) $(NET_SRCS) $(M4_SRCS) src/platform/wl82/hal_wl8
 WL82_CHECK_OBJS := $(patsubst %.c,$(BUILD_DIR)/wl82_check/%.o,$(ALL_WL82_SRCS))
 WL82_OBJS       := $(patsubst %.c,$(BUILD_DIR)/wl82/%.o,$(ALL_WL82_SRCS))
 
-.PHONY: all bbs emulator wl82-check firmware-wl82 dist docker-build test test-m1 test-m2 test-m3 test-m4 clean
+.PHONY: all bbs emulator wl82-check firmware-wl82 firmware-fm1 dist docker-build test test-m1 test-m2 test-m3 test-m4 clean
 
 all: bbs emulator wl82-check test
 
@@ -84,12 +84,18 @@ firmware-wl82: src/net/bbs_assets.h
 	$(WL82_AR) rcs $(BUILD_DIR)/libvizard_wl82.a $(WL82_OBJS)
 	@echo "Built $(BUILD_DIR)/libvizard_wl82.a"
 
+# Build real flashable M-VAVE FM-1 firmware (.fwsc + .bin) using JieLi pi32v2 Clang + felucca-bsp + AC79 SDK
+firmware-fm1: src/net/bbs_assets.h
+	python3 scripts/build_fm1_fwsc.py
+
 # Package distributable firmware & BBS artifacts with SHA256 checksums
 dist: bbs emulator wl82-check
 	@rm -rf $(DIST_DIR) && mkdir -p $(DIST_DIR)
 	cp $(BUILD_DIR)/bbs.html.gz $(BUILD_DIR)/bbs.html src/net/bbs_assets.h $(BUILD_DIR)/vizard_host docs/USER_GUIDE.md $(DIST_DIR)/
+	@if [ -f $(BUILD_DIR)/fm1/vizard.fwsc ]; then cp $(BUILD_DIR)/fm1/vizard.fwsc $(BUILD_DIR)/fm1/vizard.bin $(DIST_DIR)/; fi
+	@if [ -f $(BUILD_DIR)/fm1/fm1_install.py ]; then cp $(BUILD_DIR)/fm1/fm1_install.py $(DIST_DIR)/; fi
+	@for f in $(BUILD_DIR)/fm1/LICENSE-* $(BUILD_DIR)/fm1/NOTICE-*; do [ -f "$$f" ] && cp "$$f" $(DIST_DIR)/ || true; done
 	@if [ -f $(BUILD_DIR)/libvizard_wl82.a ]; then cp $(BUILD_DIR)/libvizard_wl82.a $(DIST_DIR)/; fi
-	@if [ -f $(BUILD_DIR)/vizard.bin ]; then cp $(BUILD_DIR)/vizard.bin $(DIST_DIR)/; fi
 	cd $(DIST_DIR) && sha256sum * > SHA256SUMS.txt
 	tar -czf $(BUILD_DIR)/vizard-dist.tar.gz -C $(DIST_DIR) .
 	@echo "Packaged $(BUILD_DIR)/vizard-dist.tar.gz"

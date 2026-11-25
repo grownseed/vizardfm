@@ -21,14 +21,14 @@ permissions:
 
 jobs:
   release:
-    name: Build & Publish Vizard Release
+    name: Build & Publish Vizard Release (.fwsc)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build, verify & cross-compile inside Docker (DinD)
+      - name: Build, verify & cross-compile FM-1 .fwsc inside Docker (DinD)
         env:
           WL82_DOCKER_IMAGE: ${{ vars.WL82_DOCKER_IMAGE }}
           WL82_TOOLCHAIN_URL: ${{ vars.WL82_TOOLCHAIN_URL }}
@@ -42,15 +42,15 @@ jobs:
 
             if [ -n "${WL82_DOCKER_IMAGE}" ]; then
               docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work "${WL82_DOCKER_IMAGE}" \
-                sh -c 'make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR:-/opt/wl82_sdk}"'
+                make firmware-fm1
             elif [ -n "${WL82_TOOLCHAIN_URL}" ] && [ -n "${WL82_SDK_REPO}" ]; then
               docker build -f docker/Dockerfile.wl82 \
                 --build-arg WL82_TOOLCHAIN_URL="${WL82_TOOLCHAIN_URL}" \
                 --build-arg WL82_SDK_REPO="${WL82_SDK_REPO}" \
-                --build-arg WL82_SDK_REF="${WL82_SDK_REF:-main}" \
+                --build-arg WL82_SDK_REF="${WL82_SDK_REF:-}" \
                 -t vizard-wl82:release .
               docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-wl82:release \
-                make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
+                make firmware-fm1
             fi
 
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-builder:release make dist
@@ -58,7 +58,7 @@ jobs:
             make clean && make all && make dist
           fi
 
-      - name: Prepare versioned release packages
+      - name: Prepare versioned release builds
         id: meta
         run: |
           TAG="${{ github.event.inputs.tag }}"
@@ -69,11 +69,14 @@ jobs:
           cp build/vizard-dist.tar.gz "build/release/vizard-${TAG}.tar.gz"
           cp build/bbs.html.gz "build/release/vizard-${TAG}-bbs.html.gz"
           cp build/vizard_host "build/release/vizard-${TAG}-linux-amd64"
-          if [ -f build/libvizard_wl82.a ]; then
-            cp build/libvizard_wl82.a "build/release/vizard-${TAG}-wl82.a"
+          if [ -f build/fm1/vizard.fwsc ]; then
+            cp build/fm1/vizard.fwsc "build/release/vizard-${TAG}.fwsc"
           fi
-          if [ -f build/vizard.bin ]; then
-            cp build/vizard.bin "build/release/vizard-${TAG}-wl82.bin"
+          if [ -f build/fm1/vizard.bin ]; then
+            cp build/fm1/vizard.bin "build/release/vizard-${TAG}-app.bin"
+          fi
+          if [ -f build/fm1/fm1_install.py ]; then
+            cp build/fm1/fm1_install.py "build/release/fm1_install.py"
           fi
           (cd build/release && sha256sum * > SHA256SUMS.txt)
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
@@ -85,7 +88,7 @@ jobs:
           name: vizard-release-${{ steps.meta.outputs.tag }}
           path: build/release/
 
-      - name: Publish packages to Gitea Release
+      - name: Publish builds to Gitea Release
         env:
           GITEA_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           SERVER_URL: ${{ github.server_url }}
@@ -98,7 +101,7 @@ jobs:
           if [ "${PRERELEASE}" = "true" ]; then
             PRE_FLAG="--prerelease"
           fi
-          ASSETS="build/release/vizard-${TAG}.tar.gz build/release/vizard-${TAG}-bbs.html.gz build/release/vizard-${TAG}-linux-amd64 build/release/vizard-${TAG}-wl82.a build/release/vizard-${TAG}-wl82.bin build/release/SHA256SUMS.txt"
+          ASSETS="build/release/vizard-${TAG}.fwsc build/release/vizard-${TAG}-app.bin build/release/fm1_install.py build/release/vizard-${TAG}.tar.gz build/release/vizard-${TAG}-bbs.html.gz build/release/vizard-${TAG}-linux-amd64 build/release/SHA256SUMS.txt"
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
               -e GITEA_TOKEN="${GITEA_TOKEN}" \

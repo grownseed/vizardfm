@@ -1,19 +1,21 @@
-# Cross-compilation container for JieLi AC7911B (ac791n / wl82 SDK, pi32v2 toolchain)
-# Usage:
-#   docker build -f docker/Dockerfile.wl82 \
-#     --build-arg WL82_TOOLCHAIN_URL="https://.../jl_toolchain.tar.xz" \
-#     --build-arg WL82_SDK_REPO="https://.../ac791n-wl82-sdk.git" \
-#     -t vizard-wl82 .
-#   docker run --rm -v "$PWD:/work" vizard-wl82 make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
+# Cross-compilation container for M-VAVE FM-1 (JieLi AC7911B / wl82, pi32v2 Clang)
+# Builds real flashable vizard.fwsc + vizard.bin using:
+#   1. JieLi Linux pi32v2 toolchain (https://pkgman.jieliapp.com/s/linux-toolchain)
+#   2. hugelton/felucca-bsp (MPL-2.0 FM-1 BSP + fm1pkg.py)
+#   3. JieLi fw-AC79_AIoT_SDK (Apache-2.0 boot/config blobs: uboot.boot, cfg_tool.bin, eq_cfg_hw.bin)
 FROM debian:bookworm-slim
 
-ARG WL82_TOOLCHAIN_URL=""
-ARG WL82_SDK_REPO=""
-ARG WL82_SDK_REF="main"
+ARG WL82_TOOLCHAIN_URL="https://pkgman.jieliapp.com/s/linux-toolchain"
+ARG WL82_SDK_REPO="https://github.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
+ARG WL82_SDK_REF=""
+ARG FELUCCA_BSP_REPO="https://github.com/hugelton/felucca-bsp.git"
 
 ENV DEBIAN_FRONTEND=noninteractive \
+    JIELI_TOOLCHAIN=/opt/jieli/toolchain \
+    FELUCCA_BSP=/opt/felucca-bsp \
     WL82_SDK_DIR=/opt/wl82_sdk \
-    PATH="/opt/jieli/pi32/bin:/opt/jieli/common/bin:${PATH}"
+    AC79_SDK=/opt/wl82_sdk \
+    PATH="/opt/jieli/toolchain/pi32v2/bin:/opt/jieli/toolchain/common/bin:${PATH}"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
@@ -26,16 +28,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         unzip \
     && rm -rf /var/lib/apt/lists/*
 
-RUN if [ -n "${WL82_TOOLCHAIN_URL}" ]; then \
-        mkdir -p /opt/jieli && \
-        curl -fsSL "${WL82_TOOLCHAIN_URL}" -o /tmp/toolchain.archive && \
-        (tar -xf /tmp/toolchain.archive -C /opt/jieli || unzip -q /tmp/toolchain.archive -d /opt/jieli) && \
-        rm -f /tmp/toolchain.archive; \
-    fi
+# 1. Install JieLi Linux x86-64 pi32v2 Clang toolchain -> /opt/jieli/toolchain
+RUN mkdir -p /opt/jieli && \
+    curl -fL --retry 3 "${WL82_TOOLCHAIN_URL}" | tar -xJ -C /opt/jieli && \
+    TC="$(ls -d /opt/jieli/jieli-linux-toolchains-* | sort | tail -n 1)" && \
+    ln -sfn "${TC}" /opt/jieli/toolchain && \
+    test -x /opt/jieli/toolchain/pi32v2/bin/clang
 
-RUN if [ -n "${WL82_SDK_REPO}" ]; then \
-        git clone --depth 1 --branch "${WL82_SDK_REF}" "${WL82_SDK_REPO}" "${WL82_SDK_DIR}"; \
+# 2. Clone MPL-2.0 M-VAVE FM-1 Board Support Package (felucca-bsp)
+RUN git clone --depth 1 "${FELUCCA_BSP_REPO}" "${FELUCCA_BSP}"
+
+# 3. Fetch JieLi AC79 SDK (needs cpu/wl82/tools/{uboot.boot,cfg_tool.bin,cfg/eq_cfg_hw.bin})
+#    Tries WL82_SDK_REPO first, falling back to JieLi's official Gitee repo if GitHub lacks it.
+RUN set -e; \
+    mkdir -p "${WL82_SDK_DIR}"; \
+    fetch_sdk() { \
+      URL="$1"; REV="$2"; \
+      rm -rf "${WL82_SDK_DIR:?}"/* "${WL82_SDK_DIR}"/.git; \
+      cd "${WL82_SDK_DIR}" && git init -q . && \
+      if [ -n "${REV}" ]; then \
+        git fetch -q --depth 1 --filter=blob:none "${URL}" "${REV}" && git checkout -q FETCH_HEAD; \
+      else \
+        git fetch -q --depth 1 --filter=blob:none "${URL}" HEAD && git checkout -q FETCH_HEAD; \
+      fi && \
+      test -f "${WL82_SDK_DIR}/cpu/wl82/tools/uboot.boot" && \
+      test -f "${WL82_SDK_DIR}/cpu/wl82/tools/cfg_tool.bin" && \
+      test -f "${WL82_SDK_DIR}/cpu/wl82/tools/cfg/eq_cfg_hw.bin"; \
+    }; \
+    if ! fetch_sdk "${WL82_SDK_REPO}" "${WL82_SDK_REF}"; then \
+      echo "Falling back to JieLi official Gitee AC79 SDK (AC79NN_SDK_V1.2.1_2023-12-13)..."; \
+      fetch_sdk "https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git" "d179b4484759423312073f5fbb232501aa491047"; \
     fi
 
 WORKDIR /work
-CMD ["sh", "-c", "make bbs && make firmware-wl82 WL82_SDK_DIR=${WL82_SDK_DIR}"]
+CMD ["sh", "-c", "make bbs && make firmware-fm1"]

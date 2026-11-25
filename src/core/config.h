@@ -56,7 +56,7 @@
 #define VIZ_NUM_BANDS           16
 
 /* Compile-time target platform default */
-#if !defined(FM1_TARGET_WL82) && !defined(FM1_TARGET_HOST)
+#if !defined(FM1_TARGET_WL82) && !defined(FM1_TARGET_HOST) && !defined(FM1_TARGET_FM1_BAREMETAL)
 #define FM1_TARGET_HOST 1
 #endif
 
