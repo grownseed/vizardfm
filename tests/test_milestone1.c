@@ -134,13 +134,15 @@ static void test_renderer_and_all_scenes(void) {
         assert(non_zero > 200);
     }
 
-    /* Test Horizon World across all 5 layer choices including None + 4 options each */
+    /* Test Horizon World across all layer choices (None + all DirtBike/Choir/Snow/7 Viz/8 Themes) */
     f.scene_id = VIZ_SCENE_HORIZON;
-    for (uint8_t opt = 0; opt < 5u; opt++) {
-        uint8_t v = (uint8_t)(opt * 52u + 10u);
-        f.params[0] = v; f.params[1] = v; f.params[2] = v; f.params[3] = v;
-        f.params[4] = (uint8_t)((opt & 3u) * 64u + 16u);
-        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 40u);
+    for (uint8_t opt = 0; opt < 8u; opt++) {
+        f.params[0] = (uint8_t)((opt % 6u) * 43u + 8u);
+        f.params[1] = (uint8_t)((opt % 6u) * 43u + 8u);
+        f.params[2] = (uint8_t)((opt % 5u) * 52u + 8u);
+        f.params[3] = (uint8_t)((opt % 6u) * 43u + 8u);
+        f.params[4] = (uint8_t)(opt * 32u + 12u);
+        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 32u + 12u);
         gfx_clear(r.framebuffer, 0);
         viz_renderer_render_frame(&r, &f, 0, 160, 200 + opt * 16);
         if (opt > 0u) {

@@ -28,7 +28,7 @@ export const SCENE_PARAM_LABELS = [
   ['Width', 'Height', 'Rings', 'Trails', 'Cycle', 'Shape', 'Bold', 'Pulse'],
   ['Warp', 'Lines', 'Poster', 'Key', 'Feedback', 'Scroll', 'Freq', 'Sync'],
   ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Attack', 'Decay', 'Release'],
-  ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Backdrop'],
+  ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Theme'],
   ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
 ];
 

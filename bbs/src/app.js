@@ -6,7 +6,7 @@ import { CTRL_SUBTYPE, VIZ_FLAG, packRgb565 } from './protocol.js';
 import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
-import { HORIZON_FACTORY_PRESETS, formatHorizonParam } from './fmviz_world.js';
+import { HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams } from './fmviz_world.js';
 import { AudioHub, Fm1Transport } from './io.js';
 import {
   Output, Mp4OutputFormat, CanvasSource, AudioSampleSource,
@@ -63,6 +63,8 @@ let activeAudioMode = '';
 let tapTimes = [];
 let lastBeatMs = 0;
 let beatCount = 0;
+let horizonAutoSwitch = false;
+let lastAutoSwitchMs = 0;
 
 function recCode(s) { return s === 'RECORDING' ? 2 : (s === 'ARMED' ? 1 : 0); }
 function isEditActive() { return state.editLatch || state.shiftHeld; }
@@ -364,6 +366,11 @@ function syncUiFromState() {
   $('btn-oct-minus').classList.toggle('active', state.sceneBank === 0);
   $('btn-oct-plus').classList.toggle('active', state.sceneBank === 1);
 
+  const isHorizon = state.sceneId === 5;
+  $('btn-horizon-rand')?.classList.toggle('hidden', !isHorizon);
+  $('btn-horizon-auto')?.classList.toggle('hidden', !isHorizon);
+  $('btn-horizon-auto')?.classList.toggle('active', horizonAutoSwitch);
+
   for (let i = 0; i < SCENE_NAMES.length; i++) {
     const sk = $(`scene-key-${i}`);
     if (!sk) continue;
@@ -526,6 +533,19 @@ function initUi() {
   $('btn-keys-toggle').onclick = () => {
     const hidden = $('keys-panel').classList.toggle('hidden');
     $('btn-keys-toggle').classList.toggle('active', !hidden);
+  };
+  $('btn-horizon-rand').onclick = () => {
+    state.params = randomizeHorizonParams(state.params);
+    controlDirtyMask |= 2;
+    lastAutoSwitchMs = performance.now();
+    showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(4, state.params[4])}`, 1400);
+    syncUiFromState();
+  };
+  $('btn-horizon-auto').onclick = () => {
+    horizonAutoSwitch = !horizonAutoSwitch;
+    lastAutoSwitchMs = performance.now();
+    showToast(`Horizon Auto-Switch: ${horizonAutoSwitch ? 'ON (every 5s)' : 'OFF'}`, 1400);
+    syncUiFromState();
   };
 
   // Audio Input section
@@ -741,6 +761,17 @@ function frameLoop(nowMs) {
   const tapBtn = $('btn-tap');
   if (tapBtn && !(state.flags & VIZ_FLAG.REC_ACTIVE)) {
     tapBtn.classList.toggle('active', (nowMs - lastBeatMs) < 90);
+  }
+
+  // Horizon World periodic Auto-Switch (morphs layers & theme smoothly every 5s)
+  if (horizonAutoSwitch && state.sceneId === 5 && !(state.flags & VIZ_FLAG.FREEZE)) {
+    if (!lastAutoSwitchMs) lastAutoSwitchMs = nowMs;
+    if ((nowMs - lastAutoSwitchMs) >= 5000) {
+      lastAutoSwitchMs = nowMs;
+      state.params = randomizeHorizonParams(state.params);
+      controlDirtyMask |= 2;
+      syncUiFromState();
+    }
   }
 
   autoRec.tick(audio.rmsDb, nowMs);

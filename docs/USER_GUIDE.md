@@ -94,18 +94,19 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **3** | **Atari C240** | Symmetrical pulsing concentric diamonds & satellites | Width, Height, Rings, Trails | Cycle, Shape, Bold, Pulse |
 | **4** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
 | **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator waves & ADSR curve | Ratio, Index, Tilt, Trails | Speed, Attack, Decay, Release |
-| **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + 4 choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Backdrop |
+| **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Theme |
 | **7** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
 
-### Horizon World Layers & Factory Presets
-Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-resolution in BBS) includes a **`None`** option at the bottom of its knob (`0..51`) plus 4 distinct choices:
-* **`K1` Main Character (`800–6000 Hz`):** `None` / Muscle Car / Groover / Cowboy / Motorbike
-* **`K2` Background (`250–800 Hz`):** `None` / Trees (Palm, Pine, Oak + falling leaves) / Street Life / Wild Animals / Morphing Shapes
-* **`K3` Landscape (`100–250 Hz`):** `None` / Wireframe Mountains / Midnight City / Ocean Waves / Psychedelic Terrain
-* **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds / Rainy Night / Deep Space / Fireworks
-* **`K5` Audio Visualizer:** `None` / Spectrum Bars / Waveform / 3D Spectral Mesh
-* **`K6–K8`:** Tempo-relative Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%` visualizer overlap), and 7 Retro Backdrops (`Black` → `Aurora`; `FX` toggles CRT scanlines).
-* **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Space Cowboy*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
+### Horizon World Layers, Themes & Factory Presets
+Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-resolution in BBS with smooth crossfade transitions) includes a **`None`** option at the bottom of its knob plus every choice:
+* **`K1` Main Character (`800–6000 Hz`):** `None` / Muscle Car / Groover / Cowboy / Motorbike / **Dirt Bike** *(beat-synced wheelies + roost spray)*
+* **`K2` Background (`250–800 Hz`):** `None` / Trees / Street Life / Wild Animals / Morphing Shapes / **Singing Choir** *(bobbing singers + floating musical notes)*
+* **`K3` Landscape (`100–250 Hz`):** `None` / Wireframe Mountains / Midnight City / **Beach & Ocean** *(sailboats, lighthouse, curling waves)* / **Psychedelic Terrain** *(hypnotic arches, ziggurats, spiral mesas)*
+* **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds / Rainy Night / Deep Space / Fireworks *(launch trails + 3 burst styles)* / **Snowy Sky** *(wind ribbons + 3-tier falling snowflakes)*
+* **`K5` Audio Visualizer:** `None` / Spectrum Bars / Waveform / 3D Spectral Mesh / **Lissajous Vectorscope** / **Radial Halo** / **3D Frequency Tunnel** / **Phosphor Waterfall**
+* **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **8 Overall Color Themes** (*Phosphor Classic, Midnight Neon, Blue Hour, Afterglow, Arcade Dusk, Aurora, Deep Teal, Paper CRT*; `FX` toggles CRT scanlines).
+* **Randomize & Auto-Switch:** While Horizon World is active in BBS, use **Randomize** or **Auto-Switch** in the FM-1 Control Deck header to morph layers and themes smoothly.
+* **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
 
 ---
 

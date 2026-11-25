@@ -10,7 +10,7 @@ import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
 } from '../bbs/src/mediabunny.js';
 import {
-  HORIZON_FACTORY_PRESETS, formatHorizonParam,
+  HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/fmviz_world.js';
 
 // 1. Telemetry packet exact layout & CRC16
@@ -109,16 +109,26 @@ assert.equal(arm.state, 'ARMED');
 assert.equal(stops, 1);
 assert.equal(lastRearmed, true);
 
-// 8. Verify Horizon World layer mapping (None + 4 choices on all layers) & factory presets
+// 8. Verify Horizon World layer mapping (None + all updated fmviz choices) & factory presets
 assert.equal(formatHorizonParam(0, 0), 'None');
-assert.equal(formatHorizonParam(0, 76), 'Muscle Car');
-assert.equal(formatHorizonParam(0, 228), 'Motorbike');
+assert.equal(formatHorizonParam(0, 64), 'Muscle Car');
+assert.equal(formatHorizonParam(0, 236), 'Dirt Bike');
 assert.equal(formatHorizonParam(1, 0), 'None');
+assert.equal(formatHorizonParam(1, 236), 'Singing Choir');
 assert.equal(formatHorizonParam(2, 0), 'None');
+assert.equal(formatHorizonParam(2, 178), 'Beach & Ocean');
 assert.equal(formatHorizonParam(3, 0), 'None');
+assert.equal(formatHorizonParam(3, 236), 'Snowy Sky');
 assert.equal(formatHorizonParam(4, 0), 'None');
-assert.equal(formatHorizonParam(4, 224), '3D Mesh');
+assert.equal(formatHorizonParam(4, 144), 'Vectorscope');
+assert.equal(formatHorizonParam(4, 176), 'Radial Halo');
+assert.equal(formatHorizonParam(4, 208), '3D Tunnel');
+assert.equal(formatHorizonParam(4, 240), 'Waterfall');
+assert.equal(formatHorizonParam(7, 16), 'Phosphor Classic');
+assert.equal(formatHorizonParam(7, 240), 'Paper CRT');
 assert.equal(HORIZON_FACTORY_PRESETS.length, 6);
+const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 144], () => 0.42);
+assert.equal(rnd.length, 8);
 
 // 9. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
 const gz = fs.readFileSync('build/bbs.html.gz');
