@@ -1,5 +1,7 @@
 # Build artifacts
 build/
+__pycache__/
+*.pyc
 *.o
 *.d
 *.elf
