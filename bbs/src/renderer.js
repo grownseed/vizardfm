@@ -20,6 +20,33 @@ export const SCENE_NAMES = [
   'Custom GLSL Shader',
 ];
 
+export const SCENE_PARAM_LABELS = [
+  ['Shapes', 'Radius', 'Spin', 'Trails', 'Zoom', 'Size', 'Color', 'Morph'],
+  ['Freq X', 'Freq Y', 'Phase', 'Persist', 'Drift', 'FM Mod', 'Bloom', 'Grid'],
+  ['Width', 'Height', 'Rings', 'Trails', 'Cycle', 'Shape', 'Bold', 'Pulse'],
+  ['Warp', 'Lines', 'Poster', 'Key', 'Feedback', 'Scroll', 'Freq', 'Sync'],
+  ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Attack', 'Decay', 'Release'],
+  ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
+];
+
+export const STINGER_DEFS = [
+  { name: 'Invert',  note: 'F4',  key: 'Q' },
+  { name: 'Flash',   note: 'F#4', key: 'W' },
+  { name: 'Zoom',    note: 'G4',  key: 'R' },
+  { name: 'Glitch',  note: 'G#4', key: 'Y' },
+  { name: 'Spin',    note: 'A4',  key: 'U' },
+  { name: 'Strobe',  note: 'A#4', key: 'O' },
+  { name: 'Solar',   note: 'B4',  key: 'H' },
+  { name: 'Mosaic',  note: 'C5',  key: 'J' },
+  { name: 'RGB',     note: 'C#5', key: 'X' },
+  { name: 'Mir X',   note: 'D5',  key: 'C' },
+  { name: 'Mir Y',   note: 'D#5', key: 'V' },
+  { name: 'Smear',   note: 'E5',  key: 'B' },
+  { name: 'Noise',   note: 'F5',  key: 'Z' },
+  { name: 'Hue',     note: 'F#5', key: 'N' },
+  { name: 'Drop',    note: 'G5',  key: 'M' },
+];
+
 export const DEFAULT_CUSTOM_GLSL = `precision highp float;
 uniform vec2 u_res;
 uniform float u_time;
@@ -403,10 +430,10 @@ export class VizEngine {
 
   applyStingers(ctx, W, H, pal, mask) {
     if (!mask) return;
-    if (mask & (1 << 2)) { // Zoom burst
+    if (mask & (1 << 2)) { // 3: Radial zoom burst
       ctx.drawImage(this.canvas, W * 0.04, H * 0.04, W * 0.92, H * 0.92, 0, 0, W, H);
     }
-    if (mask & (1 << 3)) { // Scanline glitch
+    if (mask & (1 << 3)) { // 4: Scanline tear glitch
       for (let i = 0; i < 12; i++) {
         const y = Math.random() * H;
         const h = 4 + Math.random() * 18;
@@ -414,16 +441,58 @@ export class VizEngine {
         ctx.drawImage(this.canvas, 0, y, W, h, dx, y, W, h);
       }
     }
-    if (mask & (1 << 4)) { // Camera spin 180
+    if (mask & (1 << 4)) { // 5: Camera spin 180
       ctx.save(); ctx.translate(W, H); ctx.scale(-1, -1); ctx.drawImage(this.canvas, 0, 0); ctx.restore();
     }
-    if (mask & (1 << 0)) { // Color invert
+    if (mask & (1 << 7)) { // 8: 4x4 mosaic pixelate
+      const mw = Math.max(16, (W / 16) | 0), mh = Math.max(16, (H / 16) | 0);
+      this.pvCtx.drawImage(this.canvas, 0, 0, Math.min(60, mw), Math.min(60, mh));
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.pvCanvas, 0, 0, Math.min(60, mw), Math.min(60, mh), 0, 0, W, H);
+      ctx.restore();
+    }
+    if (mask & (1 << 8)) { // 9: RGB chromatic split
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(this.canvas, -10, 0);
+      ctx.drawImage(this.canvas, 10, 0);
+      ctx.restore();
+    }
+    if (mask & (1 << 9)) { // 10: Momentary Mirror X
+      ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(this.canvas, 0, 0, W / 2, H, 0, 0, W / 2, H);
+      ctx.restore();
+    }
+    if (mask & (1 << 10)) { // 11: Momentary Mirror Y
+      ctx.save(); ctx.translate(0, H); ctx.scale(1, -1);
+      ctx.drawImage(this.canvas, 0, 0, W, H / 2, 0, 0, W, H / 2);
+      ctx.restore();
+    }
+    if (mask & (1 << 6)) { // 7: Solarize fold
+      ctx.save(); ctx.globalCompositeOperation = 'exclusion';
+      ctx.fillStyle = paletteToCss(pal, 0.75, 0.85); ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    if (mask & (1 << 13)) { // 14: Fast palette hue rotate
+      ctx.save(); ctx.globalCompositeOperation = 'hue';
+      ctx.fillStyle = `hsl(${(this.frameCount * 24) % 360},90%,55%)`; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    if (mask & (1 << 0)) { // 1: Color invert
       ctx.save(); ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.restore();
     }
-    if (mask & (1 << 1)) { // Phosphor flash
+    if (mask & (1 << 1)) { // 2: Phosphor flash
       ctx.fillStyle = paletteToCss(pal, 1, 0.55); ctx.fillRect(0, 0, W, H);
     }
-    if ((mask & (1 << 5)) && (this.frameCount & 2)) { // Strobe black
+    if (mask & (1 << 12)) { // 13: CRT white noise static
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      for (let i = 0; i < 90; i++) {
+        ctx.fillRect(Math.random() * W, Math.random() * H, 18 + Math.random() * 64, 2);
+      }
+    }
+    if ((mask & (1 << 5)) && (this.frameCount & 2)) { // 6: Strobe blackout
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     }
   }

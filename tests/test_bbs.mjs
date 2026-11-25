@@ -111,6 +111,10 @@ const gz = fs.readFileSync('build/bbs.html.gz');
 assert.ok(gz.length > 2000 && gz.length < 42 * 1024, `Unexpected gzipped size: ${gz.length}`);
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
+assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
+for (const id of ['btn-fx', 'btn-env', 'btn-lfo', 'btn-arp', 'btn-seq', 'btn-play', 'btn-tap', 'btn-edit', 'btn-save', 'btn-home', 'btn-glo', 'btn-oct-minus', 'btn-oct-plus', 'btn-select-page', 'master-gain']) {
+  assert.ok(html.includes(`id="${id}"`), `Missing FM-1 control ${id} in BBS`);
+}
 assert.ok(html.includes('id="modal-docs"') && html.includes('Vizard User Guide'), 'Missing embedded User Guide in BBS');
 assert.ok(!html.includes('<!--BBS_USER_GUIDE_HTML-->'), 'Unexpanded User Guide placeholder in BBS');
 const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);

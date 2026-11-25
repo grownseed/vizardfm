@@ -108,9 +108,28 @@ BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero 
 * **Test Synth:** Built-in FM kick/bass generator so you can audition scenes, presets, and MP4 recording with zero external gear.
 
 ### Graphics-Only Mode & Waveform Monitor
-* Press **`G`** on your keyboard, click **Graphics Only [G]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD controls for clean projection or screen capture.
+* Press **`G`**, click **Graphics Only [G]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD panels for clean projection or screen capture.
+* **To restore the UI:** press **`G`**, press **`Esc`**, press **`HOME`** on FM-1 (B), or **double-click / double-tap** the canvas.
 * The optional corner **Signal Waveform Monitor (`220×48 px`)** stays visible even in Graphics-Only Mode (toggleable via the **Wave** checkbox). It displays live time-domain audio colored by peak level (**green** nominal, **amber** `-12 dBFS` to `-3 dBFS`, **red** clipping) and a dashed yellow **Auto-Record trigger threshold line**.
 * **Tip:** Drag vertically directly on the waveform canvas (or use the slider underneath) to set your exact Auto-Record trigger level in dBFS.
+
+### BBS Keyboard Shortcuts (FM-1 Control Deck)
+BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recording**, and **Authoring** cards at the top, with a full **FM-1 Control Deck** at the bottom mirroring every hardware control:
+
+| Shortcut | FM-1 Control | Action |
+| :--- | :--- | :--- |
+| **`1`–`6`** | Lower Keys | Instant hot-select Scenes `1–6` |
+| **`[` / `]`** | `PRESETS` | Previous / Next Scene |
+| **`,` / `.`** | `ALGORITHM` | Previous / Next Color Palette |
+| **`P`** | `SELECT` | Toggle Knob Page `1` (`K1–K4`) / Page `2` (`K5–K8`) |
+| **`-` / `=`** | `MASTER` | Decrease / Increase Master audio sensitivity (`0%–200%`) |
+| **`F` / `E` / `L` / `A`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
+| **`S` / `Space` / `T`** | `SEQ` / `PLAY` / `REC` | Auto-Cycle Scenes / Freeze Frame / Tap Tempo (`BPM`) |
+| **`D`** *(or hold `Shift`)* | `EDIT` | Switch `KNOB 1–4` to Global Settings (Brightness, Sync Delay, FFT Smooth, Cycle Bars) |
+| **`K` / `G` / `I`** | `SAVE` / `HOME` / `GLO` | Push Preset to Flash / Toggle Graphics-Only / Open System & Wi-Fi panel |
+| **`PgUp` / `PgDn`** | `OCT−` / `OCT+` | Switch Scene Bank `1` / `2` |
+| **`Q W R Y U O H J X C V B Z N M`** | Upper 15 Keys | Momentary VJ Stingers (hold key or pad) |
+| **`?` / `Esc`** | Help / Close | Toggle User Guide / Exit Graphics-Only or close modals |
 
 ### Recording MP4 Video & Auto-Record (`IDLE → ARMED → RECORDING`)
 BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel dimensions) at **60 fps / 12 Mbps H.264 + 192 kbps AAC** using built-in WebCodecs MP4 muxing — HUD overlays and the corner waveform are never burned into your recording.

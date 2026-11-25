@@ -1,8 +1,11 @@
-// BBS Main Controller: Two-layer UI, Auto-hiding HUD, Graphics-Only Mode (G / HOME),
+// BBS Main Controller: Dedicated Brand Header, Grouped Workspace Sections,
+// Full FM-1 Hardware Control Deck (with keyboard shortcuts), Graphics-Only Mode,
 // MP4 Auto-Record, Preset/Palette Designer, Custom Shader Editor, Wi-Fi Provisioning
 
 import { CTRL_SUBTYPE, VIZ_FLAG, packRgb565 } from './protocol.js';
-import { VizEngine, SCENE_NAMES, DEFAULT_CUSTOM_GLSL } from './renderer.js';
+import {
+  VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
+} from './renderer.js';
 import { AudioHub, Fm1Transport } from './io.js';
 import {
   Output, Mp4OutputFormat, CanvasSource, AudioSampleSource,
@@ -10,6 +13,13 @@ import {
 } from './mediabunny.js';
 
 const $ = (id) => document.getElementById(id);
+
+const GLOBAL_PARAM_DEFS = [
+  { key: 'brightness', label: 'Brightness', min: 10, max: 255, fmt: (v) => `${Math.round((v * 100) / 255)}%` },
+  { key: 'syncDelayMs', label: 'Sync Delay', min: 0, max: 250, fmt: (v) => `${v} ms` },
+  { key: 'fftSmoothing', label: 'FFT Smooth', min: 0, max: 245, fmt: (v) => `${Math.round((v * 100) / 245)}%` },
+  { key: 'cycleBars', label: 'Cycle Bars', min: 1, max: 32, fmt: (v) => `${v} bars` },
+];
 
 const state = {
   bands: new Uint8Array(16),
@@ -22,12 +32,23 @@ const state = {
   stingers: 0,
   masterGain: 128,
   bpm: 120,
+  knobPage: 0,      // 0 = K1-K4, 1 = K5-K8 (SELECT encoder)
+  sceneBank: 0,     // 0 = Bank 1, 1 = Bank 2 (OCT-/OCT+)
+  editLatch: false, // EDIT toggle
+  shiftHeld: false, // Momentary Shift key for EDIT
+  globals: {
+    brightness: 220,
+    syncDelayMs: 0,
+    fftSmoothing: 140,
+    cycleBars: 4,
+  },
 };
 
 const engine = new VizEngine($('viz-canvas'));
 const audio = new AudioHub();
 let graphicsOnly = false;
 let hudIdleTimer = null;
+let toastTimer = null;
 let recOutput = null;
 let recVideo = null;
 let recAudio = null;
@@ -37,8 +58,21 @@ let useStreamTarget = false;
 let pendingStreamHandle = null;
 let controlDirtyMask = 0;
 let lastPreviewSentMs = 0;
+let activeAudioMode = '';
+let tapTimes = [];
+let lastBeatMs = 0;
+let beatCount = 0;
 
 function recCode(s) { return s === 'RECORDING' ? 2 : (s === 'ARMED' ? 1 : 0); }
+function isEditActive() { return state.editLatch || state.shiftHeld; }
+
+function showToast(msg, ms = 2000) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
 
 const transport = new Fm1Transport((evt) => {
   switch (evt.subtype) {
@@ -55,22 +89,44 @@ const transport = new Fm1Transport((evt) => {
       state.flags = evt.val; syncUiFromState();
       break;
     case CTRL_SUBTYPE.STINGER:
-      if (evt.val) state.stingers |= (1 << evt.id);
-      else state.stingers &= ~(1 << evt.id);
+      setStinger(evt.id, !!evt.val);
       break;
     case CTRL_SUBTYPE.MASTER_GAIN:
-      state.masterGain = evt.val;
+      state.masterGain = evt.val; syncUiFromState();
       break;
     case CTRL_SUBTYPE.GRAPHICS_ONLY:
       toggleGraphicsOnly();
       break;
     case CTRL_SUBTYPE.TAP_TEMPO:
-      state.bpm = 40 + evt.val;
+      state.bpm = 40 + evt.val; syncUiFromState();
+      break;
+    case CTRL_SUBTYPE.GLOBAL_PARAM:
+      if (evt.id === 0) state.globals.brightness = evt.val;
+      else if (evt.id === 1) state.globals.syncDelayMs = Math.round((evt.val * 250) / 255);
+      else if (evt.id === 2) { state.globals.fftSmoothing = evt.val; applyFftSmoothing(); }
+      else if (evt.id === 3) state.globals.cycleBars = Math.max(1, Math.round((evt.val * 32) / 255));
+      syncUiFromState();
       break;
   }
 }, (status) => {
-  $('conn-status').textContent = status;
+  const el = $('conn-status');
+  el.textContent = status;
+  el.classList.toggle('ok', status.includes('Connected') || status.startsWith('USB WebMIDI:'));
+  updateGloSummary();
 });
+
+function applyFftSmoothing() {
+  if (audio.fftAnalyser) {
+    audio.fftAnalyser.smoothingTimeConstant = Math.min(0.95, state.globals.fftSmoothing / 255);
+  }
+}
+
+function updateGloSummary() {
+  const el = $('glo-summary');
+  if (!el) return;
+  const br = Math.round((state.globals.brightness * 100) / 255);
+  el.textContent = `Link: ${$('conn-status').textContent} | Sync: ${state.globals.syncDelayMs} ms | Bright: ${br}% | Cycle: ${state.globals.cycleBars} bars`;
+}
 
 async function startMp4Recording() {
   try {
@@ -92,6 +148,7 @@ async function startMp4Recording() {
     state.flags |= VIZ_FLAG.REC_ACTIVE;
     transport.sendRecState(2, autoRec.thresholdDb);
     updateRecBadge();
+    syncUiFromState();
   } catch (err) {
     $('rec-status').textContent = `Rec Err: ${err.message}`;
     autoRec.disarm();
@@ -105,6 +162,7 @@ async function stopMp4Recording(rearmed) {
   const out = recOutput;
   recOutput = null; recVideo = null; recAudio = null;
   updateRecBadge();
+  syncUiFromState();
   if (!out) return;
   try {
     await out.finalize();
@@ -134,32 +192,176 @@ function updateRecBadge() {
   const el = $('rec-status');
   el.textContent = autoRec.state;
   el.dataset.state = autoRec.state;
+  $('btn-arm').classList.toggle('active', autoRec.state === 'ARMED');
+  $('btn-rec').classList.toggle('rec-live', autoRec.state === 'RECORDING');
 }
 
-function toggleGraphicsOnly() {
-  graphicsOnly = !graphicsOnly;
+function toggleGraphicsOnly(force) {
+  const next = typeof force === 'boolean' ? force : !graphicsOnly;
+  if (next === graphicsOnly) return;
+  graphicsOnly = next;
   document.body.classList.toggle('graphics-only', graphicsOnly);
+  $('btn-home').classList.toggle('active', graphicsOnly);
+  $('btn-graphics').classList.toggle('active', graphicsOnly);
+  if (graphicsOnly) {
+    showToast('Graphics-Only Mode — press G, Esc, or double-click canvas to restore UI', 2800);
+  } else {
+    bumpHudActivity();
+  }
 }
 
 function bumpHudActivity() {
   document.body.classList.remove('hud-idle');
   clearTimeout(hudIdleTimer);
-  hudIdleTimer = setTimeout(() => document.body.classList.add('hud-idle'), 4000);
+  hudIdleTimer = setTimeout(() => document.body.classList.add('hud-idle'), 5000);
+}
+
+function setScene(idx) {
+  const n = SCENE_NAMES.length;
+  state.sceneId = ((idx % n) + n) % n;
+  controlDirtyMask |= 1;
+  syncUiFromState();
+}
+
+function setPalette(idx) {
+  const n = engine.palettes.length;
+  state.paletteId = ((idx % n) + n) % n;
+  controlDirtyMask |= 1;
+  syncUiFromState();
+}
+
+function setStinger(idx, on) {
+  if (idx < 0 || idx >= STINGER_DEFS.length) return;
+  if (on) state.stingers |= (1 << idx);
+  else state.stingers &= ~(1 << idx);
+  const btn = $(`stinger-${idx}`);
+  if (btn) btn.classList.toggle('active', !!on);
+}
+
+function handleTapTempo() {
+  const now = performance.now();
+  if (tapTimes.length && (now - tapTimes[tapTimes.length - 1]) > 2000) tapTimes = [];
+  tapTimes.push(now);
+  if (tapTimes.length > 4) tapTimes.shift();
+  if (tapTimes.length >= 2) {
+    const avg = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1);
+    if (avg >= 250 && avg <= 1500) {
+      state.bpm = Math.max(40, Math.min(240, Math.round(60000 / avg)));
+      lastBeatMs = now;
+      showToast(`Tap Tempo: ${state.bpm} BPM`, 1200);
+      syncUiFromState();
+    }
+  } else {
+    showToast('Tap REC/TAP again to set BPM...', 1000);
+  }
+}
+
+function buildPresetPayload() {
+  const hex2rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const c0 = hex2rgb($('pal-c0').value), c1 = hex2rgb($('pal-c1').value), c2 = hex2rgb($('pal-c2').value);
+  const pal16 = [];
+  for (let i = 0; i < 16; i++) {
+    const t = i / 15;
+    const a = t < 0.5 ? c0 : c1, b = t < 0.5 ? c1 : c2, f = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+    pal16.push(packRgb565((a[0] + (b[0] - a[0]) * f) | 0, (a[1] + (b[1] - a[1]) * f) | 0, (a[2] + (b[2] - a[2]) * f) | 0));
+  }
+  return {
+    slotId: +$('preset-slot').value,
+    sceneId: state.sceneId,
+    paletteId: 0x80,
+    params: state.params,
+    flags: state.flags,
+    customPal: pal16,
+    name: $('preset-name').value || SCENE_NAMES[state.sceneId] || 'CUSTOM',
+  };
+}
+
+function renderKnobsDeck() {
+  const edit = isEditActive();
+  const labels = SCENE_PARAM_LABELS[state.sceneId % SCENE_PARAM_LABELS.length];
+  for (let k = 0; k < 4; k++) {
+    const cell = $(`knob-cell-${k}`);
+    const lbl = $(`knob-lbl-${k}`);
+    const valEl = $(`knob-val-${k}`);
+    const sl = $(`knob-sl-${k}`);
+    if (!cell) continue;
+    cell.classList.toggle('global-mode', edit);
+    if (edit) {
+      const def = GLOBAL_PARAM_DEFS[k];
+      const cur = state.globals[def.key];
+      lbl.textContent = `K${k + 1} · ${def.label}`;
+      sl.min = String(def.min);
+      sl.max = String(def.max);
+      sl.value = String(cur);
+      valEl.textContent = def.fmt(cur);
+    } else {
+      const pidx = state.knobPage * 4 + k;
+      const cur = state.params[pidx];
+      lbl.textContent = `K${pidx + 1} · ${labels[pidx]}`;
+      sl.min = '0';
+      sl.max = '255';
+      sl.value = String(cur);
+      valEl.textContent = String(cur);
+    }
+  }
 }
 
 function syncUiFromState() {
   $('scene-select').value = String(state.sceneId);
   $('palette-select').value = String(state.paletteId);
-  for (let i = 0; i < 8; i++) {
-    const sl = $(`k${i}`);
-    if (sl) sl.value = String(state.params[i]);
-  }
+  $('master-gain').value = String(state.masterGain);
+  $('master-val').textContent = `${Math.round((state.masterGain * 200) / 255)}%`;
+
+  const edit = isEditActive();
+  $('deck-mode-pill').textContent = edit ? 'EDIT: GLOBAL' : `PAGE ${state.knobPage + 1}/2`;
+  $('deck-mode-pill').classList.toggle('ok', edit);
+  $('btn-select-page').innerHTML = `SELECT: P${state.knobPage + 1} <kbd>P</kbd>`;
+  $('btn-select-page').classList.toggle('active', state.knobPage === 1);
+  $('bpm-pill').textContent = `${state.bpm} BPM`;
+  $('bank-pill').textContent = `BANK ${state.sceneBank + 1}`;
+
+  renderKnobsDeck();
+
   $('btn-fx').classList.toggle('active', !!(state.flags & VIZ_FLAG.FX_TRAILS));
   $('btn-env').classList.toggle('active', !!(state.flags & VIZ_FLAG.BEAT_PUNCH));
   $('btn-lfo').classList.toggle('active', !!(state.flags & VIZ_FLAG.LFO_DRIFT));
-  $('btn-freeze').classList.toggle('active', !!(state.flags & VIZ_FLAG.FREEZE));
+
   const sym = (state.flags & VIZ_FLAG.SYM_MASK) >> VIZ_FLAG.SYM_SHIFT;
-  $('btn-sym').textContent = `SYM: ${sym === 0 ? 'OFF' : sym === 1 ? '2X' : '4X'}`;
+  const arpBtn = $('btn-arp');
+  arpBtn.innerHTML = `<span class="led"></span>ARP: ${sym === 0 ? 'OFF' : sym === 1 ? '2X' : '4X'} <kbd>A</kbd>`;
+  arpBtn.classList.toggle('active', sym > 0);
+  arpBtn.classList.toggle('amber', sym === 1);
+  arpBtn.classList.toggle('green', sym === 2);
+
+  const seqOn = !!(state.flags & VIZ_FLAG.SEQ_AUTO);
+  $('btn-seq').classList.toggle('active', seqOn);
+  $('btn-seq').classList.toggle('green', seqOn);
+
+  const frozen = !!(state.flags & VIZ_FLAG.FREEZE);
+  $('btn-play').classList.toggle('active', frozen);
+  $('btn-play').classList.toggle('amber', frozen);
+
+  $('btn-tap').classList.toggle('rec-live', !!(state.flags & VIZ_FLAG.REC_ACTIVE));
+  $('btn-edit').classList.toggle('active', edit);
+  $('btn-glo').classList.toggle('active', !$('modal-wifi').classList.contains('hidden'));
+  $('btn-oct-minus').classList.toggle('active', state.sceneBank === 0);
+  $('btn-oct-plus').classList.toggle('active', state.sceneBank === 1);
+
+  for (let i = 0; i < SCENE_NAMES.length; i++) {
+    const sk = $(`scene-key-${i}`);
+    if (sk) sk.classList.toggle('active', state.sceneId === i);
+  }
+  updateGloSummary();
+}
+
+function setAudioSourceUi(mode, label) {
+  activeAudioMode = mode;
+  $('btn-audio-synth').classList.toggle('active', mode === 'synth');
+  $('btn-audio-mic').classList.toggle('active', mode === 'mic');
+  $('btn-audio-sys').classList.toggle('active', mode === 'sys');
+  const st = $('audio-status');
+  st.textContent = label;
+  st.classList.toggle('ok', !!mode);
 }
 
 function initUi() {
@@ -174,36 +376,124 @@ function initUi() {
     $('palette-select').appendChild(o);
   });
 
-  $('scene-select').onchange = (e) => { state.sceneId = +e.target.value; controlDirtyMask |= 1; };
-  $('palette-select').onchange = (e) => { state.paletteId = +e.target.value; controlDirtyMask |= 1; };
-
+  // Build 4 physical FM-1 knobs (KNOB 1-4)
   const knobsBox = $('knobs-grid');
-  for (let i = 0; i < 8; i++) {
-    const wrap = document.createElement('label');
-    wrap.innerHTML = `<span>K${i + 1}</span><input id="k${i}" type="range" min="0" max="255" value="${state.params[i]}">`;
-    wrap.querySelector('input').oninput = (e) => { state.params[i] = +e.target.value; controlDirtyMask |= 2; };
-    knobsBox.appendChild(wrap);
+  for (let k = 0; k < 4; k++) {
+    const cell = document.createElement('div');
+    cell.className = 'knob-cell';
+    cell.id = `knob-cell-${k}`;
+    cell.innerHTML = `<div class="knob-hdr"><b id="knob-lbl-${k}">K${k + 1}</b><span id="knob-val-${k}">128</span></div>` +
+      `<input id="knob-sl-${k}" type="range" min="0" max="255" value="128">`;
+    cell.querySelector('input').oninput = (e) => {
+      const v = +e.target.value;
+      if (isEditActive()) {
+        const def = GLOBAL_PARAM_DEFS[k];
+        state.globals[def.key] = v;
+        if (def.key === 'fftSmoothing') applyFftSmoothing();
+        $(`knob-val-${k}`).textContent = def.fmt(v);
+        updateGloSummary();
+      } else {
+        const pidx = state.knobPage * 4 + k;
+        state.params[pidx] = v;
+        controlDirtyMask |= 2;
+        $(`knob-val-${k}`).textContent = String(v);
+      }
+    };
+    knobsBox.appendChild(cell);
   }
 
+  // Lower keys: 1-press scene hot-select (1..6)
+  const sceneKeysRow = $('scene-keys-row');
+  SCENE_NAMES.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.id = `scene-key-${i}`;
+    b.className = 'key-btn';
+    b.title = `Scene ${i + 1}: ${name} [${i + 1}]`;
+    b.innerHTML = `${i + 1} ${name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
+    b.onclick = () => setScene(i);
+    sceneKeysRow.appendChild(b);
+  });
+
+  // Upper 15 keys: momentary VJ stingers (pointerdown/up + keyboard hold)
+  const stingerRow = $('stinger-keys-row');
+  const stingerKeyMap = new Map();
+  STINGER_DEFS.forEach((st, idx) => {
+    stingerKeyMap.set(st.key.toLowerCase(), idx);
+    const b = document.createElement('button');
+    b.id = `stinger-${idx}`;
+    b.className = 'key-btn stinger';
+    b.title = `${st.note} — ${st.name} (hold [${st.key}])`;
+    b.innerHTML = `${st.name} <kbd>${st.key}</kbd>`;
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      b.setPointerCapture?.(e.pointerId);
+      setStinger(idx, true);
+    });
+    const release = () => setStinger(idx, false);
+    b.addEventListener('pointerup', release);
+    b.addEventListener('pointercancel', release);
+    b.addEventListener('lostpointercapture', release);
+    stingerRow.appendChild(b);
+  });
+
+  // Encoders & Master pot
+  $('scene-select').onchange = (e) => setScene(+e.target.value);
+  $('btn-scene-prev').onclick = () => setScene(state.sceneId - 1);
+  $('btn-scene-next').onclick = () => setScene(state.sceneId + 1);
+  $('palette-select').onchange = (e) => setPalette(+e.target.value);
+  $('btn-pal-prev').onclick = () => setPalette(state.paletteId - 1);
+  $('btn-pal-next').onclick = () => setPalette(state.paletteId + 1);
+  $('btn-select-page').onclick = () => { state.knobPage ^= 1; syncUiFromState(); };
+  $('master-gain').oninput = (e) => { state.masterGain = +e.target.value; syncUiFromState(); };
+
+  // All 13 FM-1 Function Buttons
   $('btn-fx').onclick = () => { state.flags ^= VIZ_FLAG.FX_TRAILS; controlDirtyMask |= 4; syncUiFromState(); };
   $('btn-env').onclick = () => { state.flags ^= VIZ_FLAG.BEAT_PUNCH; controlDirtyMask |= 4; syncUiFromState(); };
   $('btn-lfo').onclick = () => { state.flags ^= VIZ_FLAG.LFO_DRIFT; controlDirtyMask |= 4; syncUiFromState(); };
-  $('btn-freeze').onclick = () => { state.flags ^= VIZ_FLAG.FREEZE; controlDirtyMask |= 4; syncUiFromState(); };
-  $('btn-sym').onclick = () => {
+  $('btn-arp').onclick = () => {
     const sym = (((state.flags & VIZ_FLAG.SYM_MASK) >> VIZ_FLAG.SYM_SHIFT) + 1) % 3;
     state.flags = (state.flags & ~VIZ_FLAG.SYM_MASK) | (sym << VIZ_FLAG.SYM_SHIFT);
     controlDirtyMask |= 4; syncUiFromState();
   };
+  $('btn-seq').onclick = () => {
+    state.flags ^= VIZ_FLAG.SEQ_AUTO;
+    controlDirtyMask |= 4;
+    showToast(`SEQ Auto-Cycle: ${(state.flags & VIZ_FLAG.SEQ_AUTO) ? 'ON' : 'OFF'}`, 1200);
+    syncUiFromState();
+  };
+  $('btn-play').onclick = () => { state.flags ^= VIZ_FLAG.FREEZE; controlDirtyMask |= 4; syncUiFromState(); };
+  $('btn-tap').onclick = () => handleTapTempo();
+  $('btn-edit').onclick = () => { state.editLatch = !state.editLatch; syncUiFromState(); };
+  $('btn-save').onclick = () => {
+    const ok = transport.sendPreset(buildPresetPayload());
+    showToast(ok ? `Saved Preset Slot ${+$('preset-slot').value + 1} to FM-1 Flash` : 'Preset ready — connect WS/WebMIDI or open Preset Designer', 2000);
+    if (!ok) $('modal-preset').classList.remove('hidden');
+  };
+  $('btn-home').onclick = () => toggleGraphicsOnly();
+  $('btn-glo').onclick = () => { $('modal-wifi').classList.toggle('hidden'); syncUiFromState(); };
+  $('btn-oct-minus').onclick = () => { state.sceneBank = 0; showToast('Scene Bank 1', 1000); syncUiFromState(); };
+  $('btn-oct-plus').onclick = () => { state.sceneBank = 1; showToast('Scene Bank 2', 1000); syncUiFromState(); };
+  $('btn-keys-toggle').onclick = () => {
+    const hidden = $('keys-panel').classList.toggle('hidden');
+    $('btn-keys-toggle').classList.toggle('active', !hidden);
+  };
 
-  $('btn-audio-mic').onclick = () => audio.startMicOrUsb().catch((e) => alert(e.message));
-  $('btn-audio-sys').onclick = () => audio.startSystemAudio().catch((e) => alert(e.message));
-  $('btn-audio-synth').onclick = () => audio.startTestSynth();
+  // Audio Input section
+  $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
+  $('btn-audio-sys').onclick = () => audio.startSystemAudio().then(() => { applyFftSmoothing(); setAudioSourceUi('sys', 'System'); }).catch((e) => alert(e.message));
+  $('btn-audio-synth').onclick = () => { audio.startTestSynth(); applyFftSmoothing(); setAudioSourceUi('synth', 'Test Synth'); };
+
+  // Connectivity section
   $('btn-connect-ws').onclick = () => transport.connectWebSocket();
   $('btn-connect-midi').onclick = () => transport.connectWebMidi();
+  $('btn-wifi-open').onclick = () => { $('modal-wifi').classList.toggle('hidden'); syncUiFromState(); };
   $('btn-graphics').onclick = () => toggleGraphicsOnly();
 
-  // Auto-Record controls + interactive threshold adjustment on waveform monitor
-  $('btn-arm').onclick = () => { autoRec.state === 'ARMED' ? autoRec.disarm() : autoRec.arm(); transport.sendRecState(recCode(autoRec.state), autoRec.thresholdDb); };
+  // Recording section
+  $('btn-arm').onclick = () => {
+    autoRec.state === 'ARMED' ? autoRec.disarm() : autoRec.arm();
+    transport.sendRecState(recCode(autoRec.state), autoRec.thresholdDb);
+  };
   $('btn-rec').onclick = () => autoRec.manualToggle();
   $('sel-silence').onchange = (e) => { autoRec.silenceStopSec = +e.target.value; };
   $('btn-stream-target').onclick = async () => {
@@ -229,40 +519,25 @@ function initUi() {
   $('thr-range').oninput = (e) => { autoRec.thresholdDb = +e.target.value; };
   $('chk-wave').onchange = (e) => wf.classList.toggle('hidden', !e.target.checked);
 
-  // Custom GLSL Shader Editor modal
+  // Authoring modals + close buttons
+  document.querySelectorAll('.modal-close').forEach((btn) => {
+    btn.onclick = () => { $(btn.dataset.close).classList.add('hidden'); syncUiFromState(); };
+  });
+
   $('glsl-code').value = DEFAULT_CUSTOM_GLSL;
   $('btn-shader-open').onclick = () => $('modal-shader').classList.toggle('hidden');
   $('btn-shader-apply').onclick = () => {
     const ok = engine.compileCustomShader($('glsl-code').value);
     $('shader-err').textContent = ok ? 'Compiled OK — Streaming 60x60 preview to FM-1 (B)' : engine.glError;
-    if (ok) { state.sceneId = 5; controlDirtyMask |= 1; syncUiFromState(); }
+    if (ok) setScene(5);
   };
 
-  // Preset & Palette Designer push (128B binary preset)
   $('btn-preset-open').onclick = () => $('modal-preset').classList.toggle('hidden');
   $('btn-preset-push').onclick = () => {
-    const hex2rgb = (h) => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
-    const c0 = hex2rgb($('pal-c0').value), c1 = hex2rgb($('pal-c1').value), c2 = hex2rgb($('pal-c2').value);
-    const pal16 = [];
-    for (let i = 0; i < 16; i++) {
-      const t = i / 15;
-      const a = t < 0.5 ? c0 : c1, b = t < 0.5 ? c1 : c2, f = t < 0.5 ? t * 2 : (t - 0.5) * 2;
-      pal16.push(packRgb565((a[0] + (b[0] - a[0]) * f) | 0, (a[1] + (b[1] - a[1]) * f) | 0, (a[2] + (b[2] - a[2]) * f) | 0));
-    }
-    const ok = transport.sendPreset({
-      slotId: +$('preset-slot').value,
-      sceneId: state.sceneId,
-      paletteId: 0x80,
-      params: state.params,
-      flags: state.flags,
-      customPal: pal16,
-      name: $('preset-name').value || 'CUSTOM',
-    });
+    const ok = transport.sendPreset(buildPresetPayload());
     $('preset-status').textContent = ok ? 'Pushed 128B preset to FM-1 (B) flash!' : 'Connect WS or WebMIDI first';
   };
 
-  // Wi-Fi STA Provisioning form
-  $('btn-wifi-open').onclick = () => $('modal-wifi').classList.toggle('hidden');
   $('btn-wifi-save').onclick = async () => {
     const ssid = $('wifi-ssid').value.trim();
     const pass = $('wifi-pass').value;
@@ -282,7 +557,7 @@ function initUi() {
     m.classList.toggle('hidden', !open);
     $('btn-docs-open').classList.toggle('active', open);
     if (open) {
-      if (graphicsOnly) toggleGraphicsOnly();
+      if (graphicsOnly) toggleGraphicsOnly(false);
       bumpHudActivity();
     }
   };
@@ -290,34 +565,94 @@ function initUi() {
   $('btn-docs-close').onclick = () => toggleDocs(false);
   $('docs-search').oninput = (e) => {
     const q = e.target.value.trim().toLowerCase();
-    const sections = $('docs-content').querySelectorAll('section');
-    sections.forEach((sec) => {
+    $('docs-content').querySelectorAll('section').forEach((sec) => {
       sec.classList.toggle('hidden', !!q && !sec.textContent.toLowerCase().includes(q));
     });
   };
   if (!$('docs-content').innerHTML.trim() || $('docs-content').innerHTML.includes('BBS_USER_GUIDE_HTML')) {
     fetch('../docs/USER_GUIDE.md').then((r) => (r.ok ? r.text() : '')).then((md) => {
-      if (md) $('docs-content').innerHTML = `<section><pre style="white-space:pre-wrap;font:inherit">${md.replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</pre></section>`;
+      if (md) $('docs-content').innerHTML = `<section><pre style="white-space:pre-wrap;font:inherit">${md.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</pre></section>`;
     }).catch(() => {});
   }
   if (new URLSearchParams(location.search).get('docs') === '1') {
     toggleDocs(true);
   }
 
+  // Double-click canvas to exit Graphics-Only Mode easily (mouse/touch friendly)
+  $('viz-canvas').addEventListener('dblclick', () => {
+    if (graphicsOnly) toggleGraphicsOnly(false);
+  });
+
   window.addEventListener('resize', () => engine.resize());
   window.addEventListener('pointermove', bumpHudActivity);
+
+  // Full conflict-free keyboard shortcut mapping matching FM-1 hardware controls
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (graphicsOnly) { toggleGraphicsOnly(false); return; }
       toggleDocs(false);
       $('modal-shader').classList.add('hidden');
       $('modal-preset').classList.add('hidden');
       $('modal-wifi').classList.add('hidden');
+      syncUiFromState();
       return;
     }
-    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-    if (e.key === 'g' || e.key === 'G') toggleGraphicsOnly();
-    if (e.key === '?') toggleDocs();
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === 'Shift' && !state.shiftHeld) {
+      state.shiftHeld = true;
+      syncUiFromState();
+      return;
+    }
+
+    const k = e.key.toLowerCase();
+    if (stingerKeyMap.has(k)) {
+      if (!e.repeat) setStinger(stingerKeyMap.get(k), true);
+      return;
+    }
+    if (e.repeat && k !== '-' && k !== '=') return;
+
+    if (k >= '1' && k <= String(SCENE_NAMES.length)) { setScene(Number(k) - 1); }
+    else if (e.key === '[') { setScene(state.sceneId - 1); }
+    else if (e.key === ']') { setScene(state.sceneId + 1); }
+    else if (e.key === ',') { setPalette(state.paletteId - 1); }
+    else if (e.key === '.') { setPalette(state.paletteId + 1); }
+    else if (e.key === '-') { state.masterGain = Math.max(0, state.masterGain - 8); syncUiFromState(); }
+    else if (e.key === '=') { state.masterGain = Math.min(255, state.masterGain + 8); syncUiFromState(); }
+    else if (k === 'p') { $('btn-select-page').click(); }
+    else if (k === 'f') { $('btn-fx').click(); }
+    else if (k === 'e') { $('btn-env').click(); }
+    else if (k === 'l') { $('btn-lfo').click(); }
+    else if (k === 'a') { $('btn-arp').click(); }
+    else if (k === 's') { $('btn-seq').click(); }
+    else if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); }
+    else if (k === 't') { handleTapTempo(); }
+    else if (k === 'd') { $('btn-edit').click(); }
+    else if (k === 'k') { $('btn-save').click(); }
+    else if (k === 'g') { toggleGraphicsOnly(); }
+    else if (k === 'i') { $('btn-glo').click(); }
+    else if (e.key === 'PageUp') { e.preventDefault(); $('btn-oct-minus').click(); }
+    else if (e.key === 'PageDown') { e.preventDefault(); $('btn-oct-plus').click(); }
+    else if (e.key === '?') { toggleDocs(); }
     bumpHudActivity();
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift' && state.shiftHeld) {
+      state.shiftHeld = false;
+      syncUiFromState();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (stingerKeyMap.has(k)) setStinger(stingerKeyMap.get(k), false);
+  });
+
+  window.addEventListener('blur', () => {
+    if (state.shiftHeld) { state.shiftHeld = false; syncUiFromState(); }
+    if (state.stingers) {
+      for (let i = 0; i < STINGER_DEFS.length; i++) setStinger(i, false);
+    }
   });
 
   syncUiFromState();
@@ -331,6 +666,27 @@ function frameLoop(nowMs) {
   state.bands.set(audio.bands);
   state.rms = audio.rms;
   state.beatPulse = audio.beatPulse;
+
+  if (activeAudioMode) {
+    $('audio-status').textContent = `${activeAudioMode.toUpperCase()} ${audio.rmsDb.toFixed(0)}dB`;
+  }
+
+  // Beat clock for REC/TAP LED pulse & SEQ automatic scene cycling
+  const beatMs = 60000 / Math.max(40, state.bpm);
+  if ((nowMs - lastBeatMs) >= beatMs) {
+    lastBeatMs = nowMs;
+    beatCount++;
+    if (state.flags & VIZ_FLAG.SEQ_AUTO) {
+      const beatsPerCycle = Math.max(1, state.globals.cycleBars) * 4;
+      if (beatCount % beatsPerCycle === 0) {
+        setScene((state.sceneId + 1) % 5);
+      }
+    }
+  }
+  const tapBtn = $('btn-tap');
+  if (tapBtn && !(state.flags & VIZ_FLAG.REC_ACTIVE)) {
+    tapBtn.classList.toggle('active', (nowMs - lastBeatMs) < 90);
+  }
 
   autoRec.tick(audio.rmsDb, nowMs);
   engine.render(state, nowMs * 0.001);
