@@ -110,11 +110,11 @@ BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero 
 ### Graphics-Only Mode & Waveform Monitor
 * Press **`O`**, click **Graphics Only [O]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD panels for clean projection or screen capture.
 * **To restore the UI:** press **`O`**, press **`Esc`**, press **`HOME`** on FM-1 (B), or **double-click / double-tap** the canvas.
-* The optional corner **Signal Waveform Monitor (`220×48 px`)** stays visible even in Graphics-Only Mode (toggleable via the **Wave** checkbox). It displays live time-domain audio colored by peak level (**green** nominal, **amber** `-12 dBFS` to `-3 dBFS`, **red** clipping) and a dashed yellow **Auto-Record trigger threshold line**.
-* **Tip:** Drag vertically directly on the waveform canvas (or use the slider underneath) to set your exact Auto-Record trigger level in dBFS.
+* The **Waveform** section (between **Recording** and **Authoring**) displays live time-domain audio colored by peak level (**green** nominal, **amber** `-12 dBFS` to `-3 dBFS`, **red** clipping) and a dashed yellow **Auto-Record trigger threshold line** (toggleable via **Show**).
+* **Tip:** Drag vertically directly on the waveform canvas (or use the threshold slider next to it) to set your exact Auto-Record trigger level in dBFS.
 
 ### BBS Keyboard Shortcuts (FM-1 Control Deck)
-BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recording**, and **Authoring** cards at the top, with a full **FM-1 Control Deck** at the bottom mirroring every hardware control:
+BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recording**, **Waveform**, and **Authoring** cards at the top, with a full **FM-1 Control Deck** at the bottom mirroring every hardware control:
 
 | Shortcut | FM-1 Control | Action |
 | :--- | :--- | :--- |
