@@ -143,32 +143,3 @@ int snprintf(char *buf, size_t cap, const char *fmt, ...) {
     va_end(ap);
     return r;
 }
-
-/* Pure-integer IEEE-754 round-to-nearest-even uint32 -> float helper for pi32v2 */
-float __floatunsisf(uint32_t x) {
-    union { uint32_t u; float f; } res;
-    if (x == 0u) {
-        res.u = 0u;
-        return res.f;
-    }
-    int shift = 31;
-    while (!(x & (1u << shift))) shift--;
-    uint32_t exp = (uint32_t)(127 + shift);
-    uint32_t mant;
-    if (shift <= 23) {
-        mant = (x << (23 - shift)) & 0x007FFFFFu;
-    } else {
-        int r = shift - 23;
-        uint32_t half = 1u << (r - 1);
-        uint32_t rem = x & ((1u << r) - 1u);
-        uint32_t q = x >> r;
-        if (rem > half || (rem == half && (q & 1u))) q++;
-        if (q == 0x01000000u) {
-            q >>= 1;
-            exp++;
-        }
-        mant = q & 0x007FFFFFu;
-    }
-    res.u = (exp << 23) | mant;
-    return res.f;
-}

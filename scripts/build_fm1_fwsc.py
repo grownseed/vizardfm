@@ -47,6 +47,63 @@ VIZARD_C_SRCS = [
 ]
 
 
+def find_compiler_rt(tc: Path):
+    """Locate pi32v2 libcompiler-rt archives shipped with the JieLi toolchain."""
+    found = []
+    for pat in ("*compiler-rt*.a", "*compiler_rt*.a"):
+        for p in tc.rglob(pat):
+            rel = str(p.relative_to(tc)).replace("\\", "/")
+            if "pi32v2" in rel:
+                found.append(p)
+
+    def rank(p: Path):
+        rel = str(p.relative_to(tc)).replace("\\", "/").lower()
+        is_lto = 1 if ("lto" in rel or "bc" in rel) else 0
+        is_hard = 1 if ("hard" in rel or "fpu" in rel) else 0
+        if "/r1/" in rel:
+            cpu = 0
+        elif "/r3/" in rel:
+            cpu = 2
+        elif re.search(r"/r\d+/", rel):
+            cpu = 3
+        else:
+            cpu = 1
+        return (is_lto, is_hard, cpu, len(rel), rel)
+
+    return sorted(set(found), key=rank)
+
+
+def link_vizard_elf(ld: Path, clang_flags, app_dir: Path, asm_objs, c_objs, tc: Path, app_elf: Path):
+    ld_script = str(ROOT / "src" / "platform" / "fm1" / "vizard_fm1.ld")
+    base_cmd = [str(ld), "--gc-sections", "-T", ld_script, *asm_objs, *c_objs]
+
+    # Tier 1: link against JieLi's own pi32v2 libcompiler-rt.a if an ELF archive matches
+    last_err = ""
+    for rt_lib in find_compiler_rt(tc):
+        cmd = [*base_cmd, "--start-group", str(rt_lib), "--end-group", "-o", str(app_elf)]
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if r.returncode == 0:
+            print(f"      linked compiler-rt: {rt_lib.relative_to(tc)}")
+            return
+        last_err = r.stdout + r.stderr
+
+    # Tier 2: compile & link freestanding pure-integer IEEE-754 soft-float fallback
+    softfp_src = ROOT / "src" / "platform" / "fm1" / "vizard_softfp.c"
+    softfp_obj = app_dir / "src_platform_fm1_vizard_softfp.c.o"
+    run([*clang_flags, "-c", str(softfp_src), "-o", str(softfp_obj)])
+    cmd = [*base_cmd, str(softfp_obj), "-o", str(app_elf)]
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if r.returncode == 0:
+        print("      linked freestanding IEEE-754 soft-float runtime (vizard_softfp.c)")
+        return
+
+    sys.stderr.write(f"CMD FAILED: {' '.join(cmd)}\n")
+    if last_err:
+        sys.stderr.write(f"(Previous compiler-rt attempt error:\n{last_err})\n")
+    sys.stderr.write(r.stdout + r.stderr)
+    sys.exit(r.returncode)
+
+
 def run(cmd, cwd=ROOT):
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     if r.returncode != 0:
@@ -207,8 +264,7 @@ def main() -> int:
         c_objs.append(str(obj))
 
     app_elf = app_dir / "vizard.elf"
-    run([str(ld), "--gc-sections", "-T", str(ROOT / "src" / "platform" / "fm1" / "vizard_fm1.ld"),
-         *asm_objs, *c_objs, "-o", str(app_elf)])
+    link_vizard_elf(ld, c_flags, app_dir, asm_objs, c_objs, tc, app_elf)
 
     text_bin = app_dir / "text.bin"
     data_bin = app_dir / "data.bin"
