@@ -64,7 +64,10 @@ Run FM-1 (B) locally on Linux and open the self-hosted gzipped BBS app in your b
    make firmware-wl82 WL82_SDK_DIR=/path/to/ac791n_wl82_sdk
    ```
 
-## Gitea Actions CI / Automated Releases
+## Gitea Actions CI / Automated Releases (Docker-in-Docker)
 
-* [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml): Runs on every push and PR — packs `bbs.html.gz`, builds `fm1_viz_host`, compile-checks all `FM1_TARGET_WL82=1` sources (`make wl82-check`), executes all 4 milestone test suites (`make test`), optionally cross-compiles `libfm1_viz_wl82.a` when repository variable `WL82_SDK_DIR` and `pi32v2-lto-gcc` are present on the runner, and uploads `fm1-viz-dist.tar.gz`.
-* [`.gitea/workflows/release.yml`](.gitea/workflows/release.yml): Runs on `v*` tags or manual `workflow_dispatch` — builds & verifies everything, packages `fm1-viz-<tag>.tar.gz` + SHA256 checksums, and publishes assets directly to the Gitea Release via Gitea's REST API.
+Built for `docker.io/gitea/runner:5-dind` using self-contained Dockerfiles (`docker/Dockerfile.build` and `docker/Dockerfile.wl82`):
+
+* [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml): Runs on every push and PR — builds & tests inside `docker/Dockerfile.build` (packing `bbs.html.gz`, building `fm1_viz_host`, compile-checking all 17 `FM1_TARGET_WL82=1` units, running M1–M4 tests), optionally cross-compiles `libfm1_viz_wl82.a` in Docker when `WL82_DOCKER_IMAGE` (or `WL82_TOOLCHAIN_URL` + `WL82_SDK_REPO`) repository variables are set, and uploads `fm1-viz-dist.tar.gz`.
+* [`.gitea/workflows/release.yml`](.gitea/workflows/release.yml): Runs on `v*` tags or manual `workflow_dispatch` — runs the containerized build/tests, packages `fm1-viz-<tag>.tar.gz` + SHA256 checksums, and attaches release assets directly via Gitea's REST API.
+* Run the identical containerized build locally with `make docker-build`.

@@ -20,26 +20,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure build toolchain (gcc, make, python3, node, curl)
-        run: |
-          if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
-            if command -v apt-get >/dev/null 2>&1; then
-              export DEBIAN_FRONTEND=noninteractive
-              (command -v sudo >/dev/null 2>&1 && sudo apt-get update || apt-get update)
-              (command -v sudo >/dev/null 2>&1 && sudo apt-get install -y --no-install-recommends build-essential python3 nodejs curl ca-certificates || apt-get install -y --no-install-recommends build-essential python3 nodejs curl ca-certificates)
-            fi
-          fi
-
-      - name: Build, verify WL82 target & run full test suite
+      - name: Build, verify & cross-compile inside Docker (DinD)
         env:
-          WL82_SDK_DIR: ${{ vars.WL82_SDK_DIR }}
+          WL82_DOCKER_IMAGE: ${{ vars.WL82_DOCKER_IMAGE }}
+          WL82_TOOLCHAIN_URL: ${{ vars.WL82_TOOLCHAIN_URL }}
+          WL82_SDK_REPO: ${{ vars.WL82_SDK_REPO }}
+          WL82_SDK_REF: ${{ vars.WL82_SDK_REF }}
         run: |
-          make clean
-          make all
-          if [ -n "${WL82_SDK_DIR}" ] && [ -d "${WL82_SDK_DIR}" ] && command -v pi32v2-lto-gcc >/dev/null 2>&1; then
-            make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR}"
+          if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+            docker build -f docker/Dockerfile.build -t fm1-viz-builder:release .
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-builder:release \
+              sh -c "make clean && make all"
+
+            if [ -n "${WL82_DOCKER_IMAGE}" ]; then
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work "${WL82_DOCKER_IMAGE}" \
+                sh -c 'make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR:-/opt/wl82_sdk}"'
+            elif [ -n "${WL82_TOOLCHAIN_URL}" ] && [ -n "${WL82_SDK_REPO}" ]; then
+              docker build -f docker/Dockerfile.wl82 \
+                --build-arg WL82_TOOLCHAIN_URL="${WL82_TOOLCHAIN_URL}" \
+                --build-arg WL82_SDK_REPO="${WL82_SDK_REPO}" \
+                --build-arg WL82_SDK_REF="${WL82_SDK_REF:-main}" \
+                -t fm1-viz-wl82:release .
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-wl82:release \
+                make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
+            fi
+
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-builder:release make dist
+          else
+            make clean && make all && make dist
           fi
-          make dist
 
       - name: Prepare versioned release archive
         id: meta

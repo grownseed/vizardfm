@@ -41,7 +41,7 @@ ALL_WL82_SRCS := $(COMMON_SRCS) $(NET_SRCS) $(M4_SRCS) src/platform/wl82/hal_wl8
 WL82_CHECK_OBJS := $(patsubst %.c,$(BUILD_DIR)/wl82_check/%.o,$(ALL_WL82_SRCS))
 WL82_OBJS       := $(patsubst %.c,$(BUILD_DIR)/wl82/%.o,$(ALL_WL82_SRCS))
 
-.PHONY: all bbs emulator wl82-check firmware-wl82 dist test test-m1 test-m2 test-m3 test-m4 clean
+.PHONY: all bbs emulator wl82-check firmware-wl82 dist docker-build test test-m1 test-m2 test-m3 test-m4 clean
 
 all: bbs emulator wl82-check test
 
@@ -93,6 +93,11 @@ dist: bbs emulator wl82-check
 	cd $(DIST_DIR) && sha256sum * > SHA256SUMS.txt
 	tar -czf $(BUILD_DIR)/fm1-viz-dist.tar.gz -C $(DIST_DIR) .
 	@echo "Packaged $(BUILD_DIR)/fm1-viz-dist.tar.gz"
+
+# Run the exact Gitea DinD containerized build locally
+docker-build:
+	docker build -f docker/Dockerfile.build -t fm1-viz-builder:local .
+	docker run --rm -u $$(id -u):$$(id -g) -v "$$(pwd):/work" -w /work fm1-viz-builder:local sh -c "make clean && make all && make dist"
 
 $(BUILD_DIR)/test_milestone1: $(CORE_SRCS) tests/test_milestone1.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)

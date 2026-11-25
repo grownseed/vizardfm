@@ -1,0 +1,16 @@
+# Deterministic build & test container for FM-1 VIZ (host emulator, BBS packer, WL82 compile-check)
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        curl \
+        git \
+        nodejs \
+        python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /work
+CMD ["make", "all"]

@@ -21,44 +21,40 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure build toolchain (gcc, make, python3, node)
-        run: |
-          if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
-            if command -v apt-get >/dev/null 2>&1; then
-              export DEBIAN_FRONTEND=noninteractive
-              (command -v sudo >/dev/null 2>&1 && sudo apt-get update || apt-get update)
-              (command -v sudo >/dev/null 2>&1 && sudo apt-get install -y --no-install-recommends build-essential python3 nodejs || apt-get install -y --no-install-recommends build-essential python3 nodejs)
-            fi
-          fi
-          gcc --version | head -n 1
-          python3 --version
-          node --version
-
-      - name: Pack self-hosted gzipped BBS & User Guide
-        run: make bbs
-
-      - name: Build host emulator & WL82 target compile-check
-        run: |
-          make emulator
-          make wl82-check
-
-      - name: Run all milestone test suites (M1–M4)
-        run: make test
-
-      - name: Cross-compile WL82 firmware (when pi32v2 toolchain & WL82_SDK_DIR are configured)
+      - name: Build & test inside Docker (DinD)
         env:
-          WL82_SDK_DIR: ${{ vars.WL82_SDK_DIR }}
+          WL82_DOCKER_IMAGE: ${{ vars.WL82_DOCKER_IMAGE }}
+          WL82_TOOLCHAIN_URL: ${{ vars.WL82_TOOLCHAIN_URL }}
+          WL82_SDK_REPO: ${{ vars.WL82_SDK_REPO }}
+          WL82_SDK_REF: ${{ vars.WL82_SDK_REF }}
         run: |
-          if [ -n "${WL82_SDK_DIR}" ] && [ -d "${WL82_SDK_DIR}" ] && command -v pi32v2-lto-gcc >/dev/null 2>&1; then
-            echo "Found WL82 SDK and pi32v2-lto-gcc — cross-compiling AC7911B firmware..."
-            make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR}"
-          else
-            echo "Skipping full pi32v2 cross-link (set repo variable WL82_SDK_DIR on a wl82-enabled runner to enable)."
-          fi
+          if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+            echo "Using Docker-in-Docker builder image (docker/Dockerfile.build)"
+            docker build -f docker/Dockerfile.build -t fm1-viz-builder:ci .
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-builder:ci \
+              sh -c "make clean && make all"
 
-      - name: Package distributable artifacts
-        run: |
-          make dist
+            # Optional JieLi AC7911B (wl82) cross-compile inside Docker when configured via repo vars
+            if [ -n "${WL82_DOCKER_IMAGE}" ]; then
+              echo "Cross-compiling AC7911B firmware using ${WL82_DOCKER_IMAGE}..."
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work "${WL82_DOCKER_IMAGE}" \
+                sh -c 'make firmware-wl82 WL82_SDK_DIR="${WL82_SDK_DIR:-/opt/wl82_sdk}"'
+            elif [ -n "${WL82_TOOLCHAIN_URL}" ] && [ -n "${WL82_SDK_REPO}" ]; then
+              echo "Building WL82 cross-compile image and compiling AC7911B firmware..."
+              docker build -f docker/Dockerfile.wl82 \
+                --build-arg WL82_TOOLCHAIN_URL="${WL82_TOOLCHAIN_URL}" \
+                --build-arg WL82_SDK_REPO="${WL82_SDK_REPO}" \
+                --build-arg WL82_SDK_REF="${WL82_SDK_REF:-main}" \
+                -t fm1-viz-wl82:ci .
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-wl82:ci \
+                make firmware-wl82 WL82_SDK_DIR=/opt/wl82_sdk
+            fi
+
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work fm1-viz-builder:ci make dist
+          else
+            echo "Docker daemon unavailable — falling back to direct runner build"
+            make clean && make all && make dist
+          fi
           ls -lh build/dist build/fm1-viz-dist.tar.gz
 
       - name: Upload build artifacts
