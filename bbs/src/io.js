@@ -39,9 +39,12 @@ export class AudioHub {
       this.waveAnalyser.fftSize = 512;
       this.waveAnalyser.smoothingTimeConstant = 0.2;
       this.monitorGain = this.ctx.createGain();
-      this.monitorGain.gain.value = 0.8;
+      this.monitorGain.gain.value = 0.0;
       this.fftAnalyser.connect(this.monitorGain);
       this.monitorGain.connect(this.ctx.destination);
+      this.silentSink = this.ctx.createGain();
+      this.silentSink.gain.value = 0.0;
+      this.silentSink.connect(this.ctx.destination);
       this.fftBins = new Uint8Array(this.fftAnalyser.frequencyBinCount);
       this.waveBuf = new Float32Array(this.waveAnalyser.fftSize);
     }
@@ -55,17 +58,17 @@ export class AudioHub {
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
   }
 
-  connectNode(node, monitor = true) {
+  connectNode(node, monitor = false) {
     this.sourceNode = node;
     node.connect(this.fftAnalyser);
     node.connect(this.waveAnalyser);
     this.monitorGain.gain.value = monitor ? 0.85 : 0.0;
 
-    // Tap raw PCM for WebCodecs AAC AudioSampleSource during recording
+    // Tap raw PCM for WebCodecs AAC AudioSampleSource during recording (muted sink so it never leaks to speakers)
     if (this.ctx.createScriptProcessor) {
       this.processorNode = this.ctx.createScriptProcessor(1024, 2, 2);
       node.connect(this.processorNode);
-      this.processorNode.connect(this.ctx.destination);
+      this.processorNode.connect(this.silentSink);
       this.processorNode.onaudioprocess = (ev) => {
         if (!this.onAudioFrame) return;
         const l = ev.inputBuffer.getChannelData(0);
@@ -78,26 +81,48 @@ export class AudioHub {
 
   async startMicOrUsb(deviceId = '') {
     this.ensureContext();
-    this.stopSource();
     const audioConstraints = {
       echoCancellation: false,
       noiseSuppression: false,
       autoGainControl: false,
     };
     if (deviceId) audioConstraints.deviceId = { exact: deviceId };
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+    this.stopSource();
+    this.stream = stream;
     const src = this.ctx.createMediaStreamSource(this.stream);
-    this.connectNode(src, false); // Default monitor off for mic to avoid feedback
+    this.connectNode(src, false); // Keep monitor off for mic/USB to avoid feedback
   }
 
   async startSystemAudio() {
     this.ensureContext();
-    this.stopSource();
-    this.stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          suppressLocalAudioPlayback: false,
+        },
+        video: true,
+      });
+    } catch (err) {
+      if (err && err.name === 'NotAllowedError') throw err;
+      stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    }
     // Stop unnecessary video track immediately; keep audio track
-    this.stream.getVideoTracks().forEach((t) => t.stop());
+    stream.getVideoTracks().forEach((t) => t.stop());
+    if (!stream.getAudioTracks().length) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new Error('No audio track shared — enable "Share audio" in the browser dialog');
+    }
+    this.stopSource();
+    this.stream = stream;
     const src = this.ctx.createMediaStreamSource(this.stream);
-    this.connectNode(src, true);
+    // CRITICAL: monitor=false — system/tab audio is already playing on the host speakers;
+    // re-routing it to ctx.destination causes double-playback comb filtering and feedback loops.
+    this.connectNode(src, false);
   }
 
   startTestSynth() {
