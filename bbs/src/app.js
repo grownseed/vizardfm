@@ -204,7 +204,7 @@ function toggleGraphicsOnly(force) {
   $('btn-home').classList.toggle('active', graphicsOnly);
   $('btn-graphics').classList.toggle('active', graphicsOnly);
   if (graphicsOnly) {
-    showToast('Graphics-Only Mode — press G, Esc, or double-click canvas to restore UI', 2800);
+    showToast('Graphics-Only Mode — press O, Esc, or double-click canvas to restore UI', 2800);
   } else {
     bumpHudActivity();
   }
@@ -328,7 +328,7 @@ function syncUiFromState() {
 
   const sym = (state.flags & VIZ_FLAG.SYM_MASK) >> VIZ_FLAG.SYM_SHIFT;
   const arpBtn = $('btn-arp');
-  arpBtn.innerHTML = `<span class="led"></span>ARP: ${sym === 0 ? 'OFF' : sym === 1 ? '2X' : '4X'} <kbd>A</kbd>`;
+  arpBtn.innerHTML = `<span class="led"></span>ARP: ${sym === 0 ? 'OFF' : sym === 1 ? '2X' : '4X'} <kbd>V</kbd>`;
   arpBtn.classList.toggle('active', sym > 0);
   arpBtn.classList.toggle('amber', sym === 1);
   arpBtn.classList.toggle('green', sym === 2);
@@ -621,17 +621,17 @@ function initUi() {
     else if (e.key === '-') { state.masterGain = Math.max(0, state.masterGain - 8); syncUiFromState(); }
     else if (e.key === '=') { state.masterGain = Math.min(255, state.masterGain + 8); syncUiFromState(); }
     else if (k === 'p') { $('btn-select-page').click(); }
-    else if (k === 'f') { $('btn-fx').click(); }
-    else if (k === 'e') { $('btn-env').click(); }
-    else if (k === 'l') { $('btn-lfo').click(); }
-    else if (k === 'a') { $('btn-arp').click(); }
-    else if (k === 's') { $('btn-seq').click(); }
+    else if (k === 'z') { $('btn-fx').click(); }
+    else if (k === 'x') { $('btn-env').click(); }
+    else if (k === 'c') { $('btn-lfo').click(); }
+    else if (k === 'v') { $('btn-arp').click(); }
+    else if (k === 'b') { $('btn-seq').click(); }
     else if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); }
-    else if (k === 't') { handleTapTempo(); }
-    else if (k === 'd') { $('btn-edit').click(); }
+    else if (k === 'n') { handleTapTempo(); }
+    else if (k === 'm') { $('btn-edit').click(); }
     else if (k === 'k') { $('btn-save').click(); }
-    else if (k === 'g') { toggleGraphicsOnly(); }
-    else if (k === 'i') { $('btn-glo').click(); }
+    else if (k === 'o') { toggleGraphicsOnly(); }
+    else if (k === 'l') { $('btn-glo').click(); }
     else if (e.key === 'PageUp') { e.preventDefault(); $('btn-oct-minus').click(); }
     else if (e.key === 'PageDown') { e.preventDefault(); $('btn-oct-plus').click(); }
     else if (e.key === '?') { toggleDocs(); }

@@ -108,8 +108,8 @@ BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero 
 * **Test Synth:** Built-in FM kick/bass generator so you can audition scenes, presets, and MP4 recording with zero external gear.
 
 ### Graphics-Only Mode & Waveform Monitor
-* Press **`G`**, click **Graphics Only [G]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD panels for clean projection or screen capture.
-* **To restore the UI:** press **`G`**, press **`Esc`**, press **`HOME`** on FM-1 (B), or **double-click / double-tap** the canvas.
+* Press **`O`**, click **Graphics Only [O]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD panels for clean projection or screen capture.
+* **To restore the UI:** press **`O`**, press **`Esc`**, press **`HOME`** on FM-1 (B), or **double-click / double-tap** the canvas.
 * The optional corner **Signal Waveform Monitor (`220×48 px`)** stays visible even in Graphics-Only Mode (toggleable via the **Wave** checkbox). It displays live time-domain audio colored by peak level (**green** nominal, **amber** `-12 dBFS` to `-3 dBFS`, **red** clipping) and a dashed yellow **Auto-Record trigger threshold line**.
 * **Tip:** Drag vertically directly on the waveform canvas (or use the slider underneath) to set your exact Auto-Record trigger level in dBFS.
 
@@ -123,12 +123,13 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 | **`,` / `.`** | `ALGORITHM` | Previous / Next Color Palette |
 | **`P`** | `SELECT` | Toggle Knob Page `1` (`K1–K4`) / Page `2` (`K5–K8`) |
 | **`-` / `=`** | `MASTER` | Decrease / Increase Master audio sensitivity (`0%–200%`) |
-| **`F` / `E` / `L` / `A`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
-| **`S` / `Space` / `T`** | `SEQ` / `PLAY` / `REC` | Auto-Cycle Scenes / Freeze Frame / Tap Tempo (`BPM`) |
-| **`D`** *(or hold `Shift`)* | `EDIT` | Switch `KNOB 1–4` to Global Settings (Brightness, Sync Delay, FFT Smooth, Cycle Bars) |
-| **`K` / `G` / `I`** | `SAVE` / `HOME` / `GLO` | Push Preset to Flash / Toggle Graphics-Only / Open System & Wi-Fi panel |
+| **`Q W E R T Y U I`** | Upper Keys `1–8` (`F4–C5`) | Momentary VJ Stingers `1–8` (hold key or pad) |
+| **`A S D F G H J`** | Upper Keys `9–15` (`C#5–G5`) | Momentary VJ Stingers `9–15` (hold key or pad) |
+| **`Z` / `X` / `C` / `V`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
+| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Cycle Scenes / Freeze Frame / Tap Tempo (`BPM`) |
+| **`M`** *(or hold `Shift`)* | `EDIT` | Switch `KNOB 1–4` to Global Settings (Brightness, Sync Delay, FFT Smooth, Cycle Bars) |
+| **`K` / `O` / `L`** | `SAVE` / `HOME` / `GLO` | Push Preset to Flash / Toggle Graphics-Only / Open System & Wi-Fi panel |
 | **`PgUp` / `PgDn`** | `OCT−` / `OCT+` | Switch Scene Bank `1` / `2` |
-| **`Q W R Y U O H J X C V B Z N M`** | Upper 15 Keys | Momentary VJ Stingers (hold key or pad) |
 | **`?` / `Esc`** | Help / Close | Toggle User Guide / Exit Graphics-Only or close modals |
 
 ### Recording MP4 Video & Auto-Record (`IDLE → ARMED → RECORDING`)

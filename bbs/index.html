@@ -65,7 +65,8 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
 /* 27-Key Performance Strip (Scenes + 15 Stingers) */
 #keys-panel{display:flex;flex-direction:column;gap:5px;border-top:1px solid rgba(56,196,164,.18);padding-top:6px}
 .keys-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.key-btn{padding:3px 6px;font-size:10px;display:inline-flex;align-items:center;gap:3px;user-select:none;-webkit-user-select:none}
+.stinger-grid{display:grid;grid-template-columns:repeat(8,minmax(68px,1fr));gap:4px;flex:1}
+.key-btn{padding:3px 6px;font-size:10px;display:inline-flex;align-items:center;justify-content:space-between;gap:3px;user-select:none;-webkit-user-select:none}
 .key-btn.stinger{background:#151824;border-color:#3a3f62}
 .key-btn.stinger:hover{border-color:#a58bff}
 .key-btn.stinger.active{background:#472578;border-color:#d49eff;color:#fff}
@@ -108,6 +109,7 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
 @media (max-width: 820px) {
   #fm1-deck{right:12px;bottom:76px}
   #knobs-grid{grid-template-columns:repeat(2,minmax(100px,1fr));min-width:0}
+  .stinger-grid{grid-template-columns:repeat(4,minmax(64px,1fr))}
 }
 </style>
 </head>
@@ -124,7 +126,7 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
     </div>
     <div class="top-utils">
       <button id="btn-docs-open" title="Open User Guide [?]">? Guide <kbd>?</kbd></button>
-      <button id="btn-graphics" title="Hide UI (press G, Esc, or double-click canvas to restore)">Graphics Only <kbd>G</kbd></button>
+      <button id="btn-graphics" title="Hide UI (press O, Esc, or double-click canvas to restore)">Graphics Only <kbd>O</kbd></button>
     </div>
   </header>
 
@@ -223,25 +225,25 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
     <div class="deck-row">
       <div class="hw-group" aria-label="Modulation Controls">
         <span class="hw-group-lbl">Mod</span>
-        <button id="btn-fx" class="hw-btn" title="FX — Frame feedback trails [F]"><span class="led"></span>FX <kbd>F</kbd></button>
-        <button id="btn-env" class="hw-btn" title="ENV — Beat Punch vs Smooth RMS [E]"><span class="led"></span>ENV <kbd>E</kbd></button>
-        <button id="btn-lfo" class="hw-btn" title="LFO — Autonomous parameter drift [L]"><span class="led"></span>LFO <kbd>L</kbd></button>
-        <button id="btn-arp" class="hw-btn" title="ARP — Kaleidoscope symmetry Off / 2X / 4X [A]"><span class="led"></span>ARP: OFF <kbd>A</kbd></button>
+        <button id="btn-fx" class="hw-btn" title="FX — Frame feedback trails [Z]"><span class="led"></span>FX <kbd>Z</kbd></button>
+        <button id="btn-env" class="hw-btn" title="ENV — Beat Punch vs Smooth RMS [X]"><span class="led"></span>ENV <kbd>X</kbd></button>
+        <button id="btn-lfo" class="hw-btn" title="LFO — Autonomous parameter drift [C]"><span class="led"></span>LFO <kbd>C</kbd></button>
+        <button id="btn-arp" class="hw-btn" title="ARP — Kaleidoscope symmetry Off / 2X / 4X [V]"><span class="led"></span>ARP: OFF <kbd>V</kbd></button>
       </div>
 
       <div class="hw-group" aria-label="Transport Controls">
         <span class="hw-group-lbl">Transport</span>
-        <button id="btn-seq" class="hw-btn" title="SEQ — Auto-cycle scenes every N bars [S]"><span class="led"></span>SEQ <kbd>S</kbd></button>
+        <button id="btn-seq" class="hw-btn" title="SEQ — Auto-cycle scenes every N bars [B]"><span class="led"></span>SEQ <kbd>B</kbd></button>
         <button id="btn-play" class="hw-btn" title="PLAY — Freeze / resume visual frame [Space]"><span class="led"></span>PLAY <kbd>Space</kbd></button>
-        <button id="btn-tap" class="hw-btn" title="REC — Tap tempo (2-4 taps sets BPM; solid red when recording MP4) [T]"><span class="led"></span>REC/TAP <kbd>T</kbd></button>
+        <button id="btn-tap" class="hw-btn" title="REC — Tap tempo (2-4 taps sets BPM; solid red when recording MP4) [N]"><span class="led"></span>REC/TAP <kbd>N</kbd></button>
       </div>
 
       <div class="hw-group" aria-label="System &amp; Utility Controls">
         <span class="hw-group-lbl">System</span>
-        <button id="btn-edit" class="hw-btn warn" title="EDIT — Shift layer: turn KNOB 1-4 for Global Settings [D or hold Shift]"><span class="led"></span>EDIT <kbd>D</kbd></button>
+        <button id="btn-edit" class="hw-btn warn" title="EDIT — Shift layer: turn KNOB 1-4 for Global Settings [M or hold Shift]"><span class="led"></span>EDIT <kbd>M</kbd></button>
         <button id="btn-save" class="hw-btn" title="SAVE — Snapshot current scene &amp; parameters to FM-1 flash [K]"><span class="led"></span>SAVE <kbd>K</kbd></button>
-        <button id="btn-home" class="hw-btn" title="HOME — Toggle Graphics-Only Mode [G]"><span class="led"></span>HOME <kbd>G</kbd></button>
-        <button id="btn-glo" class="hw-btn" title="GLO — System &amp; Wi-Fi status panel [I]"><span class="led"></span>GLO <kbd>I</kbd></button>
+        <button id="btn-home" class="hw-btn" title="HOME — Toggle Graphics-Only Mode [O]"><span class="led"></span>HOME <kbd>O</kbd></button>
+        <button id="btn-glo" class="hw-btn" title="GLO — System &amp; Wi-Fi status panel [L]"><span class="led"></span>GLO <kbd>L</kbd></button>
         <button id="btn-oct-minus" class="hw-btn" title="OCT- — Scene Bank 1 [PageUp]"><span class="led"></span>OCT&minus; <kbd>PgUp</kbd></button>
         <button id="btn-oct-plus" class="hw-btn" title="OCT+ — Scene Bank 2 [PageDown]"><span class="led"></span>OCT+ <kbd>PgDn</kbd></button>
       </div>
@@ -252,8 +254,9 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
       <div class="keys-row" id="scene-keys-row">
         <span class="hw-group-lbl">Lower Keys (Scenes)</span>
       </div>
-      <div class="keys-row" id="stinger-keys-row">
-        <span class="hw-group-lbl">Upper Keys (Stingers — Hold)</span>
+      <div class="keys-row">
+        <span class="hw-group-lbl">Stingers (Hold)</span>
+        <div class="stinger-grid" id="stinger-keys-row"></div>
       </div>
     </div>
   </section>
