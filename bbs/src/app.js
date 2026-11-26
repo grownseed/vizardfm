@@ -133,7 +133,12 @@ const transport = new Fm1Transport((evt) => {
       else if (evt.id === 1) state.globals.syncDelayMs = Math.round((evt.val * 250) / 255);
       else if (evt.id === 2) { state.globals.fftSmoothing = evt.val; applyFftSmoothing(); }
       else if (evt.id === 3) state.globals.cycleBars = Math.max(1, Math.round((evt.val * 32) / 255));
-      else if (evt.id === 4) state.autoRandMode = evt.val & 7;
+      else if (evt.id === 4) {
+        state.autoRandMode = evt.val & 7;
+        beatCount = 0;
+        lastBeatMs = performance.now();
+        lastAutoRandMs = lastBeatMs;
+      }
       syncUiFromState();
       break;
   }
@@ -620,8 +625,10 @@ function initUi() {
     state.autoRandMode = mode & 7;
     if (state.autoRandMode === 0) state.flags &= ~VIZ_FLAG.SEQ_AUTO;
     else state.flags |= VIZ_FLAG.SEQ_AUTO;
-    lastAutoRandMs = performance.now();
-    controlDirtyMask |= 4;
+    beatCount = 0;
+    lastBeatMs = performance.now();
+    lastAutoRandMs = lastBeatMs;
+    controlDirtyMask |= CTRL_MASK.FLAGS;
     const when = autoRandTimerUnit === 'sec' ? `${autoRandIntervalSec}s` : `${state.globals.cycleBars} bars`;
     showToast(`Auto-Randomize: ${AUTO_RAND_FULL_LABELS[state.autoRandMode]}${state.autoRandMode ? ` (every ${when})` : ''}`, 1500);
     syncUiFromState();
@@ -645,7 +652,9 @@ function initUi() {
       state.globals.cycleBars = n;
       controlDirtyMask |= CTRL_MASK.FLAGS;
     }
-    lastAutoRandMs = performance.now();
+    beatCount = 0;
+    lastBeatMs = performance.now();
+    lastAutoRandMs = lastBeatMs;
     showToast(`Auto-Randomize Timer: every ${autoRandTimerUnit === 'sec' ? `${n}s` : `${n} bars`}`, 1400);
     syncUiFromState();
     e.target.blur();
@@ -942,24 +951,26 @@ function frameLoop(nowMs) {
 
   // Beat clock for REC/TAP LED pulse & SEQ auto-randomize (3-bit bitmask: Presets | Options | Colors)
   const triggerAutoRand = () => {
+    if (lastAutoRandMs && (nowMs - lastAutoRandMs) < 900) return; // Guard against consecutive double-triggers
+    lastAutoRandMs = nowMs;
     const mode = state.autoRandMode || 1;
     if (mode & 1) randomizePresetOrScene(true);
     if (mode & 2) randomizeCurrentOptions(true);
     if (mode & 4) randomizeColors(true);
   };
+  if (!lastBeatMs) lastBeatMs = nowMs;
   const beatMs = 60000 / Math.max(40, state.bpm);
   if ((nowMs - lastBeatMs) >= beatMs) {
     lastBeatMs = nowMs;
     beatCount++;
     if (autoRandTimerUnit === 'bars' && (state.flags & VIZ_FLAG.SEQ_AUTO) && !(state.flags & VIZ_FLAG.FREEZE)) {
       const beatsPerCycle = Math.max(1, state.globals.cycleBars) * 4;
-      if (beatCount % beatsPerCycle === 0) triggerAutoRand();
+      if (beatCount > 0 && (beatCount % beatsPerCycle) === 0) triggerAutoRand();
     }
   }
   if (autoRandTimerUnit === 'sec' && (state.flags & VIZ_FLAG.SEQ_AUTO) && !(state.flags & VIZ_FLAG.FREEZE)) {
     if (!lastAutoRandMs) lastAutoRandMs = nowMs;
     if ((nowMs - lastAutoRandMs) >= autoRandIntervalSec * 1000) {
-      lastAutoRandMs = nowMs;
       triggerAutoRand();
     }
   }

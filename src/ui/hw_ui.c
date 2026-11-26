@@ -221,6 +221,8 @@ void hw_ui_process_input(hw_ui_t *ui,
         } else {
             ui->auto_rand_mode = (uint8_t)((ui->auto_rand_mode + 1u) % 8u);
             gcfg->auto_rand_mode = ui->auto_rand_mode;
+            ui->beat_count = 0;
+            ui->last_beat_ms = now_ms;
             if (ui->auto_rand_mode == VIZ_AUTO_OFF) {
                 frame->flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
             } else {
@@ -421,12 +423,18 @@ void hw_ui_tick(hw_ui_t *ui,
         ui->hud_kind = HUD_NONE;
     }
 
-    /* Beat clock for REC LED pulse & SEQ auto-randomize cycling */
+    /* Beat clock for REC LED pulse & standalone SEQ auto-randomize cycling
+     * (When linked to BBS, BBS owns the single Auto-Randomize timer to prevent double-firing!) */
+    if (ui->last_beat_ms == 0u) {
+        ui->last_beat_ms = now_ms;
+        return;
+    }
     uint32_t beat_ms = (ui->bpm > 0) ? (60000u / ui->bpm) : 500u;
     if ((now_ms - ui->last_beat_ms) >= beat_ms) {
         ui->last_beat_ms = now_ms;
         ui->beat_count++;
-        if ((frame->flags & VIZ_FLAG_SEQ_AUTO) && !(frame->flags & VIZ_FLAG_FREEZE) && ui->auto_rand_mode != VIZ_AUTO_OFF) {
+        if (!ui->ext_clock_master && (frame->flags & VIZ_FLAG_SEQ_AUTO) &&
+            !(frame->flags & VIZ_FLAG_FREEZE) && ui->auto_rand_mode != VIZ_AUTO_OFF) {
             uint32_t beats_per_cycle = (uint32_t)(gcfg->auto_cycle_bars ? gcfg->auto_cycle_bars : 4u) * 4u;
             if (ui->beat_count % beats_per_cycle == 0) {
                 ui->rng_state ^= now_ms ^ (ui->beat_count * 2654435761u);

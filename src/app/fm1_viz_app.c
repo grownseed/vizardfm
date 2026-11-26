@@ -355,6 +355,9 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     }
 
     /* 2. Poll hardware encoders, pot, buttons, and 27 silicone keys */
+    bool ext_active = (app->last_ext_telemetry_ms > 0u) && ((now_ms - app->last_ext_telemetry_ms) < 2000u);
+    app->ui.ext_clock_master = ext_active;
+
     hal_input_state_t in;
     hal_input_poll(&in);
     hw_ui_process_input(&app->ui, &in, &app->frame, &app->config.globals, now_ms);
@@ -366,7 +369,6 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
 
     /* Apply local Auto-BPM (or MIDI clock BPM in Mode 1) when not driven by external BBS telemetry
      * and the user hasn't manually tapped tempo in the last 10 seconds */
-    bool ext_active = (app->last_ext_telemetry_ms > 0u) && ((now_ms - app->last_ext_telemetry_ms) < 2000u);
     bool recent_tap = (app->ui.tap_count >= 2u) &&
                       ((now_ms - app->ui.tap_times_ms[app->ui.tap_count - 1u]) < 10000u);
     if (!ext_active && !recent_tap) {

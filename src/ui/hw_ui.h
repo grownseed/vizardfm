@@ -54,7 +54,8 @@ typedef struct {
     uint8_t           bpm;              /* 40..240 BPM */
     uint32_t          last_beat_ms;
     uint32_t          beat_count;
-    bool              bbs_recording;    /* True when BBS MP4 recorder is RECORDING */
+    bool              bbs_recording;
+    bool              ext_clock_master; /* True while linked to BBS: BBS owns SEQ auto-randomize timer */    /* True when BBS MP4 recorder is RECORDING */
     uint8_t           auto_rand_mode;   /* viz_auto_rand_mode_t: 0..7 bitmask (Presets|Options|Colors) */
     uint32_t          rng_state;        /* Lightweight xorshift32 PRNG for auto-randomize */
 

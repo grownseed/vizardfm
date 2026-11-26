@@ -222,6 +222,30 @@ static void test_reconnect_audio_master_sync(void) {
     assert(app.frame.scene_id == VIZ_SCENE_ZENITH);
     assert(app.frame.palette_id == 20u);
     assert(hs->midi_tx_count >= tx_before + 10u);
+
+    /* Case 3: While linked to BBS (ext_active), FM-1 must NOT double-fire Auto-Randomize on its own */
+    app.frame.flags |= VIZ_FLAG_SEQ_AUTO;
+    app.ui.auto_rand_mode = VIZ_AUTO_ALL;
+    app.config.globals.auto_cycle_bars = 1u;
+    app.ui.bpm = 120u;
+    app.ui.beat_count = 0u;
+    app.ui.last_beat_ms = hs->sim_time_ms;
+    uint8_t locked_sc = app.frame.scene_id;
+    uint8_t locked_pal = app.frame.palette_id;
+    for (int b = 0; b < 8; b++) {
+        hs->sim_time_ms += 500u; /* 1 beat at 120 BPM */
+        app.last_ext_telemetry_ms = hs->sim_time_ms; /* Keep BBS link active */
+        fm1_viz_app_step(&app, hs->sim_time_ms);
+    }
+    assert(app.frame.scene_id == locked_sc && app.frame.palette_id == locked_pal);
+
+    /* Once BBS disconnects (>2s), FM-1 standalone auto-randomize fires cleanly on the bar boundary */
+    hs->sim_time_ms += 2500u;
+    app.ui.beat_count = 3u;
+    app.ui.last_beat_ms = hs->sim_time_ms - 500u;
+    fm1_viz_app_step(&app, hs->sim_time_ms);
+    assert(app.frame.scene_id != locked_sc && app.frame.palette_id != locked_pal);
+
     fm1_viz_app_shutdown(&app);
 }
 
