@@ -218,10 +218,22 @@ function toggleGraphicsOnly(force) {
   }
 }
 
+const HUD_PANEL_SEL = '#topbar, .card, #fm1-deck, .modal:not(.hidden), .modal-docs:not(.hidden)';
+
+function isHudHeldOpen() {
+  if (document.querySelector('#topbar:hover, .card:hover, #fm1-deck:hover, .modal:not(.hidden):hover, .modal-docs:not(.hidden):hover')) {
+    return true;
+  }
+  const ae = document.activeElement;
+  return !!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA') && ae.closest(HUD_PANEL_SEL));
+}
+
 function bumpHudActivity() {
   document.body.classList.remove('hud-idle');
   clearTimeout(hudIdleTimer);
-  hudIdleTimer = setTimeout(() => document.body.classList.add('hud-idle'), 5000);
+  hudIdleTimer = setTimeout(() => {
+    if (!isHudHeldOpen()) document.body.classList.add('hud-idle');
+  }, 5000);
 }
 
 function setScene(idx) {
@@ -721,6 +733,10 @@ function initUi() {
 
   window.addEventListener('resize', () => engine.resize());
   window.addEventListener('pointermove', bumpHudActivity);
+  document.querySelectorAll('#topbar, .card, #fm1-deck, .modal, .modal-docs').forEach((el) => {
+    el.addEventListener('pointerenter', bumpHudActivity);
+    el.addEventListener('pointerleave', bumpHudActivity);
+  });
 
   // Full conflict-free keyboard shortcut mapping matching FM-1 hardware controls
   window.addEventListener('keydown', (e) => {
