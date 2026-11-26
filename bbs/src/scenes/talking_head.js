@@ -7,7 +7,7 @@ import { VIZ_FLAG } from '../protocol.js';
 import { worldZoomPct } from './horizon.js';
 
 export const TALKING_HEAD_HOST_NAMES = [
-  'None', 'News Anchor', 'Charlie Chaplin', 'Monster', 'Robot', 'Clown', 'Frog', 'Giant Baby', 'Ghost',
+  'None', 'News Anchor', 'Charlie', 'Monster', 'Robot', 'Clown', 'Frog', 'Giant Baby', 'Ghost',
 ];
 export const TALKING_HEAD_DESK_NAMES = [
   'None', 'News Desk', 'DJ Booth', 'Synth Console', 'Podium', 'Bar Counter', 'Arcade Cabinet', 'Control Panel', 'Cauldron Altar',
@@ -279,11 +279,27 @@ export class TalkingHeadEngine {
           ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sz * 9, sy - sz * 2); ctx.stroke();
         }
       }
-    } else if (opt === 7) { // Brick Wall: classic comedy-club brick grid + spotlight pool
+    } else if (opt === 7) { // Brick Wall: classic comedy-club brick grid + audio-reactive glowing bricks + spotlight
       const bh = Math.max(14, H * 0.075);
       const bw = bh * 2.2;
+      const stepT = Math.floor(t * 4.5);
+      for (let row = 0; row * bh < H * 0.85; row++) {
+        const y = row * bh;
+        const off = (row & 1) ? bw * 0.5 : 0;
+        for (let col = -1; col * bw + off < W + bw; col++) {
+          const x = col * bw + off;
+          const h = thNoise(row * 53.7 + col * 19.3 + 4.1);
+          const b = bands[Math.floor(h * 16) & 15] || 0;
+          const gate = thNoise(stepT * 7.3 + row * 11.1 + col * 23.7);
+          if (b > 0.24 && gate < b * 0.82 + beat * 0.32) {
+            ctx.fillStyle = ((row + col) & 1) ? cols.viz : c2;
+            ctx.globalAlpha = Math.min(0.82, 0.2 + b * 0.6) * fade;
+            ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+          }
+        }
+      }
       ctx.strokeStyle = c;
-      ctx.globalAlpha = 0.46 * fade;
+      ctx.globalAlpha = 0.48 * fade;
       for (let row = 0; row * bh < H * 0.85; row++) {
         const y = row * bh;
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
@@ -544,23 +560,22 @@ export class TalkingHeadEngine {
       ctx.beginPath(); ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2); ctx.fill();
       // Broad eyes
       ctx.fillStyle = cDark;
-      ctx.beginPath(); ctx.arc(cx - r * 0.34, cy - r * 0.32, r * 0.13, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(cx + r * 0.34, cy - r * 0.32, r * 0.13, 0, Math.PI * 2); ctx.fill();
-      // Giant honking pulsing round nose
-      ctx.fillStyle = cAcc;
-      ctx.beginPath(); ctx.arc(cx, cy + r * 0.02, r * (0.24 + bass * 0.16), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = cDark; ctx.stroke();
-      // Huge exaggerated grin mouth opening with voice
-      const mh = r * (0.14 + voice * 0.44);
+      ctx.beginPath(); ctx.arc(cx - r * 0.34, cy - r * 0.34, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + r * 0.34, cy - r * 0.34, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      // Wide grin mouth cleanly BELOW nose (top lip anchored at cy + 0.33r, expands downward)
+      const mh = r * (0.12 + voice * 0.34);
       ctx.fillStyle = cDark;
       ctx.beginPath();
-      ctx.arc(cx, cy + r * 0.28, r * 0.58, 0.05 * Math.PI, 0.95 * Math.PI);
-      ctx.lineTo(cx - r * 0.56, cy + r * 0.28 + mh * 0.1);
+      ctx.moveTo(cx - r * 0.52, cy + r * 0.33);
+      ctx.lineTo(cx + r * 0.52, cy + r * 0.33);
+      ctx.quadraticCurveTo(cx + r * 0.48, cy + r * 0.33 + mh * 1.45, cx, cy + r * 0.33 + mh * 1.35);
+      ctx.quadraticCurveTo(cx - r * 0.48, cy + r * 0.33 + mh * 1.45, cx - r * 0.52, cy + r * 0.33);
       ctx.closePath();
       ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + r * 0.42, r * 0.48, mh * 0.72, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // Giant honking pulsing round nose (positioned cleanly above mouth, drawn last)
+      ctx.fillStyle = cAcc;
+      ctx.beginPath(); ctx.arc(cx, cy - r * 0.04, r * (0.2 + bass * 0.11), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = cDark; ctx.stroke();
     } else if (opt === 6) { // 6. Frog: wide flat head, giant top bulging eyes, wide croaking mouth + throat sac
       drawTorso(1.55);
       // Inflating throat sac swelling on bass/voice!
@@ -873,17 +888,14 @@ export class TalkingHeadEngine {
     ctx.restore();
   }
 
-  // ---- LAYER 4: AD SCREEN (K3: 1..8) — Large Chunky Pixels (Over-the-shoulder CRT + Ticker) ----
+  // ---- LAYER 4: AD SCREEN (K3: 1..8) — Large Chunky Pixels (Bottom Broadcast Banner Only) ----
   drawAdScreen(ctx, opt, W, H, cols, beat, fade) {
     const t = this.time;
     const S = Math.min(W, H);
-    const cell = Math.max(4, Math.floor(S / 72)); // Unmistakably chunky large pixels!
-    const gridW = 22;
-    const gridH = 14;
-    const bw = gridW * cell;
-    const bh = gridH * cell;
-    const ox = Math.floor(W - bw - Math.max(12, W * 0.035));
-    const oy = Math.floor(Math.max(12, H * 0.055));
+    const cell = Math.max(4, Math.floor(S / 64)); // Bold unmistakable chunky pixels!
+    const bannerRows = 9;
+    const bh = bannerRows * cell;
+    const oy = H - bh;
     const cFg = cols.viz;
     const cAlt = cols.main;
     const cDark = cols.bd[0];
@@ -892,122 +904,63 @@ export class TalkingHeadEngine {
     ctx.save();
     ctx.globalAlpha = fade;
 
-    // Chunky CRT Ad Box backing + pixel frame
+    // Bottom chunky-pixel Ad Screen panel + alternating pixel border
     ctx.fillStyle = cDark;
-    ctx.fillRect(ox - cell, oy - cell, bw + cell * 2, bh + cell * 2);
+    ctx.globalAlpha = 0.92 * fade;
+    ctx.fillRect(0, oy - cell, W, bh + cell + 4);
+    ctx.globalAlpha = fade;
+    const totalCols = Math.ceil(W / cell);
     ctx.fillStyle = blink ? cFg : cAlt;
-    for (let x = -1; x <= gridW; x++) {
-      if ((x + blink) & 1) {
-        ctx.fillRect(ox + x * cell, oy - cell, cell - 1, cell - 1);
-        ctx.fillRect(ox + x * cell, oy + bh, cell - 1, cell - 1);
-      }
-    }
-    for (let y = 0; y < gridH; y++) {
-      if ((y + blink) & 1) {
-        ctx.fillRect(ox - cell, oy + y * cell, cell - 1, cell - 1);
-        ctx.fillRect(ox + bw, oy + y * cell, cell - 1, cell - 1);
-      }
+    for (let x = 0; x < totalCols; x++) {
+      if ((x + blink) & 1) ctx.fillRect(x * cell, oy - cell, cell - 1, cell - 1);
     }
 
-    const scroll = (msg, gy, spd = 8, col = cFg) => {
-      const span = msg.length * 4;
-      const off = Math.floor(t * spd) % span;
-      thDrawPxText(ctx, msg, -off, gy, cell, ox, oy, col, gridW);
-      thDrawPxText(ctx, msg, span - off, gy, cell, ox, oy, col, gridW);
-    };
+    // Left chunky pixel badge/icon box (cols 1..13) + divider
+    const badgeW = 14;
+    const textOx = (badgeW + 1) * cell;
+    const textCols = Math.max(8, totalCols - badgeW - 1);
+    ctx.fillStyle = cFg;
+    ctx.fillRect(badgeW * cell, oy, Math.max(2, cell - 1), bh);
 
     if (opt === 1) { // 1. BUY NOW!
-      if (blink) {
-        thDrawPxText(ctx, 'BUY', 5, 2, cell, ox, oy, cFg, gridW);
-        thDrawPxText(ctx, 'NOW!', 3, 8, cell, ox, oy, cAlt, gridW);
-      } else {
-        thDrawPxText(ctx, '$$$$', 3, 2, cell, ox, oy, cAlt, gridW);
-        thDrawPxText(ctx, 'SALE', 3, 8, cell, ox, oy, cFg, gridW);
-      }
+      thDrawPxText(ctx, blink ? '$$$' : 'BUY', 1, 2, cell, 0, oy, blink ? cAlt : cFg, badgeW);
     } else if (opt === 2) { // 2. BREAKING NEWS
-      if (blink || beat > 0.5) {
+      if (blink || beat > 0.45) {
         ctx.fillStyle = cFg;
-        ctx.fillRect(ox + cell, oy + cell, cell * 18, cell * 6);
-        thDrawPxText(ctx, 'LIVE', 3, 2, cell, ox, oy, cDark, gridW);
+        ctx.fillRect(cell, oy + cell, 12 * cell, 7 * cell);
+        thDrawPxText(ctx, 'HOT', 2, 2, cell, 0, oy, cDark, badgeW);
       } else {
-        thDrawPxText(ctx, 'LIVE', 3, 2, cell, ox, oy, cFg, gridW);
+        thDrawPxText(ctx, 'HOT', 2, 2, cell, 0, oy, cFg, badgeW);
       }
-      scroll('BREAKING NEWS * ', 8, 9, cAlt);
-    } else if (opt === 3) { // 3. OBEY + hypnotic pixel eye
-      const eyeOpen = [
-        '..######..',
-        '.##....##.',
-        '##..##..##',
-        '.##....##.',
-        '..######..',
-      ];
-      const eyeBlink = [
-        '..........',
-        '..........',
-        '##########',
-        '..........',
-        '..........',
-      ];
-      thDrawPxSprite(ctx, beat > 0.72 ? eyeBlink : eyeOpen, 6, 1, cell, ox, oy, cAlt);
-      thDrawPxText(ctx, 'OBEY', 3, 8, cell, ox, oy, blink ? cFg : cAlt, gridW);
+    } else if (opt === 3) { // 3. OBEY + blinking hypnotic pixel eye
+      const eyeOpen = ['..######..', '.##....##.', '##..##..##', '.##....##.', '..######..'];
+      const eyeBlink = ['..........', '..........', '##########', '..........', '..........'];
+      thDrawPxSprite(ctx, beat > 0.68 ? eyeBlink : eyeOpen, 2, 2, cell, 0, oy, cAlt);
     } else if (opt === 4) { // 4. FREE PIZZA
-      const pizza = [
-        '....#....',
-        '...###...',
-        '..##.##..',
-        '.#######.',
-        '#########',
-      ];
-      thDrawPxSprite(ctx, pizza, 6, 1, cell, ox, oy, cAlt);
-      scroll('FREE PIZZA * ', 8, 8, blink ? cFg : cAlt);
+      const pizza = ['....#....', '...###...', '..##.##..', '.#######.', '#########'];
+      thDrawPxSprite(ctx, pizza, 2, 2, cell, 0, oy, blink ? cAlt : cFg);
     } else if (opt === 5) { // 5. CALL 555
-      thDrawPxText(ctx, blink ? 'CALL!' : 'RING!', 1, 2, cell, ox, oy, cFg, gridW);
-      scroll('555-0199 * ', 8, 8, cAlt);
+      const phone = ['.#######.', '##.....##', '..#####..', '.#######.', '#########'];
+      thDrawPxSprite(ctx, phone, 2, 2, cell, 0, oy, blink ? cFg : cAlt);
     } else if (opt === 6) { // 6. TEST PATTERN
       const barCols = [cFg, cAlt, cols.bg, cols.mid, cols.far, cFg];
       for (let i = 0; i < 6; i++) {
-        ctx.fillStyle = barCols[(i + Math.floor(t * 2)) % barCols.length];
-        ctx.fillRect(ox + i * 3.6 * cell, oy, Math.ceil(3.6 * cell), cell * 7);
+        ctx.fillStyle = barCols[(i + Math.floor(t * 2.5)) % barCols.length];
+        ctx.fillRect((1 + i * 2) * cell, oy + cell, cell * 2, cell * 7);
       }
-      if (blink) thDrawPxText(ctx, 'WAIT', 3, 8, cell, ox, oy, cAlt, gridW);
-      else thDrawPxText(ctx, 'TEST', 3, 8, cell, ox, oy, cFg, gridW);
     } else if (opt === 7) { // 7. SODA POP
-      const can = [
-        '.####.',
-        '######',
-        '##..##',
-        '######',
-        '.####.',
-      ];
-      thDrawPxSprite(ctx, can, 8, 2, cell, ox, oy, cFg);
-      // Fizz pixel bubbles above can
-      const bY = (Math.floor(t * 6) % 2);
+      const can = ['.####.', '######', '##..##', '######', '.####.'];
+      thDrawPxSprite(ctx, can, 4, 3, cell, 0, oy, cFg);
+      const bY = Math.floor(t * 6) & 1;
       ctx.fillStyle = cAlt;
-      ctx.fillRect(ox + (9 + bY) * cell, oy + (1 - bY) * cell, cell - 1, cell - 1);
-      ctx.fillRect(ox + (12 - bY) * cell, oy + bY * cell, cell - 1, cell - 1);
-      scroll('DRINK FIZZ! * ', 8, 9, cAlt);
+      ctx.fillRect((5 + bY) * cell, oy + (1 + bY) * cell, cell - 1, cell - 1);
+      ctx.fillRect((8 - bY) * cell, oy + (2 - bY) * cell, cell - 1, cell - 1);
     } else if (opt === 8) { // 8. VOTE YES
-      const check = [
-        '......#',
-        '.....##',
-        '#...##.',
-        '##.##..',
-        '.###...',
-      ];
-      thDrawPxSprite(ctx, check, 7, 1, cell, ox, oy, blink ? cAlt : cFg);
-      thDrawPxText(ctx, blink ? 'VOTE!' : 'YES!!', 1, 8, cell, ox, oy, cFg, gridW);
+      const check = ['......#', '.....##', '#...##.', '##.##..', '.###...'];
+      thDrawPxSprite(ctx, check, 3, 2, cell, 0, oy, blink ? cAlt : cFg);
     }
 
-    // Lower-third desk chyron ticker strip (large chunky pixels along bottom edge!)
-    const tCell = Math.max(3, Math.floor(cell * 0.85));
-    const tCols = Math.ceil(W / tCell);
-    const ty = H - tCell * 7;
-    ctx.fillStyle = cDark;
-    ctx.globalAlpha = 0.86 * fade;
-    ctx.fillRect(0, ty - tCell, W, tCell * 7 + 4);
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = cFg;
-    ctx.fillRect(0, ty - tCell, W, Math.max(2, tCell * 0.5));
+    // Scrolling / flashing large-pixel marquee across the bottom banner
     const tickerTexts = [
       '',
       'BUY NOW! * BIG SALE! * $$$ * ',
@@ -1022,9 +975,9 @@ export class TalkingHeadEngine {
     const msg = tickerTexts[opt] || '';
     const span = msg.length * 4;
     if (span > 0) {
-      const off = Math.floor(t * 11) % span;
-      for (let rep = -off; rep < tCols + span; rep += span) {
-        thDrawPxText(ctx, msg, rep, 0, tCell, 0, ty, blink ? cFg : cAlt, tCols);
+      const off = Math.floor(t * 10) % span;
+      for (let rep = -off; rep < textCols + span; rep += span) {
+        thDrawPxText(ctx, msg, rep, 2, cell, textOx, oy, blink ? cFg : cAlt, textCols);
       }
     }
     ctx.restore();
@@ -1124,27 +1077,42 @@ export class TalkingHeadEngine {
         ctx.globalAlpha = 0.8 * atmoAlpha * fade;
         ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       }
-    } else if (opt === 8) { // 8. Camera Flashes: starburst press flashes popping on beats
-      if (beat > 0.42 && this.flashes.length < 6) {
-        this.flashes.push({ x: Math.random() * W, y: Math.random() * H * 0.85, life: 1 });
+    } else if (opt === 8) { // 8. Camera Flashes: big, bright starburst press flashes popping on beats
+      if ((beat > 0.28 || this.high > 0.55) && this.flashes.length < 8) {
+        this.flashes.push({ x: (0.08 + Math.random() * 0.84) * W, y: (0.08 + Math.random() * 0.72) * H, life: 1 });
       }
+      let peakWash = 0;
       for (let i = this.flashes.length - 1; i >= 0; i--) {
         const fl = this.flashes[i];
-        const r = S * (0.06 + (1 - fl.life) * 0.14);
-        ctx.strokeStyle = c2;
-        ctx.fillStyle = c2;
-        ctx.globalAlpha = fl.life * 0.88 * atmoAlpha * fade;
-        ctx.lineWidth = Math.max(2, S * 0.008);
-        ctx.beginPath(); ctx.arc(fl.x, fl.y, r * 0.25, 0, Math.PI * 2); ctx.fill();
+        if (fl.life > 0.78) peakWash = Math.max(peakWash, (fl.life - 0.78) / 0.22);
+        const r = S * (0.14 + (1 - fl.life) * 0.24);
+        const grad = ctx.createRadialGradient(fl.x, fl.y, r * 0.05, fl.x, fl.y, r * 0.9);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.35, c2);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.globalAlpha = Math.min(1, fl.life * 1.15) * atmoAlpha * fade;
+        ctx.beginPath(); ctx.arc(fl.x, fl.y, r * 0.9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = Math.min(1, fl.life * 1.2) * atmoAlpha * fade;
+        ctx.lineWidth = Math.max(3, S * 0.015);
+        ctx.beginPath(); ctx.arc(fl.x, fl.y, r * 0.22, 0, Math.PI * 2); ctx.fill();
         for (let k = 0; k < 4; k++) {
           const a = (k * Math.PI) / 4;
+          const len = (k & 1) ? r * 0.82 : r * 1.15;
           ctx.beginPath();
-          ctx.moveTo(fl.x - Math.cos(a) * r, fl.y - Math.sin(a) * r);
-          ctx.lineTo(fl.x + Math.cos(a) * r, fl.y + Math.sin(a) * r);
+          ctx.moveTo(fl.x - Math.cos(a) * len, fl.y - Math.sin(a) * len);
+          ctx.lineTo(fl.x + Math.cos(a) * len, fl.y + Math.sin(a) * len);
           ctx.stroke();
         }
-        fl.life -= 0.09;
+        fl.life -= 0.075;
         if (fl.life <= 0) this.flashes.splice(i, 1);
+      }
+      if (peakWash > 0.01) {
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = peakWash * 0.26 * atmoAlpha * fade;
+        ctx.fillRect(0, 0, W, H);
       }
     }
     ctx.restore();

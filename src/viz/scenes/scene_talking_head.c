@@ -5,7 +5,7 @@
  * Scene 7: Talking Head (Composable 5-Layer Bold Broadcast Scene)
  * Pure integer C11 for 240x240 RGB565 FM-1 TFT — mirrors bbs/src/scenes/talking_head.js
  * Controls:
- *   K1: Host      (0=None, 1=News Anchor, 2=Charlie Chaplin, 3=Monster, 4=Robot,
+ *   K1: Host      (0=None, 1=News Anchor, 2=Charlie, 3=Monster, 4=Robot,
  *                  5=Clown, 6=Frog, 7=Giant Baby, 8=Ghost)
  *   K2: Desk      (0=None, 1=News Desk, 2=DJ Booth, 3=Synth Console, 4=Podium,
  *                  5=Bar Counter, 6=Arcade Cabinet, 7=Control Panel, 8=Cauldron Altar)
@@ -286,7 +286,23 @@ static void th_draw_backdrop(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_f
             gfx_fill_rect(fb, sx, sy, sz, sz, col);
             if (i < 4) gfx_draw_line(fb, sx, sy, sx + 18, sy - 4, c2, true);
         }
-    } else if (opt == 7u) { /* Brick Wall */
+    } else if (opt == 7u) { /* Brick Wall with audio-reactive randomly illuminated bricks */
+        uint32_t step_t = tk >> 3;
+        for (int row = 0; row < 12; row++) {
+            int y = row * 17;
+            int off = (row & 1) ? 18 : 0;
+            for (int col = -1; col < 8; col++) {
+                int x = col * 36 + off;
+                uint32_t h = th_hash((uint32_t)(row * 37 + col * 19 + 5));
+                uint8_t b = apply_gain(f->bands[h & 15u], ctx->master_gain);
+                uint32_t gate = th_hash(step_t * 17u + h) & 255u;
+                if (b > 60u && gate < ((uint32_t)b + (uint32_t)(f->beat_pulse >> 1))) {
+                    uint16_t bcol = ((row + col) & 1) ? wc->c_viz : c2;
+                    uint8_t ba = (uint8_t)th_clamp(48 + ((int)b * 150) / 255, 0, 210);
+                    th_blend_rect(fb, x + 2, y + 2, 32, 13, bcol, ba);
+                }
+            }
+        }
         for (int row = 0; row < 12; row++) {
             int y = row * 17;
             gfx_hline(fb, 0, 239, y, dim);
@@ -424,15 +440,18 @@ static void th_draw_host(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_frame
         gfx_fill_circle(fb, cx + 44, cy + 2,  puff - 3, cAcc);
         /* Round face */
         gfx_fill_circle(fb, cx, cy, 39, cMain);
-        gfx_fill_circle(fb, cx - 15, cy - 14, 6, cDark);
-        gfx_fill_circle(fb, cx + 15, cy - 14, 6, cDark);
-        /* Giant honking pulsing nose */
-        int nr = 10 + (bass >> 5);
-        gfx_fill_circle(fb, cx, cy + 1, nr, cAcc);
-        gfx_draw_circle(fb, cx, cy + 1, nr, cDark, false);
-        /* Wide exaggerated mouth */
-        int mh = 6 + ((voice * 18) >> 8);
-        th_fill_ellipse(fb, cx, cy + 19, 23, mh, cDark);
+        gfx_fill_circle(fb, cx - 15, cy - 15, 6, cDark);
+        gfx_fill_circle(fb, cx + 15, cy - 15, 6, cDark);
+        /* Wide exaggerated mouth cleanly BELOW nose (anchored at cy + 15, expands downward) */
+        int mh = 5 + ((voice * 16) >> 8);
+        int mry = mh / 2;
+        if (mry < 3) mry = 3;
+        th_fill_ellipse(fb, cx, cy + 15 + mry, 22, mry, cDark);
+        gfx_fill_rect(fb, cx - 22, cy + 15, 44, mry, cDark);
+        /* Giant honking pulsing nose (cleanly above mouth, drawn last) */
+        int nr = 9 + (bass >> 6);
+        gfx_fill_circle(fb, cx, cy - 2, nr, cAcc);
+        gfx_draw_circle(fb, cx, cy - 2, nr, cDark, false);
     } else if (opt == 6u) { /* 6. Frog */
         /* Inflating throat sac */
         int sr = 20 + ((bass + voice) >> 4);
@@ -610,99 +629,68 @@ static void th_draw_desk(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_frame
 }
 
 /* ============================================================================
- * LAYER 4: AD SCREEN (K3: 1..8) — Large Chunky Pixels (CRT Box + Lower Ticker)
+ * LAYER 4: AD SCREEN (K3: 1..8) — Large Chunky Pixels (Bottom Banner Only)
  * ============================================================================ */
 static void th_draw_ad_screen(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_frame_t *f,
                               const viz_world_colors_t *wc) {
-    const int cell = 3;
-    const int gw = 22, gh = 14;
-    const int bw = gw * cell, bh = gh * cell;
-    const int ox = VIZ_DISP_WIDTH - bw - 8;
-    const int oy = 10;
+    const int cell = 4; /* Big bold 4x4 pixel blocks on 240x240 TFT! */
+    const int bh = 8 * cell;
+    const int oy = VIZ_DISP_HEIGHT - bh;
+    const int total_cols = VIZ_DISP_WIDTH / cell;
+    const int badge_w = 13;
+    const int text_ox = (badge_w + 1) * cell;
+    const int text_cols = total_cols - badge_w - 1;
     uint16_t cFg   = wc->c_viz;
     uint16_t cAlt  = wc->c_main;
     uint16_t cDark = wc->bd_top;
     uint8_t blink  = (uint8_t)((tk >> 4) & 1u);
 
-    /* Chunky CRT Ad Box backing + alternating pixel frame */
-    gfx_fill_rect(fb, ox - cell, oy - cell, bw + cell * 2, bh + cell * 2, cDark);
+    /* Bottom chunky-pixel Ad Screen panel + alternating pixel top border */
+    th_blend_rect(fb, 0, oy - cell, VIZ_DISP_WIDTH, bh + cell, cDark, 232);
     uint16_t fcol = blink ? cFg : cAlt;
-    for (int x = -1; x <= gw; x++) {
+    for (int x = 0; x < total_cols; x++) {
         if ((x + blink) & 1) {
-            gfx_fill_rect(fb, ox + x * cell, oy - cell, cell - 1, cell - 1, fcol);
-            gfx_fill_rect(fb, ox + x * cell, oy + bh,   cell - 1, cell - 1, fcol);
+            gfx_fill_rect(fb, x * cell, oy - cell, cell - 1, cell - 1, fcol);
         }
     }
-    for (int y = 0; y < gh; y++) {
-        if ((y + blink) & 1) {
-            gfx_fill_rect(fb, ox - cell, oy + y * cell, cell - 1, cell - 1, fcol);
-            gfx_fill_rect(fb, ox + bw,   oy + y * cell, cell - 1, cell - 1, fcol);
-        }
-    }
+    gfx_fill_rect(fb, badge_w * cell, oy, cell - 1, bh, cFg);
 
+    /* Left chunky pixel badge/icon */
     if (opt == 1u) { /* BUY NOW! */
-        if (blink) {
-            th_draw_px_text(fb, "BUY",  5, 2, cell, ox, oy, cFg, gw);
-            th_draw_px_text(fb, "NOW!", 3, 8, cell, ox, oy, cAlt, gw);
-        } else {
-            th_draw_px_text(fb, "$$$$", 3, 2, cell, ox, oy, cAlt, gw);
-            th_draw_px_text(fb, "SALE", 3, 8, cell, ox, oy, cFg, gw);
-        }
+        th_draw_px_text(fb, blink ? "$$$" : "BUY", 1, 2, cell, 0, oy, blink ? cAlt : cFg, badge_w);
     } else if (opt == 2u) { /* BREAKING NEWS */
-        if (blink || f->beat_pulse > 128u) {
-            gfx_fill_rect(fb, ox + cell, oy + cell, 18 * cell, 6 * cell, cFg);
-            th_draw_px_text(fb, "LIVE", 3, 2, cell, ox, oy, cDark, gw);
+        if (blink || f->beat_pulse > 120u) {
+            gfx_fill_rect(fb, cell, oy + cell, 11 * cell, 6 * cell, cFg);
+            th_draw_px_text(fb, "HOT", 1, 2, cell, 0, oy, cDark, badge_w);
         } else {
-            th_draw_px_text(fb, "LIVE", 3, 2, cell, ox, oy, cFg, gw);
+            th_draw_px_text(fb, "HOT", 1, 2, cell, 0, oy, cFg, badge_w);
         }
-        const char *msg = "BREAKING NEWS * ";
-        int span = (int)strlen(msg) * 4;
-        int off = (int)((tk >> 2) % (uint32_t)span);
-        th_draw_px_text(fb, msg, -off, 8, cell, ox, oy, cAlt, gw);
-        th_draw_px_text(fb, msg, span - off, 8, cell, ox, oy, cAlt, gw);
     } else if (opt == 3u) { /* OBEY */
         static const char *const k_eye_open[5]  = { "..######..", ".##....##.", "##..##..##", ".##....##.", "..######.." };
         static const char *const k_eye_blink[5] = { "..........", "..........", "##########", "..........", ".........." };
-        th_draw_px_sprite(fb, (f->beat_pulse > 180u) ? k_eye_blink : k_eye_open, 5, 6, 1, cell, ox, oy, cAlt);
-        th_draw_px_text(fb, "OBEY", 3, 8, cell, ox, oy, blink ? cFg : cAlt, gw);
+        th_draw_px_sprite(fb, (f->beat_pulse > 175u) ? k_eye_blink : k_eye_open, 5, 1, 2, cell, 0, oy, cAlt);
     } else if (opt == 4u) { /* FREE PIZZA */
         static const char *const k_pizza[5] = { "....#....", "...###...", "..##.##..", ".#######.", "#########" };
-        th_draw_px_sprite(fb, k_pizza, 5, 6, 1, cell, ox, oy, cAlt);
-        const char *msg = "FREE PIZZA * ";
-        int span = (int)strlen(msg) * 4;
-        int off = (int)((tk >> 2) % (uint32_t)span);
-        th_draw_px_text(fb, msg, -off, 8, cell, ox, oy, blink ? cFg : cAlt, gw);
-        th_draw_px_text(fb, msg, span - off, 8, cell, ox, oy, blink ? cFg : cAlt, gw);
+        th_draw_px_sprite(fb, k_pizza, 5, 2, 2, cell, 0, oy, blink ? cAlt : cFg);
     } else if (opt == 5u) { /* CALL 555 */
-        th_draw_px_text(fb, blink ? "CALL!" : "RING!", 1, 2, cell, ox, oy, cFg, gw);
-        const char *msg = "555-0199 * ";
-        int span = (int)strlen(msg) * 4;
-        int off = (int)((tk >> 2) % (uint32_t)span);
-        th_draw_px_text(fb, msg, -off, 8, cell, ox, oy, cAlt, gw);
-        th_draw_px_text(fb, msg, span - off, 8, cell, ox, oy, cAlt, gw);
+        static const char *const k_phone[5] = { ".#######.", "##.....##", "..#####..", ".#######.", "#########" };
+        th_draw_px_sprite(fb, k_phone, 5, 2, 2, cell, 0, oy, blink ? cFg : cAlt);
     } else if (opt == 6u) { /* TEST PATTERN */
         uint16_t bcols[6] = { cFg, cAlt, wc->c_bg, wc->c_mid, wc->c_far, cFg };
         for (int i = 0; i < 6; i++) {
-            gfx_fill_rect(fb, ox + i * 11, oy, 11, 7 * cell, bcols[(i + (int)(tk >> 5)) % 6]);
+            gfx_fill_rect(fb, (1 + i * 2) * cell, oy + cell, cell * 2, cell * 6, bcols[(i + (int)(tk >> 5)) % 6]);
         }
-        th_draw_px_text(fb, blink ? "WAIT" : "TEST", 3, 8, cell, ox, oy, blink ? cAlt : cFg, gw);
     } else if (opt == 7u) { /* SODA POP */
         static const char *const k_can[5] = { ".####.", "######", "##..##", "######", ".####." };
-        th_draw_px_sprite(fb, k_can, 5, 8, 2, cell, ox, oy, cFg);
+        th_draw_px_sprite(fb, k_can, 5, 3, 2, cell, 0, oy, cFg);
         int by = (int)((tk >> 3) & 1u);
-        gfx_fill_rect(fb, ox + (9 + by) * cell, oy + (1 - by) * cell, cell - 1, cell - 1, cAlt);
-        const char *msg = "DRINK FIZZ! * ";
-        int span = (int)strlen(msg) * 4;
-        int off = (int)((tk >> 2) % (uint32_t)span);
-        th_draw_px_text(fb, msg, -off, 8, cell, ox, oy, cAlt, gw);
-        th_draw_px_text(fb, msg, span - off, 8, cell, ox, oy, cAlt, gw);
+        gfx_fill_rect(fb, (4 + by) * cell, oy + by * cell, cell - 1, cell - 1, cAlt);
     } else if (opt == 8u) { /* VOTE YES */
         static const char *const k_chk[5] = { "......#", ".....##", "#...##.", "##.##..", ".###..." };
-        th_draw_px_sprite(fb, k_chk, 5, 7, 1, cell, ox, oy, blink ? cAlt : cFg);
-        th_draw_px_text(fb, blink ? "VOTE!" : "YES!!", 1, 8, cell, ox, oy, cFg, gw);
+        th_draw_px_sprite(fb, k_chk, 5, 3, 2, cell, 0, oy, blink ? cAlt : cFg);
     }
 
-    /* Lower-third chunky-pixel broadcast ticker */
+    /* Scrolling chunky-pixel broadcast marquee */
     static const char *const k_tickers[9] = {
         "",
         "BUY NOW! * BIG SALE! * $$$ * ",
@@ -714,17 +702,12 @@ static void th_draw_ad_screen(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_
         "DRINK FIZZ! * SODA POP! * ",
         "VOTE YES! * VOTE NOW! * ",
     };
-    const int tc = 3;
-    const int tcols = VIZ_DISP_WIDTH / tc;
-    const int ty = VIZ_DISP_HEIGHT - tc * 6;
-    th_blend_rect(fb, 0, ty - 2, VIZ_DISP_WIDTH, tc * 6 + 2, cDark, 215);
-    gfx_fill_rect(fb, 0, ty - 2, VIZ_DISP_WIDTH, 2, cFg);
     const char *tmsg = k_tickers[opt];
     int tspan = (int)strlen(tmsg) * 4;
     if (tspan > 0) {
         int off = (int)((tk >> 1) % (uint32_t)tspan);
-        for (int rep = -off; rep < tcols + tspan; rep += tspan) {
-            th_draw_px_text(fb, tmsg, rep, 0, tc, 0, ty + 1, blink ? cFg : cAlt, tcols);
+        for (int rep = -off; rep < text_cols + tspan; rep += tspan) {
+            th_draw_px_text(fb, tmsg, rep, 2, cell, text_ox, oy, blink ? cFg : cAlt, text_cols);
         }
     }
 }
@@ -805,30 +788,47 @@ static void th_draw_atmosphere(uint16_t *fb, uint8_t opt, uint32_t tk, const viz
             int sr = 2 + (int)((h >> 16) & 1u);
             th_blend_circle(fb, x, y, sr, c2, opac);
         }
-    } else if (opt == 8u) { /* Camera Flashes */
-        if (f->beat_pulse > 110u) {
+    } else if (opt == 8u) { /* Camera Flashes: bigger, brighter starbursts + brief white wash */
+        if (f->beat_pulse > 75u || g_th_high > 140u) {
             for (int i = 0; i < TH_MAX_FLASHES; i++) {
                 if (g_th_flashes[i].life == 0u) {
                     uint32_t h = th_hash(tk * 37u + (uint32_t)i * 97u);
-                    g_th_flashes[i].x = (int16_t)(20 + (h % 200u));
-                    g_th_flashes[i].y = (int16_t)(20 + ((h >> 8) % 175u));
-                    g_th_flashes[i].life = 14u;
+                    g_th_flashes[i].x = (int16_t)(22 + (h % 196u));
+                    g_th_flashes[i].y = (int16_t)(22 + ((h >> 8) % 166u));
+                    g_th_flashes[i].life = 16u;
                     break;
                 }
             }
         }
+        uint8_t wash = 0;
         for (int i = 0; i < TH_MAX_FLASHES; i++) {
             if (g_th_flashes[i].life == 0u) continue;
-            int r = 12 + (14 - (int)g_th_flashes[i].life) * 2;
-            uint16_t fc = rgb565_scale(c2, (uint8_t)(((uint32_t)g_th_flashes[i].life * opac) / 14u));
+            if (g_th_flashes[i].life >= 13u) {
+                uint8_t w = (uint8_t)((g_th_flashes[i].life - 12u) * 16u);
+                if (w > wash) wash = w;
+            }
+            int r = 28 + (16 - (int)g_th_flashes[i].life) * 4;
+            uint8_t fa = (uint8_t)(((uint32_t)g_th_flashes[i].life * (uint32_t)opac) / 16u);
+            uint16_t fc = rgb565_scale(0xFFFFu, fa);
             int fx = g_th_flashes[i].x, fy = g_th_flashes[i].y;
-            gfx_fill_circle(fb, fx, fy, 4, fc);
-            gfx_hline(fb, fx - r, fx + r, fy, fc);
-            gfx_vline(fb, fx, fy - r, fy + r, fc);
+            th_blend_circle(fb, fx, fy, (r * 2) / 3, c2, (uint8_t)(fa >> 1));
+            th_blend_circle(fb, fx, fy, r / 3, 0xFFFFu, fa);
+            gfx_hline(fb, fx - r, fx + r, fy - 1, fc);
+            gfx_hline(fb, fx - r, fx + r, fy,     fc);
+            gfx_hline(fb, fx - r, fx + r, fy + 1, fc);
+            gfx_vline(fb, fx - 1, fy - r, fy + r, fc);
+            gfx_vline(fb, fx,     fy - r, fy + r, fc);
+            gfx_vline(fb, fx + 1, fy - r, fy + r, fc);
             int d = (r * 7) / 10;
             gfx_draw_line(fb, fx - d, fy - d, fx + d, fy + d, fc, true);
             gfx_draw_line(fb, fx - d, fy + d, fx + d, fy - d, fc, true);
+            gfx_draw_line(fb, fx - d + 1, fy - d, fx + d + 1, fy + d, fc, true);
+            gfx_draw_line(fb, fx - d + 1, fy + d, fx + d + 1, fy - d, fc, true);
             g_th_flashes[i].life--;
+        }
+        if (wash > 0u) {
+            th_blend_rect(fb, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT, 0xFFFFu,
+                          (uint8_t)(((uint32_t)wash * (uint32_t)opac) >> 8));
         }
     }
 }

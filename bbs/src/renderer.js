@@ -198,6 +198,7 @@ export class VizEngine {
     this.palCurWorld = null;
     this.frameCount = 0;
     this.lfoPhase = 0;
+    this.spinAngle = 0;
     this.smearReady = false;
     this.horizon = new HorizonWorldEngine();
     this.zenith = new ZenithWorldEngine();
@@ -408,6 +409,7 @@ export class VizEngine {
 
   applyStingers(ctx, W, H, pal, mask) {
     if (!(mask & (1 << 11))) this.smearReady = false;
+    if (!(mask & (1 << 4))) this.spinAngle = 0;
     if (!mask) return;
     if (mask & (1 << 11)) { // 12: Max trail feedback smear (works on all scenes incl. Horizon World)
       const sctx = this.ensureScratch('smearCanvas', W, H);
@@ -433,8 +435,18 @@ export class VizEngine {
         ctx.drawImage(this.canvas, 0, y, W, h, dx, y, W, h);
       }
     }
-    if (mask & (1 << 4)) { // 5: Camera spin 180
-      ctx.save(); ctx.translate(W, H); ctx.scale(-1, -1); ctx.drawImage(this.canvas, 0, 0); ctx.restore();
+    if (mask & (1 << 4)) { // 5: Continuous 360-degree camera spin while held
+      this.spinAngle = (this.spinAngle + 0.14) % (Math.PI * 2);
+      const fctx = this.ensureScratch('fxCanvas', W, H);
+      fctx.globalCompositeOperation = 'copy';
+      fctx.drawImage(this.canvas, 0, 0);
+      ctx.save();
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.rotate(this.spinAngle);
+      ctx.drawImage(this.fxCanvas, -W * 0.5, -H * 0.5);
+      ctx.restore();
     }
     if (mask & (1 << 7)) { // 8: 4x4 mosaic pixelate
       const mw = Math.max(16, (W / 16) | 0), mh = Math.max(16, (H / 16) | 0);

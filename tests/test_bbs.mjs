@@ -196,7 +196,7 @@ assert.equal(SCENE_NAMES[7], 'Talking Head');
 assert.equal(SCENE_NAMES[8], 'Custom GLSL Shader');
 assert.equal(formatTalkingHeadParam(0, 0), 'None');
 assert.equal(formatTalkingHeadParam(0, 42), 'News Anchor');
-assert.equal(formatTalkingHeadParam(0, 71), 'Charlie Chaplin');
+assert.equal(formatTalkingHeadParam(0, 71), 'Charlie');
 assert.equal(formatTalkingHeadParam(0, 99), 'Monster');
 assert.equal(formatTalkingHeadParam(0, 128), 'Robot');
 assert.equal(formatTalkingHeadParam(0, 156), 'Clown');

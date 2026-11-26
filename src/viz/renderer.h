@@ -10,6 +10,7 @@ typedef struct {
     uint16_t         framebuffer[VIZ_DISP_PIXELS]; /* 240x240 RGB565 (115,200 bytes) */
     uint32_t         frame_count;
     uint8_t          lfo_phase;
+    uint16_t         spin_angle;                   /* Q10 continuous rotation angle for Spin stinger */
     uint32_t         rng_state;
     viz_preview_buf_t preview;
 } viz_renderer_t;

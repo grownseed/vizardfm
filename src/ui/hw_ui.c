@@ -35,6 +35,67 @@ static uint8_t hw_pick_bucket(hw_ui_t *ui, uint8_t count) {
     return (uint8_t)(val > 255u ? 255u : val);
 }
 
+static void hw_format_scene_param(uint8_t scene_id, uint8_t pidx, uint8_t val, char *out, size_t cap) {
+    if (scene_id == VIZ_SCENE_HORIZON || scene_id == VIZ_SCENE_ZENITH || scene_id == VIZ_SCENE_TALKING_HEAD) {
+        if (pidx == 5u) {
+            unsigned pct = 25u + ((uint32_t)val * 175u) / 255u;
+            snprintf(out, cap, "%u%%", pct);
+            return;
+        }
+        if (pidx == 6u) {
+            snprintf(out, cap, "%u%%", (unsigned)(((uint32_t)val * 100u) / 255u));
+            return;
+        }
+        if (pidx == 7u) {
+            unsigned z = (val <= 128u) ? (50u + ((uint32_t)val * 50u) / 128u)
+                                       : (100u + ((uint32_t)(val - 128u) * 100u) / 127u);
+            snprintf(out, cap, "%u%%", z);
+            return;
+        }
+        if (scene_id == VIZ_SCENE_HORIZON) {
+            static const char *const k_h0[10] = { "NONE","MUSCLE CAR","GROOVER","COWBOY","MOTORBIKE","DIRT BIKE","PENNY-FARTH","CLOUD RIDER","CAPYBARA","ROBOT" };
+            static const char *const k_h1[10] = { "NONE","TREES","STREET LIFE","ANIMALS","MORPHING","CHOIR","BIRD FLOCKS","BUNNIES","TRAFFIC","BALL TOSS" };
+            static const char *const k_h2[9]  = { "NONE","MOUNTAINS","CITY","BEACH","PSYCHEDELIC","CLOUD SEA","GIANT BOTS","GIANT FACES","MORPH BLOBS" };
+            static const char *const k_h3[9]  = { "NONE","SUN+CLOUDS","RAINY NIGHT","DEEP SPACE","FIREWORKS","SNOWY SKY","ALIEN SHIP","TORNADO EYE","BUBBLES" };
+            static const char *const k_h4[9]  = { "NONE","SPECTRUM","WAVEFORM","3D MESH","VECTORSCOPE","RADIAL HALO","3D TUNNEL","WATERFALL","LIQUID MESH" };
+            if (pidx == 0u) snprintf(out, cap, "%s", k_h0[((uint16_t)val * 10u) >> 8]);
+            else if (pidx == 1u) snprintf(out, cap, "%s", k_h1[((uint16_t)val * 10u) >> 8]);
+            else if (pidx == 2u) snprintf(out, cap, "%s", k_h2[((uint16_t)val * 9u) >> 8]);
+            else if (pidx == 3u) snprintf(out, cap, "%s", k_h3[((uint16_t)val * 9u) >> 8]);
+            else snprintf(out, cap, "%s", k_h4[((uint16_t)val * 9u) >> 8]);
+            return;
+        }
+        if (scene_id == VIZ_SCENE_ZENITH) {
+            static const char *const k_z[5][9] = {
+                { "NONE","PLANE","HELICOPTER","UFO","PHOENIX","BIG BEE","FLYING PIG","3 CIRCLES","GROOVER" },
+                { "NONE","MONSTERS","INVADERS","BIRDS","PLANES","SMALL UFOS","WING SHEEP","FLIES","GAME OF LIFE" },
+                { "NONE","SPARSE CLD","DENSE CLD","BUBBLES","SPEED LINES","LASERS","EXPLOSIONS","WIND GUSTS","LEAVES" },
+                { "NONE","CITYSCAPE","MTNS/RIVERS","TREES","BIG SHIP","ARMY VEH","WAVY OCEAN","ZIG-ZAGS","MATRIX TEXT" },
+                { "NONE","SIDE BARS","VERT WAVE","RADAR SWEEP","TOPO RINGS","SONAR","WARP CORR","SPECTROGRAM","ENERGY GRID" },
+            };
+            snprintf(out, cap, "%s", k_z[pidx][((uint16_t)val * 9u) >> 8]);
+            return;
+        }
+        static const char *const k_th[5][9] = {
+            { "NONE","NEWS ANCHOR","CHARLIE","MONSTER","ROBOT","CLOWN","FROG","GIANT BABY","GHOST" },
+            { "NONE","NEWS DESK","DJ BOOTH","SYNTH DECK","PODIUM","BAR COUNTER","ARCADE CAB","CTRL PANEL","CAULDRON" },
+            { "NONE","BUY NOW!","BREAK NEWS","OBEY","FREE PIZZA","CALL 555","TEST PATT","SODA POP","VOTE YES" },
+            { "NONE","CURTAIN","FIRE","CROWD","CITY SKY","SUNBURST","STARFIELD","BRICK WALL","AUDIO WALL" },
+            { "NONE","SMOKE","WIND+LEAVES","RAIN","CONFETTI","CRT GLITCH","SPOTLIGHTS","SNOW","CAM FLASH" },
+        };
+        snprintf(out, cap, "%s", k_th[pidx][((uint16_t)val * 9u) >> 8]);
+        return;
+    }
+    if (scene_id == 0u && pidx == 0u) { snprintf(out, cap, "%u SHAPES", (unsigned)(3u + (val >> 5))); return; }
+    if (scene_id == 1u && (pidx == 0u || pidx == 1u)) { snprintf(out, cap, "%uX", (unsigned)(1u + (val >> 5))); return; }
+    if (scene_id == 1u && pidx == 7u) { snprintf(out, cap, "%s", val >= 128u ? "ON" : "OFF"); return; }
+    if (scene_id == 2u && pidx == 2u) { snprintf(out, cap, "%u RINGS", (unsigned)(3u + (val >> 5))); return; }
+    if (scene_id == 3u && pidx == 1u) { snprintf(out, cap, "%u LINES", (unsigned)(8u + (val >> 3))); return; }
+    if (scene_id == 3u && pidx == 2u) { snprintf(out, cap, "%u LVL", (unsigned)(2u + (val >> 5))); return; }
+    if (scene_id == 4u && pidx == 0u) { snprintf(out, cap, "%u:1", (unsigned)(1u + (val >> 5))); return; }
+    snprintf(out, cap, "%u%%", (unsigned)(((uint32_t)val * 100u) / 255u));
+}
+
 static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
     if (frame->scene_id == VIZ_SCENE_HORIZON ||
         frame->scene_id == VIZ_SCENE_ZENITH ||
@@ -341,8 +402,8 @@ void hw_ui_process_input(hw_ui_t *ui,
             ui->hud_val = frame->params[pidx];
             ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
             const viz_scene_t *sc = viz_scene_get(frame->scene_id);
-            snprintf(ui->hud_label, sizeof(ui->hud_label), "%s", sc->param_labels[pidx]);
-            snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%u", frame->params[pidx]);
+            snprintf(ui->hud_label, sizeof(ui->hud_label), "K%u %s", (unsigned)(pidx + 1u), sc->param_labels[pidx]);
+            hw_format_scene_param(frame->scene_id, pidx, frame->params[pidx], ui->hud_sublabel, sizeof(ui->hud_sublabel));
         }
     }
 
@@ -567,16 +628,20 @@ void hw_ui_render_overlay(const hw_ui_t *ui,
     uint16_t panel_acc = viz_palette_sample(frame->palette_id, 224);
 
     if (ui->hud_kind == HUD_KNOB_ARC || ui->hud_kind == HUD_GLOBAL_PARAM) {
-        /* Circular arc gauge centered on TFT */
-        gfx_fill_circle(fb, 120, 120, 48, panel_bg);
-        gfx_draw_arc(fb, 120, 120, 46, 5, 135, 270, rgb565(45, 55, 65));
-        int sweep = ((int)ui->hud_val * 270) / 255;
-        gfx_draw_arc(fb, 120, 120, 46, 5, 135, sweep, panel_acc);
+        /* Clean readable bottom setting card (shows actual selected setting + slim bar, never obscures center) */
+        gfx_fill_rect(fb, 12, 170, 216, 58, panel_bg);
+        gfx_draw_rect(fb, 12, 170, 216, 58, panel_acc);
+        gfx_draw_text(fb, 22, 178, ui->hud_label, panel_acc, 1);
 
-        int lbl_w = (int)strlen(ui->hud_label) * 6;
-        int sub_w = (int)strlen(ui->hud_sublabel) * 12;
-        gfx_draw_text(fb, 120 - lbl_w / 2, 102, ui->hud_label, panel_fg, 1);
-        gfx_draw_text(fb, 120 - sub_w / 2, 118, ui->hud_sublabel, panel_acc, 2);
+        size_t slen = strlen(ui->hud_sublabel);
+        uint8_t scale = (slen <= 15u) ? 2u : 1u;
+        int ty = (scale == 2u) ? 192 : 196;
+        gfx_draw_text(fb, 22, ty, ui->hud_sublabel, panel_fg, scale);
+
+        /* Slim progress bar along bottom of card */
+        gfx_fill_rect(fb, 22, 216, 196, 5, rgb565(36, 46, 54));
+        int fill_w = ((int)ui->hud_val * 196) / 255;
+        if (fill_w > 0) gfx_fill_rect(fb, 22, 216, fill_w, 5, panel_acc);
     } else {
         /* Compact bottom toast banner */
         gfx_fill_rect(fb, 16, 186, 208, 40, panel_bg);

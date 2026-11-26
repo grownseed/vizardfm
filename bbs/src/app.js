@@ -339,7 +339,14 @@ function formatKnobVal(pidx, val) {
   if (state.sceneId === 5) return formatHorizonParam(pidx, val);
   if (state.sceneId === 6) return formatZenithParam(pidx, val);
   if (state.sceneId === 7) return formatTalkingHeadParam(pidx, val);
-  return String(val);
+  if (state.sceneId === 0 && pidx === 0) return `${3 + (val >> 5)} shapes`;
+  if (state.sceneId === 1 && (pidx === 0 || pidx === 1)) return `${1 + (val >> 5)}x`;
+  if (state.sceneId === 1 && pidx === 7) return val >= 128 ? 'ON' : 'OFF';
+  if (state.sceneId === 2 && pidx === 2) return `${3 + (val >> 5)} rings`;
+  if (state.sceneId === 3 && pidx === 1) return `${8 + (val >> 3)} lines`;
+  if (state.sceneId === 3 && pidx === 2) return `${2 + (val >> 5)} lvl`;
+  if (state.sceneId === 4 && pidx === 0) return `${1 + (val >> 5)}:1`;
+  return `${Math.round((val * 100) / 255)}%`;
 }
 
 function loadFactoryPreset(preset, quiet = false) {

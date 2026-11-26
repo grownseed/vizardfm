@@ -217,6 +217,15 @@ static void test_renderer_and_all_scenes(void) {
     viz_renderer_render_frame(&r, &f, VIZ_STINGER_INVERT, 160, 516);
     assert(r.framebuffer[120 * 240 + 120] == snap);
 
+    /* Verify CAMERA_SPIN stinger continuously rotates while held and resets on release */
+    f.flags &= (uint8_t)~VIZ_FLAG_FREEZE;
+    viz_renderer_render_frame(&r, &f, VIZ_STINGER_CAMERA_SPIN, 160, 532);
+    uint16_t a1 = r.spin_angle;
+    viz_renderer_render_frame(&r, &f, VIZ_STINGER_CAMERA_SPIN, 160, 548);
+    assert(a1 > 0u && r.spin_angle > a1);
+    viz_renderer_render_frame(&r, &f, 0, 160, 564);
+    assert(r.spin_angle == 0u);
+
     /* Verify ST7789 SPI flush transfers full 240x240 = 57600 pixels */
     st7789_bus_t bus = {
         .spi_write_cmd = mock_spi_cmd,
@@ -269,6 +278,17 @@ static void test_hw_ui_and_usb_device(void) {
     assert(f.params[0] == 140);
     assert(viz_frame_get_symmetry(&f) == VIZ_SYM_2WAY);
     assert(ui.hud_kind == HUD_KNOB_ARC);
+    assert(strcmp(ui.hud_sublabel, "5X") == 0); /* Readable setting instead of raw 0..255 number */
+
+    /* Verify Talking Head knob HUD shows human-readable layer option name ("CHARLIE") */
+    f.scene_id = VIZ_SCENE_TALKING_HEAD;
+    f.params[0] = 65;
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.encoder_delta[ENC_KNOB1] = 1; /* -> 71 -> Charlie */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1005);
+    assert(strcmp(ui.hud_sublabel, "CHARLIE") == 0);
+    f.scene_id = 1;
 
     /* Test SAVE snapshots active scene slot 1 and shows toast */
     memset(&in, 0, sizeof(in));

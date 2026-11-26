@@ -31,7 +31,7 @@ FM-1 (B) running VizardFM automatically chooses its operating mode at power-on a
 
 ## 2. FM-1 (B) Hardware Controls
 
-The 240×240 screen stays dedicated to full-screen visuals. Turning any knob displays a clean circular HUD arc for 1.5 seconds, while a 4-dot indicator in the top-right corner shows your active knob page and recording/freeze status.
+The 240×240 screen stays dedicated to full-screen visuals. Turning any knob displays a clean compact bottom setting readout (showing the actual selected option or value, never a raw number) for 1.5 seconds, while a 4-dot indicator in the top-right corner shows your active knob page and recording/freeze status.
 
 ### Encoders & Master Pot
 | Control | Action |
@@ -71,7 +71,7 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
   2. `F#4`: Phosphor Flash
   3. `G4`: Radial Zoom Burst
   4. `G#4`: Scanline Tear Glitch
-  5. `A4`: Camera 180° Spin
+  5. `A4`: Continuous 360° Camera Spin
   6. `A#4`: Strobe Blackout
   7. `B4`: Solarize Fold
   8. `C5`: 4×4 Mosaic Pixelate
@@ -122,9 +122,9 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 
 ### Talking Head Layers & Factory Presets
 **Talking Head** (Scene 8) is a bold, simple-graphics 5-layer broadcast scene running natively on FM-1 standalone and in full resolution in BBS. Controls follow the familiar composable layout (`K1–K5`), while layers render strictly back-to-front (**Backdrop → Host → Desk → Ad Screen → Atmosphere**):
-* **`K1` Host *(broad audio-reactive features)*:** `None` / News Anchor / Charlie Chaplin / Monster / Robot / Clown / Frog / Giant Baby / Ghost
+* **`K1` Host *(broad audio-reactive features)*:** `None` / News Anchor / Charlie / Monster / Robot / Clown / Frog / Giant Baby / Ghost
 * **`K2` Desk:** `None` / News Desk / DJ Booth / Synth Console / Podium / Bar Counter / Arcade Cabinet / Control Panel / Cauldron Altar
-* **`K3` Ad Screen *(chunky large pixels — over-the-shoulder CRT + lower ticker)*:** `None` / BUY NOW! / Breaking News / OBEY / Free Pizza / Call 555 / Test Pattern / Soda Pop / Vote Yes
+* **`K3` Ad Screen *(chunky large-pixel bottom broadcast banner)*:** `None` / BUY NOW! / Breaking News / OBEY / Free Pizza / Call 555 / Test Pattern / Soda Pop / Vote Yes
 * **`K4` Backdrop:** `None` / Velvet Curtain / Fire / Crowd / City Skyline / Sunburst Rays / Starfield / Brick Wall / Audio Wall
 * **`K5` Atmosphere:** `None` / Smoke / Wind & Leaves / Rain / Confetti / CRT Glitch / Spotlights / Snow / Camera Flashes
 * **`K6–K8`:** Animation Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**).
