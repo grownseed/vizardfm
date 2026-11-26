@@ -219,8 +219,10 @@ function toggleGraphicsOnly(force) {
 }
 
 const HUD_PANEL_SEL = '#topbar, .card, #fm1-deck, .modal:not(.hidden), .modal-docs:not(.hidden)';
+let hudHovered = false;
 
 function isHudHeldOpen() {
+  if (hudHovered) return true;
   if (document.querySelector('#topbar:hover, .card:hover, #fm1-deck:hover, .modal:not(.hidden):hover, .modal-docs:not(.hidden):hover')) {
     return true;
   }
@@ -231,6 +233,7 @@ function isHudHeldOpen() {
 function bumpHudActivity() {
   document.body.classList.remove('hud-idle');
   clearTimeout(hudIdleTimer);
+  if (isHudHeldOpen()) return;
   hudIdleTimer = setTimeout(() => {
     if (!isHudHeldOpen()) document.body.classList.add('hud-idle');
   }, 5000);
@@ -732,10 +735,17 @@ function initUi() {
   });
 
   window.addEventListener('resize', () => engine.resize());
-  window.addEventListener('pointermove', bumpHudActivity);
+  const updateHover = (e) => {
+    const t = e.target && e.target.nodeType === 1 ? e.target : null;
+    hudHovered = !!(t && t.closest(HUD_PANEL_SEL));
+    bumpHudActivity();
+  };
+  window.addEventListener('pointermove', updateHover, { passive: true });
+  window.addEventListener('mousemove', updateHover, { passive: true });
+  document.addEventListener('mouseleave', () => { hudHovered = false; bumpHudActivity(); });
   document.querySelectorAll('#topbar, .card, #fm1-deck, .modal, .modal-docs').forEach((el) => {
-    el.addEventListener('pointerenter', bumpHudActivity);
-    el.addEventListener('pointerleave', bumpHudActivity);
+    el.addEventListener('mouseenter', () => { hudHovered = true; bumpHudActivity(); });
+    el.addEventListener('mouseleave', () => { hudHovered = false; bumpHudActivity(); });
   });
 
   // Full conflict-free keyboard shortcut mapping matching FM-1 hardware controls
