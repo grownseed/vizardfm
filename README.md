@@ -86,13 +86,15 @@ make test-m3   # SPI flash store, pure-C QR code, sequential Wi-Fi/mDNS/DNS, HTT
 make test-m4   # Q15 fixed-point FFT, sync delay, standalone USB Host Mode 1, mode switching
 ```
 
-#### Live Local BBS Emulator
+#### Live Local BBS & Virtual FM-1 Hardware Bench
 
-Run Vizard locally on Linux and open the self-hosted gzipped BBS app in your browser:
+Run Vizard locally on Linux and test the real C firmware alongside the live self-hosted BBS app in your browser:
 
 ```bash
 ./build/vizard_host --port 8080
-# Open http://127.0.0.1:8080/ in Chrome/Edge
+# Split-screen Virtual FM-1 + BBS: http://127.0.0.1:8080/bench
+# Virtual FM-1 Hardware only:      http://127.0.0.1:8080/sim
+# BBS Web App only:                http://127.0.0.1:8080/
 ```
 
 ### Building & Flashing for M-VAVE FM-1 (JieLi AC7911B / `wl82`)

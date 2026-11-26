@@ -47,6 +47,11 @@ bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
 #include <sys/socket.h>
 #endif
 
+#ifdef FM1_TARGET_HOST
+#include "../platform/host/hal_host.h"
+#include "../platform/host/sim_page.h"
+#endif
+
 /* ---------- Minimal RFC 3174 SHA-1 + Base64 for RFC 6455 WebSocket Handshake ---------- */
 static inline uint32_t rol32(uint32_t v, int bits) {
     return (v << bits) | (v >> (32 - bits));
@@ -136,11 +141,34 @@ static bool send_all(int fd, const void *buf, size_t len) {
     size_t sent = 0;
     while (sent < len) {
         ssize_t n = send(fd, p + sent, len - sent, 0);
-        if (n <= 0) return false;
+        if (n < 0) {
+#ifndef FM1_TARGET_WL82
+            if (errno == EINTR) continue;
+#endif
+            return false;
+        }
+        if (n == 0) return false;
         sent += (size_t)n;
     }
     return true;
 }
+
+#ifdef FM1_TARGET_HOST
+static bool parse_query_int(const char *qs, const char *key, int *out) {
+    if (!qs || !key || !out) return false;
+    size_t klen = strlen(key);
+    const char *p = qs;
+    while (*p && *p != ' ' && *p != '\r' && *p != '\n') {
+        if (strncmp(p, key, klen) == 0 && p[klen] == '=') {
+            *out = atoi(p + klen + 1);
+            return true;
+        }
+        while (*p && *p != '&' && *p != ' ' && *p != '\r' && *p != '\n') p++;
+        if (*p == '&') p++;
+    }
+    return false;
+}
+#endif
 
 static void drop_client(net_client_t *c) {
     if (c->fd >= 0) close_fd(c->fd);
@@ -318,6 +346,90 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
         drop_client(c);
         return;
     }
+
+#ifdef FM1_TARGET_HOST
+    /* Host-only Virtual FM-1 Hardware Bench (/sim, /bench, /api/sim/frame, /api/sim/input) */
+    if (strncmp(req, "GET /sim ", 9) == 0 || strncmp(req, "GET /sim?", 9) == 0) {
+        size_t blen = sizeof(g_sim_page_html) - 1u;
+        char hdr[256];
+        int hlen = snprintf(hdr, sizeof(hdr),
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+            "Content-Length: %zu\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", blen);
+        send_all(c->fd, hdr, (size_t)hlen);
+        send_all(c->fd, g_sim_page_html, blen);
+        drop_client(c);
+        return;
+    }
+    if (strncmp(req, "GET /bench ", 11) == 0 || strncmp(req, "GET /bench?", 11) == 0) {
+        size_t blen = sizeof(g_sim_bench_html) - 1u;
+        char hdr[256];
+        int hlen = snprintf(hdr, sizeof(hdr),
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+            "Content-Length: %zu\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", blen);
+        send_all(c->fd, hdr, (size_t)hlen);
+        send_all(c->fd, g_sim_bench_html, blen);
+        drop_client(c);
+        return;
+    }
+    if (strncmp(req, "GET /api/sim/frame", 18) == 0) {
+        hal_host_state_t *hs = hal_host_state();
+        uint8_t meta[48];
+        memset(meta, 0, sizeof(meta));
+        meta[0] = hs->display_brightness;
+        meta[1] = hs->battery_pct;
+        meta[2] = (uint8_t)hs->wifi_state;
+        meta[3] = hs->dac_active ? 1u : 0u;
+        for (size_t i = 0; i < FM1_NUM_BUTTONS; i++) meta[4u + i] = (uint8_t)hs->button_leds[i];
+        for (size_t i = 0; i < FM1_NUM_KEYS; i++)    meta[18u + i] = hs->key_leds[i];
+        meta[45] = hs->next_input.master_pot;
+        size_t total = sizeof(meta) + sizeof(hs->framebuffer);
+        char hdr[256];
+        int hlen = snprintf(hdr, sizeof(hdr),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+            "Content-Length: %zu\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", total);
+        send_all(c->fd, hdr, (size_t)hlen);
+        send_all(c->fd, meta, sizeof(meta));
+        send_all(c->fd, hs->framebuffer, sizeof(hs->framebuffer));
+        drop_client(c);
+        return;
+    }
+    if (strncmp(req, "POST /api/sim/input", 19) == 0) {
+        const char *q = strchr(req, '?');
+        hal_host_state_t *hs = hal_host_state();
+        if (q) {
+            int idx = 0, val = 0;
+            if (parse_query_int(q + 1, "enc", &idx) && parse_query_int(q + 1, "d", &val)) {
+                if (idx >= 0 && idx < FM1_NUM_ENCODERS) {
+                    int next = (int)hs->next_input.encoder_delta[idx] + val;
+                    if (next > 127) next = 127;
+                    if (next < -127) next = -127;
+                    hs->next_input.encoder_delta[idx] = (int8_t)next;
+                }
+            }
+            if (parse_query_int(q + 1, "btn", &idx) && parse_query_int(q + 1, "v", &val)) {
+                if (idx >= 0 && idx < FM1_NUM_BUTTONS) {
+                    if (val) hs->next_input.buttons_state |= (uint16_t)(1u << idx);
+                    else     hs->next_input.buttons_state &= (uint16_t)~(1u << idx);
+                }
+            }
+            if (parse_query_int(q + 1, "key", &idx) && parse_query_int(q + 1, "v", &val)) {
+                if (idx >= 0 && idx < FM1_NUM_KEYS) {
+                    if (val) hs->next_input.keys_state |= (1u << idx);
+                    else     hs->next_input.keys_state &= ~(1u << idx);
+                }
+            }
+            if (parse_query_int(q + 1, "pot", &val)) {
+                if (val < 0) val = 0;
+                if (val > 255) val = 255;
+                hs->next_input.master_pot = (uint8_t)val;
+            }
+        }
+        const char *ok = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}";
+        send_all(c->fd, ok, strlen(ok));
+        drop_client(c);
+        return;
+    }
+#endif
 
     /* GET /api/status */
     if (strncmp(req, "GET /api/status", 15) == 0) {

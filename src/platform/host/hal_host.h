@@ -11,6 +11,7 @@ typedef struct {
     uint8_t          battery_pct;
     uint8_t          display_brightness;
     uint32_t         display_flushes;
+    uint16_t         framebuffer[VIZ_DISP_PIXELS];
     hal_input_state_t next_input;
     fm1_led_color_t  button_leds[FM1_NUM_BUTTONS];
     uint8_t          key_leds[FM1_NUM_KEYS];

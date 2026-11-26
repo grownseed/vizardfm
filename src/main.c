@@ -29,6 +29,7 @@ int fm1_viz_main(void) {
     return 0;
 }
 #else
+#include "platform/host/hal_host.h"
 #include <signal.h>
 static volatile sig_atomic_t g_keep_running = 1;
 static void on_sigint(int s) { (void)s; g_keep_running = 0; }
@@ -42,13 +43,17 @@ int main(int argc, char **argv) {
     }
 
     signal(SIGINT, on_sigint);
+    hal_host_state()->next_input.master_pot = 128;
     static fm1_viz_app_t s_app;
     if (!fm1_viz_app_init(&s_app, port, true)) {
         fprintf(stderr, "Failed to start Vizard host emulator on port %u\n", port);
         return 1;
     }
-    printf("Vizard Host Emulator running (mode=%d) — open http://127.0.0.1:%u/ in a browser (Ctrl-C to quit)\n",
-           (int)s_app.mode, s_app.net_srv.port);
+    printf("Vizard Host Emulator running (mode=%d) — Ctrl-C to quit\n"
+           "  Split Bench (FM-1 + BBS): http://127.0.0.1:%u/bench\n"
+           "  Virtual FM-1 Hardware:    http://127.0.0.1:%u/sim\n"
+           "  BBS Web App:              http://127.0.0.1:%u/\n",
+           (int)s_app.mode, s_app.net_srv.port, s_app.net_srv.port, s_app.net_srv.port);
 
     while (g_keep_running) {
         uint32_t t0 = hal_millis();

@@ -13,7 +13,11 @@
  * Serves gzipped BBS app directly from XIP flash (Content-Encoding: gzip).
  */
 
+#ifdef FM1_TARGET_HOST
+#define NET_MAX_WS_CLIENTS  8u
+#else
 #define NET_MAX_WS_CLIENTS  2u
+#endif
 #define NET_RX_BUF_SIZE     8192u
 
 typedef struct {

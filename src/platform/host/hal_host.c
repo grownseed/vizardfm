@@ -82,7 +82,18 @@ void hal_display_set_brightness(uint8_t level) {
 
 void hal_display_flush(const uint16_t *fb_rgb565, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
     ensure_init();
-    (void)fb_rgb565; (void)x; (void)y; (void)w; (void)h;
+    if (fb_rgb565 && w > 0 && h > 0) {
+        if (x == 0 && y == 0 && w == VIZ_DISP_WIDTH && h == VIZ_DISP_HEIGHT) {
+            memcpy(g_host.framebuffer, fb_rgb565, sizeof(g_host.framebuffer));
+        } else {
+            for (uint16_t r = 0; r < h && (uint32_t)(y + r) < VIZ_DISP_HEIGHT; r++) {
+                uint16_t cw = w;
+                if ((uint32_t)x + cw > VIZ_DISP_WIDTH) cw = (uint16_t)(VIZ_DISP_WIDTH - x);
+                size_t off = (size_t)(y + r) * VIZ_DISP_WIDTH + x;
+                memcpy(g_host.framebuffer + off, fb_rgb565 + off, (size_t)cw * sizeof(uint16_t));
+            }
+        }
+    }
     g_host.display_flushes++;
 }
 
