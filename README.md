@@ -4,7 +4,7 @@
 
 Plug a synth, groovebox, second FM-1, or computer audio into Vizard and every knob, button, and backlit key becomes an immediate, zero-menu-diving performance instrument for real-time visuals.
 
-![Vizard Browser-Based Sister (BBS) workspace showing Horizon World, live waveform monitor, and full FM-1 Control Deck](docs/screenshots/bbs-workspace.png)
+![Vizard Bench — Virtual M-VAVE FM-1 hardware (C firmware) running side-by-side with the Browser-Based Sister (BBS) workspace](docs/screenshots/bench-workspace.png)
 
 ---
 
@@ -23,9 +23,13 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 
 ### Screenshots
 
-| Horizon World (Graphics-Only 1080p/4K) | EYESY Orbit (Graphics-Only 1080p/4K) |
-| :---: | :---: |
-| ![Horizon World — Cloud Rider lightning, Giant Robots, Bird Flocks, Alien Mothership, and Liquid Mesh](docs/screenshots/bbs-horizon-world.png) | ![EYESY Orbit — audio-reactive orbiting geometry with trails](docs/screenshots/bbs-eyesy-orbit.png) |
+**Horizon World — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode** *(Cloud Rider lightning, Giant Robots, Bird Flocks, Alien Mothership, and Liquid Mesh)*:
+
+![Horizon World Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-horizon-world.png)
+
+**EYESY Orbit — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode:**
+
+![EYESY Orbit Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-eyesy-orbit.png)
 
 **Native 240×240 M-VAVE FM-1 Hardware TFT Renders** *(Horizon World Outrun, Horizon World Cloud/Alien, EYESY Orbit, Tek P31 Scope, Atari C240, DX7 Wireframe)*:
 
