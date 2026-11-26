@@ -11,7 +11,7 @@ import {
 } from '../bbs/src/mediabunny.js';
 import {
   HORIZON_FACTORY_PRESETS, HORIZON_THEMES, formatHorizonParam, randomizeHorizonParams,
-} from '../bbs/src/fmviz_world.js';
+} from '../bbs/src/scenes/horizon.js';
 import { BUILTIN_PALETTES } from '../bbs/src/renderer.js';
 
 // 1. Telemetry packet exact layout & CRC16

@@ -12,10 +12,20 @@ WL82_CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -Os -Isrc -DFM1_TARGET_WL82=1
 BUILD_DIR := build
 DIST_DIR  := $(BUILD_DIR)/dist
 
+SCENE_SRCS := \
+	src/viz/scenes/scene_eyesy.c \
+	src/viz/scenes/scene_scope.c \
+	src/viz/scenes/scene_atari.c \
+	src/viz/scenes/scene_lzx.c \
+	src/viz/scenes/scene_dx7.c \
+	src/viz/scenes/scene_horizon.c \
+	src/viz/scenes/scene_preview.c
+
 COMMON_SRCS := \
 	src/core/protocol.c \
 	src/viz/palettes.c \
 	src/viz/gfx.c \
+	$(SCENE_SRCS) \
 	src/viz/scenes.c \
 	src/viz/renderer.c \
 	src/ui/hw_ui.c \
@@ -50,7 +60,7 @@ $(BUILD_DIR):
 
 bbs: src/net/bbs_assets.h
 
-src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) docs/USER_GUIDE.md scripts/pack_bbs.py
+src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) $(wildcard bbs/src/scenes/*.js) docs/USER_GUIDE.md scripts/pack_bbs.py
 	python3 scripts/pack_bbs.py
 
 emulator: $(BUILD_DIR)/vizard_host

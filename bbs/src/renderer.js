@@ -1,8 +1,13 @@
-// Synchronized High-Resolution (1080p/4K) WebGL + Custom GLSL/Canvas2D Renderer
-// Mirrors all 5 C scenes + custom browser shaders + 60x60 indexed preview downsampler
+// Synchronized High-Resolution (1080p/4K) WebGL + Modular Scene Renderer
+// Orchestrates all scenes in ./scenes/ + custom GLSL shader + 60x60 TFT preview downsampler
 
 import { VIZ_FLAG, packRgb565 } from './protocol.js';
-import { HorizonWorldEngine } from './fmviz_world.js';
+import { drawEyesy } from './scenes/eyesy.js';
+import { drawScope } from './scenes/scope.js';
+import { drawAtari } from './scenes/atari.js';
+import { drawLzx } from './scenes/lzx.js';
+import { drawDx7 } from './scenes/dx7.js';
+import { HorizonWorldEngine } from './scenes/horizon.js';
 
 export const BUILTIN_PALETTES = [
   { name: 'DX7 Teal/Olive', stops: [[10, 14, 12], [22, 52, 46], [36, 128, 114], [134, 166, 92], [230, 240, 195]] },
@@ -202,11 +207,12 @@ export class VizEngine {
 
     const trails = !!(state.flags & VIZ_FLAG.FX_TRAILS) || !!(state.stingers & (1 << 11));
 
+    const palCss = (t, a = 1) => paletteToCss(pal, t, a);
     if (state.sceneId === 6 && this.gl && this.glProg) {
       this.renderCustomGlsl(bands, rms, beat, params, timeSec);
       ctx.drawImage(this.glCanvas, 0, 0, W, H);
     } else if (state.sceneId === 5) {
-      this.horizon.render(ctx, W, H, (t) => paletteToCss(pal, t, 1), state, bands, beat, state.params, timeSec);
+      this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec);
     } else {
       // Background fade / trails
       if (trails) {
@@ -214,16 +220,16 @@ export class VizEngine {
         ctx.fillStyle = `rgba(0,0,0,${fade})`;
         ctx.fillRect(0, 0, W, H);
       } else {
-        ctx.fillStyle = paletteToCss(pal, 0, 1);
+        ctx.fillStyle = palCss(0, 1);
         ctx.fillRect(0, 0, W, H);
       }
 
       switch (state.sceneId % 5) {
-        case 0: this.drawEyesy(ctx, W, H, pal, bands, energy, beat, params, timeSec, trails); break;
-        case 1: this.drawScope(ctx, W, H, pal, bands, energy, beat, params, timeSec); break;
-        case 2: this.drawAtari(ctx, W, H, pal, bands, energy, beat, params, timeSec); break;
-        case 3: this.drawLzx(ctx, W, H, pal, bands, energy, beat, params, timeSec); break;
-        case 4: this.drawDx7(ctx, W, H, pal, bands, energy, beat, params, timeSec); break;
+        case 0: drawEyesy(ctx, W, H, palCss, bands, energy, beat, params, timeSec, trails, this.canvas); break;
+        case 1: drawScope(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
+        case 2: drawAtari(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
+        case 3: drawLzx(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
+        case 4: drawDx7(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
       }
     }
 
@@ -260,191 +266,6 @@ export class VizEngine {
     gl.uniform1fv(u('u_bands'), new Float32Array(bands));
     for (let i = 0; i < 8; i++) gl.uniform1f(u(`u_knob${i + 1}`), params[i]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-
-  drawEyesy(ctx, W, H, pal, bands, energy, beat, p, t, trails) {
-    const cx = W / 2, cy = H / 2, S = Math.min(W, H);
-    if (trails && p[4] > 0.05) {
-      // Subtle feedback zoom burst driven by K5 (Zoom) and music energy
-      const z = 0.006 + p[4] * 0.022 + energy * 0.015;
-      ctx.save();
-      ctx.globalAlpha = 0.88;
-      ctx.drawImage(this.canvas, W * z, H * z, W * (1 - z * 2), H * (1 - z * 2), 0, 0, W, H);
-      ctx.restore();
-    }
-    const count = 3 + Math.floor(p[0] * 8);
-    const baseR = S * (0.1 + p[1] * 0.24);
-    const spin = t * (0.5 + p[2] * 3.0 + energy * 0.6);
-    const pts = [];
-    ctx.lineWidth = Math.max(2, S * (0.004 + energy * 0.004));
-    for (let i = 0; i < count; i++) {
-      const b = bands[Math.floor((i * 16) / count)];
-      const a = spin + (i * Math.PI * 2) / count;
-      const orb = baseR * (0.42 + b * 1.15 + beat * 0.25);
-      const x = cx + Math.cos(a) * orb;
-      const y = cy + Math.sin(a) * orb;
-      const r = S * (0.018 + b * (0.055 + p[5] * 0.1) + beat * 0.02);
-      pts.push([x, y, b]);
-      const col = paletteToCss(pal, (i / count + p[6] + b * 0.45) % 1, 0.96);
-      ctx.strokeStyle = col;
-      ctx.beginPath();
-      if (p[7] < 0.33) {
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-      } else if (p[7] < 0.66) {
-        ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-      } else {
-        ctx.rect(x - r, y - r, r * 2, r * 2);
-      }
-      ctx.stroke();
-      if (b > 0.45 || beat > 0.35) {
-        ctx.fillStyle = paletteToCss(pal, (i / count + 0.5) % 1, 0.22 + b * 0.35);
-        ctx.fill();
-      }
-    }
-    // Center energy core + connecting polygon web
-    const coreR = S * (0.02 + energy * 0.08 + beat * 0.04);
-    ctx.strokeStyle = paletteToCss(pal, 0.92, 0.85);
-    ctx.beginPath(); ctx.arc(cx, cy, coreR, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-    ctx.closePath();
-    ctx.strokeStyle = paletteToCss(pal, 0.72 + energy * 0.25, 0.72);
-    ctx.stroke();
-  }
-
-  drawScope(ctx, W, H, pal, bands, energy, beat, p, t) {
-    const cx = W / 2, cy = H / 2, S = Math.min(W, H);
-    // Subtle CRT graticule
-    ctx.strokeStyle = paletteToCss(pal, 0.28, 0.25);
-    ctx.lineWidth = 1;
-    const step = S / 10;
-    for (let x = cx % step; x < W; x += step) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-    }
-    for (let y = cy % step; y < H; y += step) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    }
-
-    const fx = 1 + Math.floor(p[0] * 7);
-    const fy = 1 + Math.floor(p[1] * 7);
-    const ph = p[2] * Math.PI * 2 + t * (0.6 + p[4] * 3.0);
-    const amp = S * (0.2 + energy * 0.26);
-
-    ctx.save();
-    ctx.shadowBlur = 14 + p[6] * 24;
-    ctx.shadowColor = paletteToCss(pal, 0.85, 0.9);
-    ctx.strokeStyle = paletteToCss(pal, 0.96, 1);
-    ctx.lineWidth = Math.max(2, S * 0.0045 + beat * 2);
-    ctx.beginPath();
-    const N = 240;
-    for (let i = 0; i <= N; i++) {
-      const u = (i / N) * Math.PI * 2;
-      const bLo = bands[i & 7], bHi = bands[8 + (i & 7)];
-      const x = cx + Math.sin(u * fx + ph + bLo * p[5] * 2.5) * amp;
-      const y = cy + Math.sin(u * fy + bHi * p[5] * 2.5) * amp;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  drawAtari(ctx, W, H, pal, bands, energy, beat, p, t) {
-    const cx = W / 2, cy = H / 2, S = Math.min(W, H);
-    const ax = 0.5 + p[0], ay = 0.5 + p[1];
-    const rings = 6 + Math.floor(p[2] * 8);
-    ctx.lineWidth = Math.max(2, S * (0.005 + p[6] * 0.008));
-
-    const satOff = S * (0.14 + energy * 0.18);
-    const satR = S * (0.04 + bands[12] * 0.09);
-    ctx.strokeStyle = paletteToCss(pal, (0.5 + t * 0.2) % 1, 0.9);
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const sx = cx + dx * satOff, sy = cy + dy * satOff;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy - satR); ctx.lineTo(sx + satR, sy); ctx.lineTo(sx, sy + satR); ctx.lineTo(sx - satR, sy);
-      ctx.closePath(); ctx.stroke();
-    }
-
-    for (let i = 0; i < rings; i++) {
-      const b = bands[Math.floor((i * 16) / rings)];
-      const r = S * (0.04 + (i / rings) * 0.42 + b * 0.08 + beat * 0.04);
-      const rx = r * ax, ry = r * ay;
-      ctx.strokeStyle = paletteToCss(pal, (i / rings + t * (0.2 + p[4]) + b * 0.3) % 1, 0.95);
-      ctx.beginPath();
-      if ((i & 1) === 0 || p[5] < 0.5) {
-        ctx.moveTo(cx, cy - ry); ctx.lineTo(cx + rx, cy); ctx.lineTo(cx, cy + ry); ctx.lineTo(cx - rx, cy);
-        ctx.closePath();
-      } else {
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      }
-      ctx.stroke();
-    }
-  }
-
-  drawLzx(ctx, W, H, pal, bands, energy, beat, p, t) {
-    const rows = 48;
-    const rh = Math.ceil(H / rows);
-    const warp = (0.02 + p[0] * 0.2) * W;
-    const vfreq = 0.12 + p[1] * 0.45;
-    const poster = 3 + Math.floor(p[2] * 7);
-    for (let y = 0; y < rows; y++) {
-      const b = bands[Math.floor((y * 16) / rows)];
-      const shift = Math.sin(y * vfreq + t * (2 + p[5] * 6)) * warp * (0.4 + b);
-      const segs = 12;
-      const sw = Math.ceil(W / segs);
-      for (let x = 0; x < segs; x++) {
-        const phase = ((x / segs) * (1 + p[6] * 3) + y / rows + t * 0.4 + shift / W) % 1;
-        const tri = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-        const luma = Math.min(1, tri * 0.65 + b * 0.45 + energy * 0.2);
-        const quant = Math.floor(luma * poster) / poster;
-        ctx.fillStyle = paletteToCss(pal, quant, 0.9);
-        const tear = (beat > 0.55 && (y & 1)) ? beat * 40 : 0;
-        ctx.fillRect(x * sw + tear, y * rh, sw + 2, rh + 1);
-      }
-    }
-  }
-
-  drawDx7(ctx, W, H, pal, bands, energy, beat, p, t) {
-    const cx = W / 2, S = Math.min(W, H);
-    // Perspective horizon grid
-    const horizon = H * 0.72;
-    ctx.strokeStyle = paletteToCss(pal, 0.3, 0.35);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, horizon); ctx.lineTo(W, horizon);
-    for (let gx = -6; gx <= 6; gx++) {
-      ctx.moveTo(cx + gx * S * 0.06, horizon);
-      ctx.lineTo(cx + gx * S * 0.28, H);
-    }
-    ctx.stroke();
-
-    const ratio = 1 + Math.floor(p[0] * 7);
-    const modIdx = 0.5 + p[1] * 6.0;
-    const tilt = (p[2] - 0.5) * H * 0.14;
-    const spread = 0.032 + p[5] * 0.048;
-    const depthGain = 0.7 + p[6] * 0.9;
-    const slices = 9;
-    const pts = 80;
-    ctx.save();
-    ctx.shadowBlur = p[7] * 16;
-    for (let z = slices - 1; z >= 0; z--) {
-      const b = bands[(z * 2) & 15];
-      const depth = 1 - z * 0.085;
-      const baseY = H * 0.66 - z * (H * spread) + tilt * (z / slices);
-      const strokeCol = paletteToCss(pal, 0.95 - z * 0.08, 0.92);
-      ctx.strokeStyle = strokeCol;
-      ctx.shadowColor = strokeCol;
-      ctx.lineWidth = Math.max(1.5, (1 - z / slices) * (2.6 + p[7] * 1.4));
-      ctx.beginPath();
-      for (let i = 0; i < pts; i++) {
-        const u = (i / (pts - 1)) * Math.PI * 4 + t * (1 + p[4] * 4) + z * 0.4;
-        const fm = Math.sin(u + Math.sin(u * ratio) * modIdx);
-        const x = cx + ((i / (pts - 1) - 0.5) * W * 0.85) * depth;
-        const y = baseY - fm * (H * (0.04 + b * 0.12 + energy * 0.04) * depthGain) * depth;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   applyStingers(ctx, W, H, pal, mask) {

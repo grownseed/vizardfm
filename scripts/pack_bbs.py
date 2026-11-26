@@ -21,7 +21,12 @@ OUT_H = os.path.join(ROOT, "src", "net", "bbs_assets.h")
 MODULES = [
     "protocol.js",
     "mediabunny.js",
-    "fmviz_world.js",
+    "scenes/eyesy.js",
+    "scenes/scope.js",
+    "scenes/atari.js",
+    "scenes/lzx.js",
+    "scenes/dx7.js",
+    "scenes/horizon.js",
     "renderer.js",
     "io.js",
     "app.js",

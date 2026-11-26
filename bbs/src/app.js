@@ -6,7 +6,7 @@ import { CTRL_SUBTYPE, VIZ_FLAG, packRgb565 } from './protocol.js';
 import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
-import { HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams } from './fmviz_world.js';
+import { HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams } from './scenes/horizon.js';
 import { AudioHub, Fm1Transport } from './io.js';
 import {
   Output, Mp4OutputFormat, CanvasSource, AudioSampleSource,

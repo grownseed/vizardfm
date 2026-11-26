@@ -3,7 +3,7 @@
 // diversified & densified sky/landscape/background layers, 16 cohesive + colorful themes,
 // 7 visualizers + None (using real waveform/FFT), smooth layer crossfades, zero dependencies.
 
-import { VIZ_FLAG } from './protocol.js';
+import { VIZ_FLAG } from '../protocol.js';
 
 export const HORIZON_PHOSPHOR = [
   '#a5f1d2', // 0: Mint phosphor
