@@ -33,6 +33,9 @@ typedef struct {
 typedef struct {
     int      fd;
     bool     is_ws;
+#ifdef FM1_TARGET_HOST
+    bool     is_sim_ws;
+#endif
     size_t   rx_len;
     uint8_t  rx_buf[NET_RX_BUF_SIZE];
 } net_client_t;

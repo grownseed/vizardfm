@@ -43,6 +43,7 @@ bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #endif
@@ -168,12 +169,71 @@ static bool parse_query_int(const char *qs, const char *key, int *out) {
     }
     return false;
 }
+
+static void apply_sim_input_query(const char *q) {
+    if (!q) return;
+    hal_host_state_t *hs = hal_host_state();
+    int idx = 0, val = 0;
+    if (parse_query_int(q, "enc", &idx) && parse_query_int(q, "d", &val)) {
+        if (idx >= 0 && idx < FM1_NUM_ENCODERS) {
+            int next = (int)hs->next_input.encoder_delta[idx] + val;
+            if (next > 127) next = 127;
+            if (next < -127) next = -127;
+            hs->next_input.encoder_delta[idx] = (int8_t)next;
+        }
+    }
+    if (parse_query_int(q, "btn", &idx) && parse_query_int(q, "v", &val)) {
+        if (idx >= 0 && idx < FM1_NUM_BUTTONS) {
+            if (val) hs->next_input.buttons_state |= (uint16_t)(1u << idx);
+            else     hs->next_input.buttons_state &= (uint16_t)~(1u << idx);
+        }
+    }
+    if (parse_query_int(q, "key", &idx) && parse_query_int(q, "v", &val)) {
+        if (idx >= 0 && idx < FM1_NUM_KEYS) {
+            if (val) hs->next_input.keys_state |= (1u << idx);
+            else     hs->next_input.keys_state &= ~(1u << idx);
+        }
+    }
+    if (parse_query_int(q, "pot", &val)) {
+        if (val < 0) val = 0;
+        if (val > 255) val = 255;
+        hs->next_input.master_pot = (uint8_t)val;
+    }
+}
+
+static void fill_sim_meta(uint8_t meta[48], const hal_host_state_t *hs) {
+    memset(meta, 0, 48);
+    meta[0] = hs->display_brightness;
+    meta[1] = hs->battery_pct;
+    meta[2] = (uint8_t)hs->wifi_state;
+    meta[3] = hs->dac_active ? 1u : 0u;
+    for (size_t i = 0; i < FM1_NUM_BUTTONS; i++) meta[4u + i] = (uint8_t)hs->button_leds[i];
+    for (size_t i = 0; i < FM1_NUM_KEYS; i++)    meta[18u + i] = hs->key_leds[i];
+    meta[45] = hs->next_input.master_pot;
+}
+
+static bool send_sim_ws_frame(int fd) {
+    hal_host_state_t *hs = hal_host_state();
+    uint8_t meta[48];
+    fill_sim_meta(meta, hs);
+    uint64_t total = (uint64_t)(sizeof(meta) + sizeof(hs->framebuffer));
+    uint8_t hdr[10];
+    hdr[0] = 0x82u; /* FIN + Binary */
+    hdr[1] = 127u;  /* 64-bit extended length (115248 > 65535) */
+    for (int i = 0; i < 8; i++) hdr[2 + i] = (uint8_t)(total >> ((7 - i) * 8));
+    return send_all(fd, hdr, sizeof(hdr)) &&
+           send_all(fd, meta, sizeof(meta)) &&
+           send_all(fd, hs->framebuffer, sizeof(hs->framebuffer));
+}
 #endif
 
 static void drop_client(net_client_t *c) {
     if (c->fd >= 0) close_fd(c->fd);
     c->fd = -1;
     c->is_ws = false;
+#ifdef FM1_TARGET_HOST
+    c->is_sim_ws = false;
+#endif
     c->rx_len = 0;
 }
 
@@ -267,6 +327,22 @@ static void handle_ws_frames(net_server_t *srv, net_client_t *c) {
             uint8_t pong[2] = { 0x8Au, 0x00u };
             send_all(c->fd, pong, 2);
         } else if (opcode == 0x2u || opcode == 0x1u) { /* Binary or Text */
+#ifdef FM1_TARGET_HOST
+            if (c->is_sim_ws) {
+                if (plen == 1u && payload[0] == 'F') {
+                    if (!send_sim_ws_frame(c->fd)) {
+                        drop_client(c);
+                        return;
+                    }
+                } else if (plen > 0u) {
+                    char qbuf[128];
+                    size_t ql = (plen < sizeof(qbuf) - 1u) ? plen : (sizeof(qbuf) - 1u);
+                    memcpy(qbuf, payload, ql);
+                    qbuf[ql] = '\0';
+                    apply_sim_input_query(qbuf);
+                }
+            } else
+#endif
             dispatch_ws_payload(srv, payload, plen);
         }
 
@@ -286,8 +362,14 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
 
     srv->http_requests++;
 
-    /* Check RFC 6455 WebSocket Upgrade on /ws */
-    if (strncmp(req, "GET /ws", 7) == 0 && strstr(req, "Sec-WebSocket-Key:")) {
+    /* Check RFC 6455 WebSocket Upgrade on /ws (or host-only /ws-sim) */
+    bool is_bbs_ws = (strncmp(req, "GET /ws ", 8) == 0 || strncmp(req, "GET /ws?", 8) == 0);
+#ifdef FM1_TARGET_HOST
+    bool is_sim_ws = (strncmp(req, "GET /ws-sim", 11) == 0);
+#else
+    bool is_sim_ws = false;
+#endif
+    if ((is_bbs_ws || is_sim_ws) && strstr(req, "Sec-WebSocket-Key:")) {
         const char *k = strstr(req, "Sec-WebSocket-Key:") + 18;
         while (*k == ' ') k++;
         char key[64];
@@ -308,6 +390,9 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
             "Sec-WebSocket-Accept: %s\r\n\r\n", accept);
         send_all(c->fd, resp, (size_t)rlen);
         c->is_ws = true;
+#ifdef FM1_TARGET_HOST
+        c->is_sim_ws = is_sim_ws;
+#endif
 
         size_t consumed = (size_t)((hdr_end + 4) - req);
         if (consumed < c->rx_len) {
@@ -374,14 +459,7 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
     if (strncmp(req, "GET /api/sim/frame", 18) == 0) {
         hal_host_state_t *hs = hal_host_state();
         uint8_t meta[48];
-        memset(meta, 0, sizeof(meta));
-        meta[0] = hs->display_brightness;
-        meta[1] = hs->battery_pct;
-        meta[2] = (uint8_t)hs->wifi_state;
-        meta[3] = hs->dac_active ? 1u : 0u;
-        for (size_t i = 0; i < FM1_NUM_BUTTONS; i++) meta[4u + i] = (uint8_t)hs->button_leds[i];
-        for (size_t i = 0; i < FM1_NUM_KEYS; i++)    meta[18u + i] = hs->key_leds[i];
-        meta[45] = hs->next_input.master_pot;
+        fill_sim_meta(meta, hs);
         size_t total = sizeof(meta) + sizeof(hs->framebuffer);
         char hdr[256];
         int hlen = snprintf(hdr, sizeof(hdr),
@@ -395,35 +473,7 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
     }
     if (strncmp(req, "POST /api/sim/input", 19) == 0) {
         const char *q = strchr(req, '?');
-        hal_host_state_t *hs = hal_host_state();
-        if (q) {
-            int idx = 0, val = 0;
-            if (parse_query_int(q + 1, "enc", &idx) && parse_query_int(q + 1, "d", &val)) {
-                if (idx >= 0 && idx < FM1_NUM_ENCODERS) {
-                    int next = (int)hs->next_input.encoder_delta[idx] + val;
-                    if (next > 127) next = 127;
-                    if (next < -127) next = -127;
-                    hs->next_input.encoder_delta[idx] = (int8_t)next;
-                }
-            }
-            if (parse_query_int(q + 1, "btn", &idx) && parse_query_int(q + 1, "v", &val)) {
-                if (idx >= 0 && idx < FM1_NUM_BUTTONS) {
-                    if (val) hs->next_input.buttons_state |= (uint16_t)(1u << idx);
-                    else     hs->next_input.buttons_state &= (uint16_t)~(1u << idx);
-                }
-            }
-            if (parse_query_int(q + 1, "key", &idx) && parse_query_int(q + 1, "v", &val)) {
-                if (idx >= 0 && idx < FM1_NUM_KEYS) {
-                    if (val) hs->next_input.keys_state |= (1u << idx);
-                    else     hs->next_input.keys_state &= ~(1u << idx);
-                }
-            }
-            if (parse_query_int(q + 1, "pot", &val)) {
-                if (val < 0) val = 0;
-                if (val > 255) val = 255;
-                hs->next_input.master_pot = (uint8_t)val;
-            }
-        }
+        if (q) apply_sim_input_query(q + 1);
         const char *ok = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}";
         send_all(c->fd, ok, strlen(ok));
         drop_client(c);
@@ -534,58 +584,68 @@ void net_server_stop(net_server_t *srv) {
 void net_server_poll(net_server_t *srv, uint32_t timeout_ms) {
     if (!srv || !srv->running || srv->listen_fd < 0) return;
 
-    fd_set rfds;
-    FD_ZERO(&rfds);
-    FD_SET(srv->listen_fd, &rfds);
-    int maxfd = srv->listen_fd;
+    for (int iter = 0; iter < 16; iter++) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(srv->listen_fd, &rfds);
+        int maxfd = srv->listen_fd;
 
-    for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
-        if (srv->clients[i].fd >= 0) {
-            FD_SET(srv->clients[i].fd, &rfds);
-            if (srv->clients[i].fd > maxfd) maxfd = srv->clients[i].fd;
+        for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
+            if (srv->clients[i].fd >= 0) {
+                FD_SET(srv->clients[i].fd, &rfds);
+                if (srv->clients[i].fd > maxfd) maxfd = srv->clients[i].fd;
+            }
         }
-    }
 
-    struct timeval tv;
-    tv.tv_sec = (long)(timeout_ms / 1000u);
-    tv.tv_usec = (long)((timeout_ms % 1000u) * 1000u);
+        uint32_t wait = (iter == 0) ? timeout_ms : 0u;
+        struct timeval tv;
+        tv.tv_sec = (long)(wait / 1000u);
+        tv.tv_usec = (long)((wait % 1000u) * 1000u);
 
-    int ready = select(maxfd + 1, &rfds, NULL, NULL, &tv);
-    if (ready <= 0) return;
+        int ready = select(maxfd + 1, &rfds, NULL, NULL, &tv);
+        if (ready <= 0) return;
 
-    if (FD_ISSET(srv->listen_fd, &rfds)) {
-        int cfd = accept(srv->listen_fd, NULL, NULL);
-        if (cfd >= 0) {
-            bool placed = false;
-            for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
-                if (srv->clients[i].fd < 0) {
-                    srv->clients[i].fd = cfd;
-                    srv->clients[i].is_ws = false;
-                    srv->clients[i].rx_len = 0;
-                    placed = true;
-                    break;
+        if (FD_ISSET(srv->listen_fd, &rfds)) {
+            int cfd = accept(srv->listen_fd, NULL, NULL);
+            if (cfd >= 0) {
+#ifndef FM1_TARGET_WL82
+                int one = 1;
+                setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+#endif
+                bool placed = false;
+                for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
+                    if (srv->clients[i].fd < 0) {
+                        srv->clients[i].fd = cfd;
+                        srv->clients[i].is_ws = false;
+#ifdef FM1_TARGET_HOST
+                        srv->clients[i].is_sim_ws = false;
+#endif
+                        srv->clients[i].rx_len = 0;
+                        placed = true;
+                        break;
+                    }
                 }
+                if (!placed) close_fd(cfd);
             }
-            if (!placed) close_fd(cfd);
         }
-    }
 
-    for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
-        net_client_t *c = &srv->clients[i];
-        if (c->fd >= 0 && FD_ISSET(c->fd, &rfds)) {
-            size_t avail = NET_RX_BUF_SIZE - 1u - c->rx_len;
-            if (avail == 0) {
-                drop_client(c);
-                continue;
+        for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
+            net_client_t *c = &srv->clients[i];
+            if (c->fd >= 0 && FD_ISSET(c->fd, &rfds)) {
+                size_t avail = NET_RX_BUF_SIZE - 1u - c->rx_len;
+                if (avail == 0) {
+                    drop_client(c);
+                    continue;
+                }
+                ssize_t n = recv(c->fd, c->rx_buf + c->rx_len, avail, 0);
+                if (n <= 0) {
+                    drop_client(c);
+                    continue;
+                }
+                c->rx_len += (size_t)n;
+                if (c->is_ws) handle_ws_frames(srv, c);
+                else          handle_http_request(srv, c);
             }
-            ssize_t n = recv(c->fd, c->rx_buf + c->rx_len, avail, 0);
-            if (n <= 0) {
-                drop_client(c);
-                continue;
-            }
-            c->rx_len += (size_t)n;
-            if (c->is_ws) handle_ws_frames(srv, c);
-            else          handle_http_request(srv, c);
         }
     }
 }
@@ -599,7 +659,11 @@ bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
 
     bool sent_any = false;
     for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
-        if (srv->clients[i].fd >= 0 && srv->clients[i].is_ws) {
+        if (srv->clients[i].fd >= 0 && srv->clients[i].is_ws
+#ifdef FM1_TARGET_HOST
+            && !srv->clients[i].is_sim_ws
+#endif
+        ) {
             if (send_all(srv->clients[i].fd, frame, sizeof(frame))) {
                 srv->ws_tx_frames++;
                 sent_any = true;
