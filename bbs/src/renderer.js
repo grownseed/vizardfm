@@ -5,18 +5,18 @@ import { VIZ_FLAG, packRgb565 } from './protocol.js';
 import { HorizonWorldEngine } from './fmviz_world.js';
 
 export const BUILTIN_PALETTES = [
-  { name: 'DX7 Teal/Olive',  stops: [[10,14,12],[22,52,46],[36,128,114],[134,166,92],[230,240,195]] },
-  { name: 'P31 Phosphor',    stops: [[2,10,4],[6,52,18],[24,158,64],[90,245,130],[225,255,232]] },
-  { name: 'Amber CRT',       stops: [[12,6,0],[68,26,2],[180,84,8],[255,176,32],[255,240,180]] },
-  { name: 'Cyber Magenta',   stops: [[10,4,22],[72,12,118],[216,30,168],[48,224,255],[250,244,255]] },
-  { name: 'Monochrome',      stops: [[0,0,0],[56,56,56],[136,136,136],[210,210,210],[255,255,255]] },
-  { name: 'Miami Sunset',    stops: [[18,6,34],[168,24,118],[255,74,110],[255,190,64],[100,248,255]] },
-  { name: 'Acid Rainbow',    stops: [[10,8,24],[255,36,120],[255,214,24],[36,245,142],[68,160,255]] },
-  { name: 'Electric Citrus', stops: [[6,20,16],[20,156,96],[168,242,40],[255,214,28],[255,96,36]] },
-  { name: 'Vaporwave',       stops: [[16,10,36],[120,64,230],[255,105,210],[92,236,255],[255,244,185]] },
-  { name: 'Solar Flare',     stops: [[16,4,8],[150,18,28],[255,86,16],[255,212,48],[255,252,224]] },
-  { name: 'Bioluminescent',  stops: [[4,10,24],[18,74,178],[18,214,220],[122,255,156],[238,255,250]] },
-  { name: 'Sakura Pop',      stops: [[24,8,28],[204,48,128],[255,138,188],[146,242,216],[255,246,250]] },
+  { name: 'DX7 Teal/Olive', stops: [[10, 14, 12], [22, 52, 46], [36, 128, 114], [134, 166, 92], [230, 240, 195]] },
+  { name: 'P31 Phosphor', stops: [[2, 10, 4], [6, 52, 18], [24, 158, 64], [90, 245, 130], [225, 255, 232]] },
+  { name: 'Amber CRT', stops: [[12, 6, 0], [68, 26, 2], [180, 84, 8], [255, 176, 32], [255, 240, 180]] },
+  { name: 'Cyber Magenta', stops: [[10, 4, 22], [72, 12, 118], [216, 30, 168], [48, 224, 255], [250, 244, 255]] },
+  { name: 'Monochrome', stops: [[0, 0, 0], [56, 56, 56], [136, 136, 136], [210, 210, 210], [255, 255, 255]] },
+  { name: 'Miami Sunset', stops: [[18, 6, 34], [168, 24, 118], [255, 74, 110], [255, 190, 64], [100, 248, 255]] },
+  { name: 'Acid Rainbow', stops: [[10, 8, 24], [255, 36, 120], [255, 214, 24], [36, 245, 142], [68, 160, 255]] },
+  { name: 'Electric Citrus', stops: [[6, 20, 16], [20, 156, 96], [168, 242, 40], [255, 214, 28], [255, 96, 36]] },
+  { name: 'Vaporwave', stops: [[16, 10, 36], [120, 64, 230], [255, 105, 210], [92, 236, 255], [255, 244, 185]] },
+  { name: 'Solar Flare', stops: [[16, 4, 8], [150, 18, 28], [255, 86, 16], [255, 212, 48], [255, 252, 224]] },
+  { name: 'Bioluminescent', stops: [[4, 10, 24], [18, 74, 178], [18, 214, 220], [122, 255, 156], [238, 255, 250]] },
+  { name: 'Sakura Pop', stops: [[24, 8, 28], [204, 48, 128], [255, 138, 188], [146, 242, 216], [255, 246, 250]] },
 ];
 
 export const SCENE_NAMES = [
@@ -40,21 +40,21 @@ export const SCENE_PARAM_LABELS = [
 ];
 
 export const STINGER_DEFS = [
-  { name: 'Invert',  note: 'F4',  key: 'Q' },
-  { name: 'Flash',   note: 'F#4', key: 'W' },
-  { name: 'Zoom',    note: 'G4',  key: 'E' },
-  { name: 'Glitch',  note: 'G#4', key: 'R' },
-  { name: 'Spin',    note: 'A4',  key: 'T' },
-  { name: 'Strobe',  note: 'A#4', key: 'Y' },
-  { name: 'Solar',   note: 'B4',  key: 'U' },
-  { name: 'Mosaic',  note: 'C5',  key: 'I' },
-  { name: 'RGB',     note: 'C#5', key: 'A' },
-  { name: 'Mir X',   note: 'D5',  key: 'S' },
-  { name: 'Mir Y',   note: 'D#5', key: 'D' },
-  { name: 'Smear',   note: 'E5',  key: 'F' },
-  { name: 'Noise',   note: 'F5',  key: 'G' },
-  { name: 'Hue',     note: 'F#5', key: 'H' },
-  { name: 'Drop',    note: 'G5',  key: 'J' },
+  { name: 'Invert', note: 'F4', key: 'Q' },
+  { name: 'Flash', note: 'F#4', key: 'W' },
+  { name: 'Zoom', note: 'G4', key: 'E' },
+  { name: 'Glitch', note: 'G#4', key: 'R' },
+  { name: 'Spin', note: 'A4', key: 'T' },
+  { name: 'Strobe', note: 'A#4', key: 'Y' },
+  { name: 'Solar', note: 'B4', key: 'U' },
+  { name: 'Mosaic', note: 'C5', key: 'I' },
+  { name: 'RGB', note: 'C#5', key: 'A' },
+  { name: 'Mir X', note: 'D5', key: 'S' },
+  { name: 'Mir Y', note: 'D#5', key: 'D' },
+  { name: 'Smear', note: 'E5', key: 'F' },
+  { name: 'Noise', note: 'F5', key: 'G' },
+  { name: 'Hue', note: 'F#5', key: 'H' },
+  { name: 'Drop', note: 'G5', key: 'J' },
 ];
 
 export const DEFAULT_CUSTOM_GLSL = `precision highp float;
@@ -166,7 +166,7 @@ export class VizEngine {
       this.glProg = prog;
       const buf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, 'a_pos');
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
@@ -357,7 +357,7 @@ export class VizEngine {
     const satOff = S * (0.14 + energy * 0.18);
     const satR = S * (0.04 + bands[12] * 0.09);
     ctx.strokeStyle = paletteToCss(pal, (0.5 + t * 0.2) % 1, 0.9);
-    for (const [dx, dy] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const sx = cx + dx * satOff, sy = cy + dy * satOff;
       ctx.beginPath();
       ctx.moveTo(sx, sy - satR); ctx.lineTo(sx + satR, sy); ctx.lineTo(sx, sy + satR); ctx.lineTo(sx - satR, sy);
