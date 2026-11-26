@@ -626,7 +626,8 @@ export class Fm1Transport {
   emitCtrlDedup(evt) {
     if (evt.subtype === CTRL_SUBTYPE.GRAPHICS_ONLY || evt.subtype === CTRL_SUBTYPE.TAP_TEMPO) {
       const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-      if (now - (this.lastToggleMs[evt.subtype] || 0) < 50) return;
+      const prev = this.lastToggleMs[evt.subtype];
+      if (prev !== undefined && (now - prev) < 50) return;
       this.lastToggleMs[evt.subtype] = now;
     }
     this.onCtrlEvent(evt);
