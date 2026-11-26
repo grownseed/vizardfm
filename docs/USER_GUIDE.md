@@ -36,8 +36,8 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 ### Encoders & Master Pot
 | Control | Action |
 | :--- | :--- |
-| **`PRESETS`** | Cycle active visual scene (`1–5` built-in + `6` BBS Custom Shader preview) |
-| **`ALGORITHM`** | Cycle color palette (*DX7 Teal/Olive*, *P31 Phosphor*, *Amber CRT*, *Cyber Magenta*, *Monochrome*, + user palettes) |
+| **`PRESETS`** | Cycle active visual scene (`1–6` built-in + `7` BBS Custom Shader preview) |
+| **`ALGORITHM`** | Cycle color palette (`12` built-in including *Miami Sunset, Acid Rainbow, Electric Citrus, Vaporwave, Solar Flare, Bioluminescent, Sakura Pop* + user palettes) |
 | **`SELECT`** | Toggle between Knob Page 1 (`K1–K4`) and Knob Page 2 (`K5–K8`) |
 | **`KNOB 1–4`** | Adjust the 4 parameters on the active knob page |
 | **`MASTER` (Pot)** | Master audio reactivity sensitivity (`0%` ambient drift → `100%` nominal → `200%` high gain) |
@@ -49,7 +49,7 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **`ENV`** | Toggle Beat Punch (transient-reactive) vs. Smooth RMS | Lit in Beat Punch mode |
 | **`LFO`** | Toggle autonomous LFO drift / parameter morphing | Lit when ON |
 | **`ARP`** | Cycle kaleidoscope mirror symmetry: `Off → 2-Way → 4-Way` | Dim / Amber (2-way) / Green (4-way) |
-| **`SEQ`** | Toggle automatic scene cycling on bar intervals | Green when ON |
+| **`SEQ`** | Cycle automatic randomizer: `Off → Presets → Options → Both` every N bars | Dim / Green (Presets) / Amber (Options) / Lit (Both) |
 | **`PLAY`** | Freeze / pause the current frame | Amber when frozen |
 | **`REC`** | Tap tempo (2–4 taps sets BPM) | Pulses on beat; **solid red** while BBS records MP4 |
 | **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
@@ -93,19 +93,19 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **2** | **Tek P31 Scope** | Lissajous X-Y oscilloscope with phosphor glow & graticule | Freq X, Freq Y, Phase, Persist | Drift, FM Mod, Bloom, Grid |
 | **3** | **Atari C240** | Symmetrical pulsing concentric diamonds & satellites | Width, Height, Rings, Trails | Cycle, Shape, Bold, Pulse |
 | **4** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
-| **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator waves & ADSR curve | Ratio, Index, Tilt, Trails | Speed, Attack, Decay, Release |
+| **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator wireframe waves | Ratio, Index, Tilt, Trails | Speed, Spread, Depth, Glow |
 | **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Theme |
 | **7** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
 
 ### Horizon World Layers, Themes & Factory Presets
 Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-resolution in BBS with smooth crossfade transitions) includes a **`None`** option at the bottom of its knob plus every choice:
 * **`K1` Main Character (`800–6000 Hz`):** `None` / Muscle Car / Groover / Cowboy / Motorbike / **Dirt Bike** *(beat-synced wheelies + roost spray)*
-* **`K2` Background (`250–800 Hz`):** `None` / Trees / Street Life / Wild Animals / Morphing Shapes / **Singing Choir** *(bobbing singers + floating musical notes)*
-* **`K3` Landscape (`100–250 Hz`):** `None` / Wireframe Mountains / Midnight City / **Beach & Ocean** *(sailboats, lighthouse, curling waves)* / **Psychedelic Terrain** *(hypnotic arches, ziggurats, spiral mesas)*
-* **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds / Rainy Night / Deep Space / Fireworks *(launch trails + 3 burst styles)* / **Snowy Sky** *(wind ribbons + 3-tier falling snowflakes)*
+* **`K2` Background (`250–800 Hz`):** `None` / Trees *(6 species)* / Street Life *(6 characters)* / Wild Animals *(5 species)* / Morphing Shapes *(5 forms)* / **Singing Choir** *(bobbing singers + floating musical notes)*
+* **`K3` Landscape (`100–250 Hz`):** `None` / Wireframe Mountains *(4 ridge & mesa styles)* / Midnight City *(5 tower styles)* / **Beach & Ocean** *(sailboats, lighthouse, curling waves)* / **Psychedelic Terrain** *(hypnotic arches, ziggurats, spiral mesas)*
+* **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds *(halos, rays, birds)* / Rainy Night *(halo moon, lightning, rain)* / Deep Space *(3-ring planet, moons, galaxy, constellation, comet)* / Fireworks *(launch trails + 3 burst styles)* / **Snowy Sky** *(wind ribbons + 3-tier falling snowflakes)*
 * **`K5` Audio Visualizer:** `None` / Spectrum Bars / Waveform / 3D Spectral Mesh / **Lissajous Vectorscope** / **Radial Halo** / **3D Frequency Tunnel** / **Phosphor Waterfall**
-* **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **8 Overall Color Themes** (*Phosphor Classic, Midnight Neon, Blue Hour, Afterglow, Arcade Dusk, Aurora, Deep Teal, Paper CRT*; `FX` toggles CRT scanlines).
-* **Randomize & Auto-Switch:** While Horizon World is active in BBS, use **Randomize** or **Auto-Switch** in the FM-1 Control Deck header to morph layers and themes smoothly.
+* **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **16 Overall Color Themes** (*Phosphor Classic, Midnight Neon, Blue Hour, Afterglow, Arcade Dusk, Aurora, Deep Teal, Paper CRT, Miami Vice, Tropical Neon, Acid Candy, Synthwave Gold, Prism Pop, Cyber Citrus, Ultraviolet, Coral Reef*; `FX` toggles CRT scanlines).
+* **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle **`Off → Presets → Options → Both`** (switches presets/scenes and/or mutates options within presets every `EDIT + K4` bars). In BBS, click **Rand Options** or **Rand Preset** in the deck header anytime for instant one-click randomization.
 * **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
 
 ---
@@ -139,7 +139,7 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 | **`Q W E R T Y U I`** | Upper Keys `1–8` (`F4–C5`) | Momentary VJ Stingers `1–8` (hold key or pad) |
 | **`A S D F G H J`** | Upper Keys `9–15` (`C#5–G5`) | Momentary VJ Stingers `9–15` (hold key or pad) |
 | **`Z` / `X` / `C` / `V`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
-| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Cycle Scenes / Freeze Frame / Tap Tempo (`BPM`) |
+| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Randomize (`Off/Presets/Options/Both`) / Freeze Frame / Tap Tempo (`BPM`) |
 | **`M`** *(or hold `Shift`)* | `EDIT` | Switch `KNOB 1–4` to Global Settings (Brightness, Sync Delay, FFT Smooth, Cycle Bars) |
 | **`K` / `O` / `L`** | `SAVE` / `HOME` / `GLO` | Push Preset to Flash / Toggle Graphics-Only / Open System & Wi-Fi panel |
 | **`PgUp` / `PgDn`** | `OCT−` / `OCT+` | Switch Scene Bank `1` / `2` |

@@ -20,11 +20,82 @@ static void emit_ctrl(hw_ui_t *ui, viz_ctrl_subtype_t sub, uint8_t id, uint8_t v
     ui->cb.on_ctrl_event(&pkt, ui->cb.ctx);
 }
 
+static uint32_t hw_rand32(hw_ui_t *ui) {
+    uint32_t x = ui->rng_state ? ui->rng_state : 0x5A17C3D1u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    ui->rng_state = x;
+    return x;
+}
+
+static uint8_t hw_pick_bucket(hw_ui_t *ui, uint8_t count) {
+    uint32_t idx = hw_rand32(ui) % (uint32_t)count;
+    uint32_t val = ((idx * 2u + 1u) * 128u) / (uint32_t)count;
+    return (uint8_t)(val > 255u ? 255u : val);
+}
+
+static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
+    if (frame->scene_id == VIZ_SCENE_HORIZON) {
+        static const uint8_t k_counts[5] = { 6, 6, 5, 6, 8 };
+        uint8_t n = (uint8_t)(1u + (hw_rand32(ui) % 4u));
+        for (uint8_t i = 0; i < n; i++) {
+            uint8_t k = (uint8_t)(hw_rand32(ui) % 5u);
+            frame->params[k] = hw_pick_bucket(ui, k_counts[k]);
+            emit_ctrl(ui, VIZ_CTRL_KNOB, k, frame->params[k], 0);
+        }
+        frame->params[7] = hw_pick_bucket(ui, 16u);
+        emit_ctrl(ui, VIZ_CTRL_KNOB, 7, frame->params[7], 0);
+    } else {
+        uint8_t n = (uint8_t)(3u + (hw_rand32(ui) % 3u));
+        for (uint8_t i = 0; i < n; i++) {
+            uint8_t k = (uint8_t)(hw_rand32(ui) % 8u);
+            frame->params[k] = (uint8_t)(hw_rand32(ui) & 0xFFu);
+            emit_ctrl(ui, VIZ_CTRL_KNOB, k, frame->params[k], 0);
+        }
+        uint8_t np = viz_palettes_count();
+        if (np > 1u) {
+            frame->palette_id = (uint8_t)(hw_rand32(ui) % np);
+            emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
+        }
+    }
+}
+
+static void hw_randomize_preset(hw_ui_t *ui, viz_frame_t *frame) {
+    /* Choose randomly across built-in scenes (0..5) and factory preset slots (0..5) */
+    uint8_t total = (uint8_t)(VIZ_BUILTIN_SCENES + (ui->cb.on_load_preset ? VIZ_FACTORY_PRESETS : 0u));
+    uint8_t pick = (uint8_t)(hw_rand32(ui) % total);
+    if (pick >= VIZ_BUILTIN_SCENES && ui->cb.on_load_preset) {
+        uint8_t slot = (uint8_t)(pick - VIZ_BUILTIN_SCENES);
+        char pname[24] = {0};
+        uint8_t saved_flags = frame->flags;
+        if (ui->cb.on_load_preset(slot, frame, pname, sizeof(pname), ui->cb.ctx)) {
+            /* Preserve SEQ_AUTO and REC_ACTIVE flags across preset recall */
+            frame->flags = (uint8_t)((frame->flags & ~(VIZ_FLAG_SEQ_AUTO | VIZ_FLAG_REC_ACTIVE)) |
+                                     (saved_flags & (VIZ_FLAG_SEQ_AUTO | VIZ_FLAG_REC_ACTIVE)));
+            emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+            emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
+            for (uint8_t p = 0; p < 8u; p++) emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
+            return;
+        }
+    }
+    uint8_t next_sc = (uint8_t)(pick % VIZ_BUILTIN_SCENES);
+    if (next_sc == frame->scene_id) next_sc = (uint8_t)((next_sc + 1u) % VIZ_BUILTIN_SCENES);
+    frame->scene_id = next_sc;
+    uint8_t np = viz_palettes_count();
+    if (np > 1u) {
+        frame->palette_id = (uint8_t)(next_sc == VIZ_SCENE_HORIZON ? 0u : (hw_rand32(ui) % np));
+        emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
+    }
+    emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+}
+
 void hw_ui_init(hw_ui_t *ui, const hw_ui_callbacks_t *cb) {
     memset(ui, 0, sizeof(*ui));
     ui->screen = UI_SCREEN_CANVAS;
     ui->bpm = 120;
     ui->prev_master_pot = 128;
+    ui->rng_state = 0x5A17C3D1u;
     snprintf(ui->status_url, sizeof(ui->status_url), "http://%s", FM1_VIZ_SOFTAP_IP);
     snprintf(ui->status_net, sizeof(ui->status_net), "AP: %s", FM1_VIZ_SOFTAP_SSID);
     if (cb) ui->cb = *cb;
@@ -159,9 +230,17 @@ void hw_ui_process_input(hw_ui_t *ui,
         hw_ui_show_toast(ui, "SYMMETRY", lbl, now_ms);
     }
     if (pressed & (1u << BTN_SEQ)) {
-        frame->flags ^= VIZ_FLAG_SEQ_AUTO;
+        ui->auto_rand_mode = (uint8_t)((ui->auto_rand_mode + 1u) % 4u);
+        gcfg->auto_rand_mode = ui->auto_rand_mode;
+        if (ui->auto_rand_mode == VIZ_AUTO_OFF) {
+            frame->flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
+        } else {
+            frame->flags |= VIZ_FLAG_SEQ_AUTO;
+        }
         emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
-        hw_ui_show_toast(ui, "AUTO CYCLE", (frame->flags & VIZ_FLAG_SEQ_AUTO) ? "ON" : "OFF", now_ms);
+        emit_ctrl(ui, VIZ_CTRL_GLOBAL_PARAM, 4, ui->auto_rand_mode, 0);
+        static const char *const k_auto_lbl[4] = { "OFF", "PRESETS", "OPTIONS", "BOTH" };
+        hw_ui_show_toast(ui, "AUTO RANDOM", k_auto_lbl[ui->auto_rand_mode], now_ms);
     }
     if (pressed & (1u << BTN_PLAY)) {
         frame->flags ^= VIZ_FLAG_FREEZE;
@@ -335,17 +414,24 @@ void hw_ui_tick(hw_ui_t *ui,
         ui->hud_kind = HUD_NONE;
     }
 
-    /* Beat clock for REC LED pulse & SEQ auto-scene cycling */
+    /* Beat clock for REC LED pulse & SEQ auto-randomize cycling */
     uint32_t beat_ms = (ui->bpm > 0) ? (60000u / ui->bpm) : 500u;
     if ((now_ms - ui->last_beat_ms) >= beat_ms) {
         ui->last_beat_ms = now_ms;
         ui->beat_count++;
-        if (frame->flags & VIZ_FLAG_SEQ_AUTO) {
+        if ((frame->flags & VIZ_FLAG_SEQ_AUTO) && !(frame->flags & VIZ_FLAG_FREEZE)) {
             uint32_t beats_per_cycle = (uint32_t)(gcfg->auto_cycle_bars ? gcfg->auto_cycle_bars : 4u) * 4u;
             if (ui->beat_count % beats_per_cycle == 0) {
-                uint8_t builtin = VIZ_BUILTIN_SCENES;
-                frame->scene_id = (uint8_t)((frame->scene_id + 1u) % builtin);
-                emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+                ui->rng_state ^= now_ms ^ (ui->beat_count * 2654435761u);
+                uint8_t mode = ui->auto_rand_mode ? ui->auto_rand_mode : (uint8_t)VIZ_AUTO_PRESETS;
+                if (mode == VIZ_AUTO_PRESETS) {
+                    hw_randomize_preset(ui, frame);
+                } else if (mode == VIZ_AUTO_OPTIONS) {
+                    hw_randomize_options(ui, frame);
+                } else {
+                    hw_randomize_preset(ui, frame);
+                    hw_randomize_options(ui, frame);
+                }
             }
         }
     }
@@ -360,7 +446,12 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
 
     viz_symmetry_t sym = viz_frame_get_symmetry(frame);
     hal_led_set_button(BTN_ARP, sym == VIZ_SYM_OFF ? LED_DIM : (sym == VIZ_SYM_2WAY ? LED_AMBER : LED_GREEN));
-    hal_led_set_button(BTN_SEQ,  (frame->flags & VIZ_FLAG_SEQ_AUTO) ? LED_GREEN : LED_DIM);
+    fm1_led_color_t seq_led = LED_DIM;
+    if (frame->flags & VIZ_FLAG_SEQ_AUTO) {
+        seq_led = (ui->auto_rand_mode == VIZ_AUTO_OPTIONS) ? LED_AMBER :
+                  (ui->auto_rand_mode == VIZ_AUTO_BOTH)    ? LED_ON    : LED_GREEN;
+    }
+    hal_led_set_button(BTN_SEQ, seq_led);
     hal_led_set_button(BTN_PLAY, (frame->flags & VIZ_FLAG_FREEZE)   ? LED_AMBER : LED_ON);
 
     /* REC LED: solid red when BBS is recording MP4, else pulses on beat */

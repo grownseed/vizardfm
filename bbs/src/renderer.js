@@ -5,11 +5,18 @@ import { VIZ_FLAG, packRgb565 } from './protocol.js';
 import { HorizonWorldEngine } from './fmviz_world.js';
 
 export const BUILTIN_PALETTES = [
-  { name: 'DX7 Teal/Olive', stops: [[10,14,12],[22,52,46],[36,128,114],[134,166,92],[230,240,195]] },
-  { name: 'P31 Phosphor',   stops: [[2,10,4],[6,52,18],[24,158,64],[90,245,130],[225,255,232]] },
-  { name: 'Amber CRT',      stops: [[12,6,0],[68,26,2],[180,84,8],[255,176,32],[255,240,180]] },
-  { name: 'Cyber Magenta',  stops: [[10,4,22],[72,12,118],[216,30,168],[48,224,255],[250,244,255]] },
-  { name: 'Monochrome',     stops: [[0,0,0],[56,56,56],[136,136,136],[210,210,210],[255,255,255]] },
+  { name: 'DX7 Teal/Olive',  stops: [[10,14,12],[22,52,46],[36,128,114],[134,166,92],[230,240,195]] },
+  { name: 'P31 Phosphor',    stops: [[2,10,4],[6,52,18],[24,158,64],[90,245,130],[225,255,232]] },
+  { name: 'Amber CRT',       stops: [[12,6,0],[68,26,2],[180,84,8],[255,176,32],[255,240,180]] },
+  { name: 'Cyber Magenta',   stops: [[10,4,22],[72,12,118],[216,30,168],[48,224,255],[250,244,255]] },
+  { name: 'Monochrome',      stops: [[0,0,0],[56,56,56],[136,136,136],[210,210,210],[255,255,255]] },
+  { name: 'Miami Sunset',    stops: [[18,6,34],[168,24,118],[255,74,110],[255,190,64],[100,248,255]] },
+  { name: 'Acid Rainbow',    stops: [[10,8,24],[255,36,120],[255,214,24],[36,245,142],[68,160,255]] },
+  { name: 'Electric Citrus', stops: [[6,20,16],[20,156,96],[168,242,40],[255,214,28],[255,96,36]] },
+  { name: 'Vaporwave',       stops: [[16,10,36],[120,64,230],[255,105,210],[92,236,255],[255,244,185]] },
+  { name: 'Solar Flare',     stops: [[16,4,8],[150,18,28],[255,86,16],[255,212,48],[255,252,224]] },
+  { name: 'Bioluminescent',  stops: [[4,10,24],[18,74,178],[18,214,220],[122,255,156],[238,255,250]] },
+  { name: 'Sakura Pop',      stops: [[24,8,28],[204,48,128],[255,138,188],[146,242,216],[255,246,250]] },
 ];
 
 export const SCENE_NAMES = [
@@ -27,7 +34,7 @@ export const SCENE_PARAM_LABELS = [
   ['Freq X', 'Freq Y', 'Phase', 'Persist', 'Drift', 'FM Mod', 'Bloom', 'Grid'],
   ['Width', 'Height', 'Rings', 'Trails', 'Cycle', 'Shape', 'Bold', 'Pulse'],
   ['Warp', 'Lines', 'Poster', 'Key', 'Feedback', 'Scroll', 'Freq', 'Sync'],
-  ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Attack', 'Decay', 'Release'],
+  ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Spread', 'Depth', 'Glow'],
   ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Theme'],
   ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
 ];
@@ -398,40 +405,32 @@ export class VizEngine {
 
     const ratio = 1 + Math.floor(p[0] * 7);
     const modIdx = 0.5 + p[1] * 6.0;
+    const tilt = (p[2] - 0.5) * H * 0.14;
+    const spread = 0.032 + p[5] * 0.048;
+    const depthGain = 0.7 + p[6] * 0.9;
     const slices = 9;
     const pts = 80;
+    ctx.save();
+    ctx.shadowBlur = p[7] * 16;
     for (let z = slices - 1; z >= 0; z--) {
       const b = bands[(z * 2) & 15];
       const depth = 1 - z * 0.085;
-      const baseY = H * 0.62 - z * (H * 0.055);
-      ctx.strokeStyle = paletteToCss(pal, 0.95 - z * 0.08, 0.9);
-      ctx.lineWidth = Math.max(1.5, (1 - z / slices) * 3);
+      const baseY = H * 0.66 - z * (H * spread) + tilt * (z / slices);
+      const strokeCol = paletteToCss(pal, 0.95 - z * 0.08, 0.92);
+      ctx.strokeStyle = strokeCol;
+      ctx.shadowColor = strokeCol;
+      ctx.lineWidth = Math.max(1.5, (1 - z / slices) * (2.6 + p[7] * 1.4));
       ctx.beginPath();
       for (let i = 0; i < pts; i++) {
         const u = (i / (pts - 1)) * Math.PI * 4 + t * (1 + p[4] * 4) + z * 0.4;
         const fm = Math.sin(u + Math.sin(u * ratio) * modIdx);
         const x = cx + ((i / (pts - 1) - 0.5) * W * 0.85) * depth;
-        const y = baseY - fm * (H * (0.04 + b * 0.12 + energy * 0.04)) * depth;
+        const y = baseY - fm * (H * (0.04 + b * 0.12 + energy * 0.04) * depthGain) * depth;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.stroke();
     }
-
-    // ADSR telemetry curve
-    const ax0 = W * 0.08, ay0 = H * 0.94, aw = W * 0.38, ah = H * 0.14;
-    const x1 = ax0 + aw * (0.08 + p[5] * 0.2);
-    const x2 = x1 + aw * (0.12 + p[6] * 0.2);
-    const x3 = x2 + aw * 0.3;
-    const x4 = Math.min(ax0 + aw, x3 + aw * (0.1 + p[7] * 0.2));
-    ctx.strokeStyle = paletteToCss(pal, 0.9, 0.9);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ax0, ay0);
-    ctx.lineTo(x1, ay0 - ah * (0.8 + beat * 0.25));
-    ctx.lineTo(x2, ay0 - ah * (0.25 + energy * 0.5));
-    ctx.lineTo(x3, ay0 - ah * (0.25 + energy * 0.5));
-    ctx.lineTo(x4, ay0);
-    ctx.stroke();
+    ctx.restore();
   }
 
   applyStingers(ctx, W, H, pal, mask) {

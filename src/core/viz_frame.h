@@ -69,6 +69,13 @@ typedef enum {
     FM1_MODE_WIFI_SOFTAP         = 2  /* Mode 3: Wi-Fi Hotspot fallback + USB Device */
 } fm1_op_mode_t;
 
+typedef enum {
+    VIZ_AUTO_OFF     = 0, /* Manual control */
+    VIZ_AUTO_PRESETS = 1, /* Randomly switch scenes / presets every N bars */
+    VIZ_AUTO_OPTIONS = 2, /* Randomly mutate options within active scene every N bars */
+    VIZ_AUTO_BOTH    = 3  /* Randomly switch presets AND mutate options every N bars */
+} viz_auto_rand_mode_t;
+
 /* Global editable parameters (EDIT + KNOB 1-4) */
 typedef struct {
     uint8_t tft_brightness;     /* 10..255 */
@@ -77,6 +84,7 @@ typedef struct {
     uint8_t auto_cycle_bars;    /* 1..32 bars */
     uint8_t master_gain;        /* 0..255 maps to 0%..200% */
     uint8_t preferred_mode;     /* 0=Auto, 1=USB Host, 2=STA, 3=SoftAP */
+    uint8_t auto_rand_mode;     /* viz_auto_rand_mode_t: 0=Off, 1=Presets, 2=Options, 3=Both */
 } viz_global_cfg_t;
 
 /* Indexed-color preview buffer for custom browser shaders (60x60 or 80x80) */

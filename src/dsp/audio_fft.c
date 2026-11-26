@@ -28,9 +28,9 @@ static uint8_t bit_reverse8(uint8_t x) {
     return x;
 }
 
-/* 16 logarithmic bin boundaries across bins 1..127 of a 256-pt FFT @ 48 kHz */
+/* 16 musical logarithmic bin boundaries across bins 1..91 (~187 Hz..17 kHz @ 48 kHz / 256-pt FFT) */
 static const uint8_t k_band_edges[17] = {
-    1, 2, 3, 4, 6, 8, 11, 15, 20, 27, 36, 48, 63, 82, 104, 118, 128
+    1, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28, 36, 45, 55, 66, 78, 92
 };
 
 void audio_fft_init(audio_fft_t *dsp) {
@@ -100,16 +100,19 @@ static void run_fft_256(audio_fft_t *dsp, uint8_t fft_smoothing) {
     for (uint8_t b = 0; b < VIZ_NUM_BANDS; b++) {
         uint8_t lo = k_band_edges[b];
         uint8_t hi = k_band_edges[b + 1];
-        uint32_t acc = 0;
+        /* Parseval RMS band energy: sqrt(sum(re^2 + im^2)) keeps pink-spectrum music balanced across all 16 bands */
+        uint32_t sum_sq_band = 0;
         for (uint8_t k = lo; k < hi; k++) {
             int32_t rr = re[k];
             int32_t ii = im[k];
-            uint32_t mag = isqrt32((uint32_t)(rr * rr + ii * ii));
-            acc += mag;
+            uint32_t p2 = (uint32_t)(rr * rr + ii * ii);
+            if (sum_sq_band <= 0xFFFFFFFFu - p2) sum_sq_band += p2;
+            else sum_sq_band = 0xFFFFFFFFu;
         }
-        uint32_t avg = acc / (uint32_t)(hi - lo);
-        /* Normalize Q15 FFT bin magnitude into 0..255 */
-        uint32_t energy = (avg * 255u) / 1400u;
+        uint32_t band_rms = isqrt32(sum_sq_band);
+        /* Normalize Q15 band RMS into 0..255 with gentle perceptual treble tilt */
+        uint32_t tilt = 255u + (uint32_t)b * 18u;
+        uint32_t energy = (band_rms * tilt) / 1400u;
         if (energy > 255u) energy = 255u;
 
         if (b < 5 && energy > dsp->smooth_bands[b]) {

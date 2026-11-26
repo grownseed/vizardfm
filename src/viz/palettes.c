@@ -76,6 +76,76 @@ void viz_palettes_init(void) {
     };
     fill_ramp(&g_palettes[4], "Monochrome", mono, 5);
 
+    /* 5: Miami Sunset */
+    static const uint8_t miami[][3] = {
+        { 18,   6,  34},
+        {168,  24, 118},
+        {255,  74, 110},
+        {255, 190,  64},
+        {100, 248, 255}
+    };
+    fill_ramp(&g_palettes[5], "Miami Sunset", miami, 5);
+
+    /* 6: Acid Rainbow */
+    static const uint8_t rainbow[][3] = {
+        { 10,   8,  24},
+        {255,  36, 120},
+        {255, 214,  24},
+        { 36, 245, 142},
+        { 68, 160, 255}
+    };
+    fill_ramp(&g_palettes[6], "Acid Rainbow", rainbow, 5);
+
+    /* 7: Electric Citrus */
+    static const uint8_t citrus[][3] = {
+        {  6,  20,  16},
+        { 20, 156,  96},
+        {168, 242,  40},
+        {255, 214,  28},
+        {255,  96,  36}
+    };
+    fill_ramp(&g_palettes[7], "Electric Citrus", citrus, 5);
+
+    /* 8: Vaporwave */
+    static const uint8_t vapor[][3] = {
+        { 16,  10,  36},
+        {120,  64, 230},
+        {255, 105, 210},
+        { 92, 236, 255},
+        {255, 244, 185}
+    };
+    fill_ramp(&g_palettes[8], "Vaporwave", vapor, 5);
+
+    /* 9: Solar Flare */
+    static const uint8_t solar[][3] = {
+        { 16,   4,   8},
+        {150,  18,  28},
+        {255,  86,  16},
+        {255, 212,  48},
+        {255, 252, 224}
+    };
+    fill_ramp(&g_palettes[9], "Solar Flare", solar, 5);
+
+    /* 10: Bioluminescent */
+    static const uint8_t bio[][3] = {
+        {  4,  10,  24},
+        { 18,  74, 178},
+        { 18, 214, 220},
+        {122, 255, 156},
+        {238, 255, 250}
+    };
+    fill_ramp(&g_palettes[10], "Bioluminescent", bio, 5);
+
+    /* 11: Sakura Pop */
+    static const uint8_t sakura[][3] = {
+        { 24,   8,  28},
+        {204,  48, 128},
+        {255, 138, 188},
+        {146, 242, 216},
+        {255, 246, 250}
+    };
+    fill_ramp(&g_palettes[11], "Sakura Pop", sakura, 5);
+
     g_palette_count = VIZ_BUILTIN_PALETTES;
 }
 

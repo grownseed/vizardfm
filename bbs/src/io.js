@@ -18,6 +18,7 @@ export class AudioHub {
     this.stream = null;
     this.testTimer = null;
     this.fftBins = null;
+    this.fftFloatBins = null;
     this.waveBuf = null;
     this.prevFlux = 0;
     this.beatPulse = 0;
@@ -34,7 +35,7 @@ export class AudioHub {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC({ sampleRate: 48000 });
       this.fftAnalyser = this.ctx.createAnalyser();
-      this.fftAnalyser.fftSize = 512;
+      this.fftAnalyser.fftSize = 2048;
       this.fftAnalyser.smoothingTimeConstant = 0.55;
       this.waveAnalyser = this.ctx.createAnalyser();
       this.waveAnalyser.fftSize = 512;
@@ -47,6 +48,7 @@ export class AudioHub {
       this.silentSink.gain.value = 0.0;
       this.silentSink.connect(this.ctx.destination);
       this.fftBins = new Uint8Array(this.fftAnalyser.frequencyBinCount);
+      this.fftFloatBins = new Float32Array(this.fftAnalyser.frequencyBinCount);
       this.waveBuf = new Float32Array(this.waveAnalyser.fftSize);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -171,13 +173,30 @@ export class AudioHub {
       car.connect(cg); cg.connect(bus);
       mod.start(now); car.start(now);
       mod.stop(now + 0.23); car.stop(now + 0.23);
+      // Crisp metallic hi-hat / upper-band sparkle on alternating steps
+      if (step % 2 === 1) {
+        const len = Math.floor(this.ctx.sampleRate * 0.045);
+        const nb = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const ch = nb.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const ns = this.ctx.createBufferSource();
+        ns.buffer = nb;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 5500;
+        const hg = this.ctx.createGain();
+        hg.gain.setValueAtTime(0.24, now);
+        hg.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        ns.connect(hp); hp.connect(hg); hg.connect(bus);
+        ns.start(now);
+      }
       step++;
     }, 240);
   }
 
   analyze() {
     if (!this.fftAnalyser) return;
-    this.fftAnalyser.getByteFrequencyData(this.fftBins);
+    this.fftAnalyser.getFloatFrequencyData(this.fftFloatBins);
     this.waveAnalyser.getFloatTimeDomainData(this.waveBuf);
 
     // RMS in linear & dBFS
@@ -187,15 +206,32 @@ export class AudioHub {
     this.rmsDb = rmsF > 1e-5 ? Math.max(-96, 20 * Math.log10(rmsF)) : -96;
     this.rms = Math.min(255, Math.round(rmsF * 520));
 
-    // 16 log-spaced frequency bands
+    // 16 musical logarithmic frequency bands (28 Hz .. 13.5 kHz) using Parseval summed band power
+    // so pink-spectrum music responds evenly from sub-bass through treble/hi-hats
     let flux = 0;
-    const N = this.fftBins.length;
+    const N = this.fftFloatBins.length;
+    const binHz = (this.ctx.sampleRate || 48000) / this.fftAnalyser.fftSize;
+    const minHz = 28;
+    const ratio = 13500 / minHz;
     for (let b = 0; b < 16; b++) {
-      const lo = Math.floor(Math.pow(N, b / 16)) - 1;
-      const hi = Math.max(lo + 1, Math.floor(Math.pow(N, (b + 1) / 16)));
-      let acc = 0, cnt = 0;
-      for (let k = Math.max(0, lo); k < Math.min(N, hi); k++) { acc += this.fftBins[k]; cnt++; }
-      const val = cnt ? Math.round(acc / cnt) : 0;
+      const loHz = minHz * Math.pow(ratio, b / 16);
+      const hiHz = minHz * Math.pow(ratio, (b + 1) / 16);
+      const lo = Math.max(1, Math.floor(loHz / binHz));
+      const hi = Math.max(lo + 1, Math.min(N, Math.ceil(hiHz / binHz)));
+      let sumPower = 0;
+      for (let k = lo; k < hi; k++) {
+        const db = this.fftFloatBins[k];
+        if (db > -90 && Number.isFinite(db)) {
+          sumPower += Math.pow(10, db / 10);
+        }
+      }
+      let val = 0;
+      if (sumPower > 0) {
+        // Perceptual treble presence lift (+0..+6 dB across bands 0..15)
+        const bandDb = 10 * Math.log10(sumPower) + (b / 15) * 6;
+        const norm = Math.max(0, Math.min(1, (bandDb + 72) / 58));
+        val = Math.min(255, Math.round(Math.pow(norm, 1.3) * 255));
+      }
       if (b < 5 && val > this.bands[b]) flux += (val - this.bands[b]);
       this.bands[b] = val;
     }

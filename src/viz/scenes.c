@@ -264,7 +264,7 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
         gfx_clear(fb, viz_palette_sample(f->palette_id, 0));
     }
 
-    /* Draw subtle perspective horizon grid + ADSR telemetry box */
+    /* Draw subtle perspective horizon grid */
     uint16_t grid_col = rgb565_scale(viz_palette_sample(f->palette_id, 72), 96);
     gfx_hline(fb, 12, 228, 178, grid_col);
     for (int gx = -4; gx <= 4; gx++) {
@@ -272,9 +272,12 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
     }
 
     /* FM Synthesis Carrier/Modulator parameters */
-    int mod_ratio = 1 + (f->params[0] >> 5); /* 1..8 */
-    int mod_index = 16 + f->params[1];       /* Modulation index */
-    int tilt_y    = 40 + (f->params[2] >> 2);
+    int mod_ratio  = 1 + (f->params[0] >> 5); /* 1..8 */
+    int mod_index  = 16 + f->params[1];       /* Modulation index */
+    int tilt_y     = 40 + (f->params[2] >> 2);
+    int spread_y   = 8 + (f->params[5] >> 5); /* 8..15 px between slices */
+    int depth_gain = 192 + (f->params[6] >> 1); /* 75%..125% amplitude */
+    bool glow_add  = (f->params[7] > 96u);
     uint16_t phase = (uint16_t)((ctx->frame_num * (3u + (f->params[4] >> 5))) & 1023u);
     uint8_t energy = effective_energy(f, ctx);
 
@@ -284,7 +287,7 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
     for (int z = slices - 1; z >= 0; z--) {
         uint8_t band = apply_gain(f->bands[(z * 2) & 15], ctx->master_gain);
         int depth_scale = 256 - z * 24;
-        int base_y = 148 - z * 12;
+        int base_y = 158 - z * spread_y;
         uint16_t col = viz_palette_sample(f->palette_id, (uint8_t)(240 - z * 26));
 
         int prev_x = 0, prev_y = 0;
@@ -296,40 +299,18 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
             int16_t  fm_val    = gfx_sin10(fm_a);
 
             int wx = ((i - pts / 2) * 5 * depth_scale) >> 8;
-            int amp = 12 + ((band * 28 + energy * 8) >> 8);
+            int amp = ((12 + ((band * 28 + energy * 8) >> 8)) * depth_gain) >> 8;
             int wy = ((fm_val * amp) >> 12) * depth_scale >> 8;
 
             int sx = 120 + wx;
             int sy = base_y - wy + ((z * tilt_y) >> 6);
             if (i > 0) {
-                gfx_draw_line(fb, prev_x, prev_y, sx, sy, col, true);
+                gfx_draw_line(fb, prev_x, prev_y, sx, sy, col, glow_add);
             }
             prev_x = sx;
             prev_y = sy;
         }
     }
-
-    /* ADSR Envelope Trajectory telemetry plot in bottom HUD band */
-    int ax0 = 18, ay_base = 228;
-    int attack  = 12 + (f->params[5] >> 3);
-    int decay   = 18 + (f->params[6] >> 3);
-    int sustain = 10 + ((energy * 26) >> 8);
-    int release = 22 + (f->params[7] >> 3);
-    int peak_y  = ay_base - 34 - (f->beat_pulse >> 4);
-    int sus_y   = ay_base - sustain;
-
-    uint16_t env_col = viz_palette_sample(f->palette_id, 224);
-    int x1 = ax0 + attack;
-    int x2 = x1 + decay;
-    int x3 = x2 + 64;
-    int x4 = x3 + release;
-    if (x4 > 224) x4 = 224;
-
-    gfx_draw_line(fb, ax0, ay_base, x1, peak_y, env_col, true);
-    gfx_draw_line(fb, x1, peak_y, x2, sus_y, env_col, true);
-    gfx_draw_line(fb, x2, sus_y, x3, sus_y, env_col, true);
-    gfx_draw_line(fb, x3, sus_y, x4, ay_base, env_col, true);
-    gfx_draw_text(fb, 18, 184, "FM-OP ADSR", rgb565_scale(env_col, 170), 1);
 }
 
 /* ============================================================================
@@ -401,29 +382,43 @@ typedef struct {
 } hw_theme_t;
 
 static uint16_t hw_phosphor_rgb565(uint8_t idx) {
-    static const uint16_t k_pal[6] = {
-        0xA79Au, /* 0: Mint phosphor  #a5f1d2 */
-        0x8659u, /* 1: Ice blue       #81c9cf */
-        0xFB32u, /* 2: Hot pink       #ff6595 */
-        0xF64Fu, /* 3: Amber terminal #f6c978 */
-        0xB51Du, /* 4: Violet haze    #b3a0ee */
-        0xE73Bu  /* 5: Paper white    #e0e5dd */
+    static const uint16_t k_pal[12] = {
+        0xA79Au, /* 0: Mint phosphor    #a5f1d2 */
+        0x8659u, /* 1: Ice blue         #81c9cf */
+        0xFB32u, /* 2: Hot pink         #ff6595 */
+        0xF64Fu, /* 3: Amber terminal   #f6c978 */
+        0xB51Du, /* 4: Violet haze      #b3a0ee */
+        0xE73Bu, /* 5: Paper white      #e0e5dd */
+        0xF9EFu, /* 6: Neon coral       #ff3d7f */
+        0x079Fu, /* 7: Electric cyan    #00f0ff */
+        0xCFE5u, /* 8: Acid lime        #c8ff2e */
+        0xFC45u, /* 9: Tangerine flare  #ff8a2b */
+        0xFEC7u, /* 10: Solar yellow    #ffd83b */
+        0xDB3Fu  /* 11: Hyper magenta   #d966ff */
     };
-    return k_pal[idx % 6u];
+    return k_pal[idx % 12u];
 }
 
 static const hw_theme_t *hw_get_theme(uint8_t k8) {
-    static const hw_theme_t k_themes[8] = {
-        { 0x0000u, 0x0000u, 0, 3, 1, 5, 2 }, /* 0: Phosphor classic (Black) */
-        { 0x0842u, 0x0842u, 2, 4, 1, 0, 3 }, /* 1: Midnight neon */
-        { 0x1168u, 0x0842u, 1, 5, 0, 1, 3 }, /* 2: Blue hour */
-        { 0x30A4u, 0x1883u, 3, 2, 4, 5, 3 }, /* 3: Afterglow */
-        { 0x20E7u, 0x08A3u, 2, 1, 4, 3, 2 }, /* 4: Arcade dusk */
-        { 0x0185u, 0x10E5u, 0, 1, 0, 5, 4 }, /* 5: Aurora */
-        { 0x0905u, 0x0905u, 0, 5, 1, 0, 3 }, /* 6: Deep teal */
-        { 0x0000u, 0x0000u, 5, 5, 1, 5, 5 }, /* 7: Paper CRT */
+    static const hw_theme_t k_themes[16] = {
+        { 0x0000u, 0x0000u,  0,  3,  1,  5,  2 }, /* 0: Phosphor classic */
+        { 0x0842u, 0x0842u,  2,  4,  1,  0,  3 }, /* 1: Midnight neon */
+        { 0x1168u, 0x0842u,  1,  5,  0,  1,  3 }, /* 2: Blue hour */
+        { 0x30A4u, 0x1883u,  3,  2,  4,  5,  3 }, /* 3: Afterglow */
+        { 0x20E7u, 0x08A3u,  2,  1,  4,  3,  2 }, /* 4: Arcade dusk */
+        { 0x0185u, 0x10E5u,  0,  1,  0,  5,  4 }, /* 5: Aurora */
+        { 0x0905u, 0x0905u,  0,  5,  1,  0,  3 }, /* 6: Deep teal */
+        { 0x0000u, 0x0000u,  5,  5,  1,  5,  5 }, /* 7: Paper CRT */
+        { 0x2847u, 0x10C6u,  6,  7, 11, 10,  9 }, /* 8: Miami Vice */
+        { 0x0167u, 0x08E5u,  8,  6,  7, 10,  9 }, /* 9: Tropical Neon */
+        { 0x2046u, 0x10A5u,  8, 11,  7,  6, 10 }, /* 10: Acid Candy */
+        { 0x2844u, 0x1063u, 10,  9,  6,  7, 11 }, /* 11: Synthwave Gold */
+        { 0x1087u, 0x08A4u,  7, 10,  6,  8, 11 }, /* 12: Prism Pop */
+        { 0x0923u, 0x08A3u,  8, 10,  9,  7,  6 }, /* 13: Cyber Citrus */
+        { 0x1827u, 0x0844u, 11,  7,  6,  8, 10 }, /* 14: Ultraviolet */
+        { 0x0968u, 0x18C6u,  9,  6,  7,  8, 10 }, /* 15: Coral Reef */
     };
-    return &k_themes[(k8 >> 5) & 7u];
+    return &k_themes[(k8 >> 4) & 15u];
 }
 
 static void hw_draw_backdrop(uint16_t *fb, const hw_theme_t *th) {
@@ -447,11 +442,18 @@ static void hw_draw_sky(uint16_t *fb, uint8_t sky_opt, uint32_t dist_px, uint32_
         uint16_t sc = ((frame + (uint32_t)i * 7u) & 16u) ? col : dim;
         gfx_put_pixel(fb, sx, sy, sc);
     }
-    int cx = 172;
+    int cx = 68; /* Left-balanced celestial body (0.28W) matching fmviz */
     int r_boost = (int)(e_sky >> 5);
     if (sky_opt == 1u) {
-        /* Striped synthwave sun + clouds */
-        int cy = 68, r = 26 + r_boost;
+        /* Striped synthwave sun + outer halo + rotating sun rays + flapping birds + clouds */
+        int cy = 68, r = 24 + r_boost;
+        gfx_draw_circle(fb, cx, cy, r + 5, dim, false);
+        for (int ray = 0; ray < 12; ray++) {
+            uint16_t a = (uint16_t)((ray * 1024 / 12 + (int)(frame >> 1)) & 1023u);
+            int r0 = r + 4, r1 = r + ((ray & 1) ? 9 : 13);
+            gfx_draw_line(fb, cx + ((gfx_cos10(a) * r0) >> 12), cy + ((gfx_sin10(a) * r0) >> 12),
+                              cx + ((gfx_cos10(a) * r1) >> 12), cy + ((gfx_sin10(a) * r1) >> 12), dim, false);
+        }
         for (int dy = -r; dy <= r; dy += 3) {
             int dx2 = r * r - dy * dy;
             if (dx2 <= 0) continue;
@@ -460,35 +462,67 @@ static void hw_draw_sky(uint16_t *fb, uint8_t sky_opt, uint32_t dist_px, uint32_
             gfx_hline(fb, cx - dx, cx + dx, cy + dy, col);
             if (dy < 4) gfx_hline(fb, cx - dx, cx + dx, cy + dy + 1, col);
         }
-        for (int c = 0; c < 3; c++) {
-            int clx = hw_wrap(40 + c * 92 - off, 280) - 20;
-            int cly = 44 + (c % 2) * 32;
+        for (int b = 0; b < 3; b++) {
+            int bx = hw_wrap(136 + b * 24 - (int)(frame >> 1), 260) - 10;
+            int by = 44 + b * 9;
+            int fl = ((frame + (uint32_t)b * 5u) & 8u) ? -3 : 2;
+            gfx_draw_line(fb, bx - 5, by + fl, bx, by, dim, false);
+            gfx_draw_line(fb, bx, by, bx + 5, by + fl, dim, false);
+        }
+        for (int c = 0; c < 4; c++) {
+            int clx = hw_wrap(24 + c * 74 - off, 280) - 20;
+            int cly = 42 + (c % 2) * 30;
             gfx_hline(fb, clx - 18, clx + 18, cly, dim);
             gfx_hline(fb, clx - 10, clx + 12, cly - 5, dim);
             gfx_hline(fb, clx - 14, clx + 14, cly + 4, dim);
         }
     } else if (sky_opt == 2u) {
-        /* Moon + craters + clouds (rain drawn in foreground precipitation pass) */
+        /* Moon + halo + craters + clouds + periodic forked lightning bolt on right */
         int cy = 58, r = 18 + (r_boost >> 1);
+        gfx_draw_circle(fb, cx, cy, r + 5, rgb565_scale(dim, 120), false);
         gfx_draw_circle(fb, cx, cy, r, col, true);
         gfx_draw_circle(fb, cx - 6, cy - 4, 4, dim, false);
         gfx_draw_circle(fb, cx + 5, cy + 5, 3, dim, false);
-        for (int c = 0; c < 2; c++) {
-            int clx = hw_wrap(60 + c * 110 - off, 280) - 20;
-            int cly = 50 + c * 28;
+        for (int c = 0; c < 3; c++) {
+            int clx = hw_wrap(40 + c * 84 - off, 280) - 20;
+            int cly = 48 + (c % 2) * 26;
             gfx_hline(fb, clx - 20, clx + 20, cly, dim);
             gfx_hline(fb, clx - 12, clx + 14, cly - 5, dim);
         }
+        if ((frame % 180u) >= 164u && (frame % 180u) < 176u) {
+            int lx = 176;
+            gfx_draw_line(fb, lx, 28, lx - 6, 52, col, true);
+            gfx_draw_line(fb, lx - 6, 52, lx + 4, 58, col, true);
+            gfx_draw_line(fb, lx + 4, 58, lx - 8, 92, col, true);
+            gfx_draw_line(fb, lx - 8, 92, lx - 14, 118, col, true);
+            gfx_draw_line(fb, lx - 6, 52, lx - 18, 68, dim, false);
+        }
     } else if (sky_opt == 3u) {
-        /* Deep space ringed planet + comet */
+        /* Deep space 3-ring planet + orbiting moon + right spiral galaxy + comet */
         int cy = 64, r = 18 + (r_boost >> 1);
         gfx_draw_circle(fb, cx, cy, r, col, true);
         for (int b = -10; b <= 10; b += 5) gfx_hline(fb, cx - r + 4, cx + r - 4, cy + b, dim);
         gfx_draw_line(fb, cx - r - 18, cy + 10, cx + r + 18, cy - 10, col, true);
         gfx_draw_line(fb, cx - r - 14, cy + 12, cx + r + 14, cy - 8, dim, false);
+        uint16_t ma = (uint16_t)((frame * 8u) & 1023u);
+        gfx_fill_circle(fb, cx + ((gfx_cos10(ma) * 32) >> 12), cy + ((gfx_sin10(ma) * 12) >> 12), 2, col);
+        /* Right-side spinning spiral galaxy */
+        int gx = 186, gy = 54;
+        gfx_fill_circle(fb, gx, gy, 2, col);
+        for (int arm = 0; arm < 2; arm++) {
+            int px = gx, py = gy;
+            for (int s = 1; s <= 10; s++) {
+                uint16_t a = (uint16_t)((s * 60 + arm * 512 + (int)frame * 5) & 1023u);
+                int nx = gx + ((gfx_cos10(a) * (s * 3)) >> 12);
+                int ny = gy + ((gfx_sin10(a) * (s * 2)) >> 12);
+                gfx_draw_line(fb, px, py, nx, ny, dim, false);
+                px = nx; py = ny;
+            }
+        }
         int cmx = 240 - (int)((frame * 3u) % 300u);
-        gfx_draw_line(fb, cmx, 34, cmx + 28, 26, col, true);
-        gfx_fill_circle(fb, cmx, 34, 2, col);
+        gfx_draw_line(fb, cmx, 32, cmx + 28, 24, col, true);
+        gfx_draw_line(fb, cmx, 32, cmx + 22, 20, dim, false);
+        gfx_fill_circle(fb, cmx, 32, 2, col);
     } else if (sky_opt == 4u) {
         /* Fireworks with launch trail + 3 burst styles */
         for (int i = 0; i < 5; i++) {
@@ -709,47 +743,87 @@ static void hw_draw_landscape(uint16_t *fb, uint8_t land_opt, uint32_t dist_px, 
     uint16_t fill_dark = rgb565(8, 14, 18);
 
     if (land_opt == 1u) {
-        /* 2-layer wireframe mountains */
+        /* Diversified 2-layer mountains: classic peak, flat-top mesa, observatory peak */
         for (int d = 0; d < 2; d++) {
-            int sp = (d == 0) ? 92 : 70;
+            int sp = (d == 0) ? 88 : 66;
             int off = (int)((dist_px * (uint32_t)(d == 0 ? 5u : 9u)) >> 4);
             int start = (off / sp) - 1;
             uint16_t lc = (d == 0) ? dim : col;
             for (int idx = start; idx < start + 6; idx++) {
                 int x = idx * sp - off;
                 int top = (d == 0 ? 104 : 128) + (int)(hw_hash((uint32_t)(idx + d * 30 + 1000)) % 26u) - lift;
-                int pkx = x + (sp * 3) / 5;
+                int kind = hw_wrap(idx + d, 3);
                 int xl = x - sp / 4, xr = x + (sp * 6) / 5;
-                if (opaque_fill) hw_fill_tri_down(fb, pkx, top, xl, xr, HW_ROAD_Y, fill_dark);
-                gfx_draw_line(fb, xl, HW_ROAD_Y, pkx, top, lc, false);
-                gfx_draw_line(fb, pkx, top, xr, HW_ROAD_Y, lc, false);
-                gfx_draw_line(fb, pkx, top, pkx + 6, HW_ROAD_Y, dim, false);
-                for (int r = 1; r <= 3; r++) {
-                    int ry = top + ((HW_ROAD_Y - top) * r) / 4;
-                    int lx = pkx + ((xl - pkx) * r) / 4;
-                    int rx = pkx + ((xr - pkx) * r) / 4;
-                    gfx_hline(fb, lx, rx, ry, rgb565_scale(lc, 110));
+                if (kind == 1) {
+                    /* Flat-top mesa plateau with horizontal strata */
+                    int ml = x + sp / 6, mr = x + (sp * 5) / 6;
+                    if (opaque_fill) gfx_fill_rect(fb, ml, top + 8, mr - ml, HW_ROAD_Y - (top + 8), fill_dark);
+                    gfx_draw_line(fb, xl, HW_ROAD_Y, ml, top + 8, lc, false);
+                    gfx_hline(fb, ml, mr, top + 8, lc);
+                    gfx_draw_line(fb, mr, top + 8, xr, HW_ROAD_Y, lc, false);
+                    for (int r = 1; r <= 3; r++) {
+                        int ry = top + 8 + ((HW_ROAD_Y - (top + 8)) * r) / 4;
+                        gfx_hline(fb, ml - r * 3, mr + r * 3, ry, rgb565_scale(lc, 110));
+                    }
+                } else {
+                    int pkx = x + (sp * 3) / 5;
+                    if (opaque_fill) hw_fill_tri_down(fb, pkx, top, xl, xr, HW_ROAD_Y, fill_dark);
+                    gfx_draw_line(fb, xl, HW_ROAD_Y, pkx, top, lc, false);
+                    gfx_draw_line(fb, pkx, top, xr, HW_ROAD_Y, lc, false);
+                    gfx_draw_line(fb, pkx, top, pkx + 6, HW_ROAD_Y, dim, false);
+                    if (kind == 2 && d == 0) {
+                        gfx_draw_circle(fb, pkx, top, 5, col, false);
+                    }
+                    for (int r = 1; r <= 3; r++) {
+                        int ry = top + ((HW_ROAD_Y - top) * r) / 4;
+                        int lx = pkx + ((xl - pkx) * r) / 4;
+                        int rx = pkx + ((xr - pkx) * r) / 4;
+                        gfx_hline(fb, lx, rx, ry, rgb565_scale(lc, 110));
+                    }
                 }
             }
         }
     } else if (land_opt == 2u) {
-        /* Midnight city skyline */
+        /* Diversified city skyline: Art Deco spire, X-truss tower, twin skybridge, saucer needle */
         for (int d = 0; d < 2; d++) {
-            int sp = 28;
+            int sp = 26;
             int off = (int)((dist_px * (uint32_t)(d == 0 ? 5u : 10u)) >> 4);
             int start = (off / sp) - 1;
             uint16_t lc = (d == 0) ? dim : col;
-            for (int idx = start; idx < start + 12; idx++) {
+            for (int idx = start; idx < start + 13; idx++) {
                 int x = idx * sp - off;
-                int h = 24 + (int)(hw_hash((uint32_t)(idx + d * 140 + 2000)) % 56u) + (lift >> 1);
+                int h = 26 + (int)(hw_hash((uint32_t)(idx + d * 140 + 2000)) % 56u) + (lift >> 1);
                 int y = HW_ROAD_Y - h;
-                if (opaque_fill) gfx_fill_rect(fb, x, y, 22, h, fill_dark);
-                gfx_draw_rect(fb, x, y, 22, h, lc);
-                if ((idx % 3) == 0) gfx_vline(fb, x + 11, y - 9, y, lc);
-                for (int wy = y + 5; wy < HW_ROAD_Y - 4; wy += 7) {
-                    for (int wx = x + 4; wx < x + 18; wx += 6) {
-                        if ((hw_hash((uint32_t)(idx * 31 + wy + wx)) & 3u) != 0u) {
-                            gfx_fill_rect(fb, wx, wy, 2, 3, dim);
+                int kind = hw_wrap(idx + d * 2, 4);
+                if (kind == 3) {
+                    /* Observation saucer needle */
+                    int cx = x + 11;
+                    if (opaque_fill) gfx_fill_rect(fb, cx - 3, y + 6, 6, h - 6, fill_dark);
+                    gfx_draw_rect(fb, cx - 3, y + 6, 6, h - 6, lc);
+                    gfx_draw_rect(fb, cx - 9, y + 3, 18, 5, lc);
+                    gfx_vline(fb, cx, y - 10, y + 3, col);
+                } else if (kind == 2) {
+                    /* Twin towers + skybridge */
+                    if (opaque_fill) {
+                        gfx_fill_rect(fb, x, y + 4, 9, h - 4, fill_dark);
+                        gfx_fill_rect(fb, x + 13, y, 9, h, fill_dark);
+                    }
+                    gfx_draw_rect(fb, x, y + 4, 9, h - 4, lc);
+                    gfx_draw_rect(fb, x + 13, y, 9, h, lc);
+                    gfx_fill_rect(fb, x + 9, y + (h >> 1), 4, 4, lc);
+                } else {
+                    if (opaque_fill) gfx_fill_rect(fb, x, y, 21, h, fill_dark);
+                    gfx_draw_rect(fb, x, y, 21, h, lc);
+                    if (kind == 0) gfx_vline(fb, x + 10, y - 10, y, lc);
+                    if (kind == 1) {
+                        gfx_draw_line(fb, x, y, x + 21, y + 18, dim, false);
+                        gfx_draw_line(fb, x + 21, y, x, y + 18, dim, false);
+                    }
+                    for (int wy = y + 5; wy < HW_ROAD_Y - 4; wy += 7) {
+                        for (int wx = x + 4; wx < x + 18; wx += 6) {
+                            if ((hw_hash((uint32_t)(idx * 31 + wy + wx)) & 3u) != 0u) {
+                                gfx_fill_rect(fb, wx, wy, 2, 3, dim);
+                            }
                         }
                     }
                 }
@@ -847,74 +921,125 @@ static void hw_draw_road(uint16_t *fb, uint32_t dist_px, uint16_t col, uint16_t 
 static void hw_draw_background(uint16_t *fb, uint8_t bg_opt, uint32_t dist_px, uint32_t frame,
                                uint8_t e_bg, uint16_t col, uint16_t dim) {
     if (bg_opt == 0u) return;
-    int sp = (bg_opt == 1u) ? 74 : (bg_opt == 5u ? 48 : 62);
+    /* 2x denser spacing matching updated fmviz */
+    int sp = (bg_opt == 1u) ? 42 : (bg_opt == 5u ? 34 : 38);
     int off = (int)((dist_px * 4u) / 3u);
     int start = (off / sp) - 1;
     int sway = ((gfx_sin10((uint16_t)((frame * 12u) & 1023u)) * 3) >> 12) + (int)(e_bg >> 5);
 
-    for (int idx = start; idx < start + 7; idx++) {
-        int x = idx * sp - off + (int)(hw_hash((uint32_t)(idx + 3000)) % 14u);
+    for (int idx = start; idx < start + 10; idx++) {
+        int x = idx * sp - off + (int)(hw_hash((uint32_t)(idx + 3000)) % 10u);
         int y = HW_ROAD_Y;
         if (bg_opt == 1u) {
-            int kind = hw_wrap(idx, 4);
-            if (kind < 2) {
-                gfx_draw_line(fb, x - 2, y, x + 4 + sway, y - 44, col, true);
-                gfx_draw_line(fb, x + 2, y, x + 7 + sway, y - 44, col, true);
-                int tx = x + 6 + sway, ty = y - 44;
-                gfx_draw_line(fb, tx, ty, tx - 22, ty - 6, col, true);
-                gfx_draw_line(fb, tx, ty, tx - 18, ty + 6, col, true);
-                gfx_draw_line(fb, tx, ty, tx + 22, ty - 5, col, true);
-                gfx_draw_line(fb, tx, ty, tx + 18, ty + 7, col, true);
-                gfx_draw_line(fb, tx, ty, tx + 4, ty - 14, col, true);
-            } else if (kind == 2) {
+            /* 6 tree species: palm, evergreen, oak, willow, saguaro cactus, cypress */
+            int kind = hw_wrap(idx, 6);
+            if (kind == 0) {
+                int lean = (idx & 1) ? 1 : -1;
+                gfx_draw_line(fb, x - 2, y, x + 5 * lean + sway, y - 42, col, true);
+                gfx_draw_line(fb, x + 2, y, x + 8 * lean + sway, y - 42, col, true);
+                int tx = x + 6 * lean + sway, ty = y - 42;
+                gfx_draw_line(fb, tx, ty, tx - 20, ty - 5, col, true);
+                gfx_draw_line(fb, tx, ty, tx - 16, ty + 6, col, true);
+                gfx_draw_line(fb, tx, ty, tx + 20, ty - 5, col, true);
+                gfx_draw_line(fb, tx, ty, tx + 16, ty + 6, col, true);
+                gfx_draw_line(fb, tx, ty, tx + 4 * lean, ty - 13, col, true);
+            } else if (kind == 1) {
                 gfx_vline(fb, x, y - 16, y, dim);
-                for (int t = 0; t < 3; t++) {
-                    int ty = y - 16 - t * 11, w = 15 - t * 3;
-                    gfx_draw_line(fb, x - w + (sway >> 1), ty, x + (sway >> 1), ty - 14, col, true);
-                    gfx_draw_line(fb, x + (sway >> 1), ty - 14, x + w + (sway >> 1), ty, col, true);
+                for (int t = 0; t < 4; t++) {
+                    int ty = y - 14 - t * 9, w = 14 - t * 3;
+                    gfx_draw_line(fb, x - w + (sway >> 1), ty, x + (sway >> 1), ty - 12, col, true);
+                    gfx_draw_line(fb, x + (sway >> 1), ty - 12, x + w + (sway >> 1), ty, col, true);
                     gfx_hline(fb, x - w + (sway >> 1), x + w + (sway >> 1), ty, dim);
                 }
-            } else {
-                gfx_draw_line(fb, x - 2, y, x - 2, y - 24, col, false);
-                gfx_draw_line(fb, x + 2, y, x + 2, y - 24, col, false);
+            } else if (kind == 2) {
+                gfx_draw_line(fb, x - 2, y, x - 2, y - 22, col, false);
+                gfx_draw_line(fb, x + 2, y, x + 2, y - 22, col, false);
+                gfx_draw_circle(fb, x + sway, y - 33, 12, col, true);
+                gfx_draw_circle(fb, x - 8 + sway, y - 29, 7, dim, false);
+                gfx_draw_circle(fb, x + 8 + sway, y - 29, 7, dim, false);
+            } else if (kind == 3) {
+                /* Weeping willow */
+                gfx_vline(fb, x, y - 28, y, col);
                 gfx_draw_circle(fb, x + sway, y - 34, 13, col, true);
-                gfx_draw_circle(fb, x - 9 + sway, y - 30, 8, dim, false);
-                gfx_draw_circle(fb, x + 9 + sway, y - 30, 8, dim, false);
+                for (int v = -2; v <= 2; v++) gfx_vline(fb, x + sway + v * 5, y - 30, y - 10, dim);
+            } else if (kind == 4) {
+                /* Saguaro cactus */
+                gfx_draw_rect(fb, x - 3, y - 36, 6, 36, col);
+                gfx_draw_rect(fb, x - 11, y - 28, 8, 4, col);
+                gfx_vline(fb, x - 11, y - 34, y - 24, col);
+                gfx_draw_rect(fb, x + 3, y - 24, 8, 4, col);
+                gfx_vline(fb, x + 11, y - 32, y - 20, col);
+            } else {
+                /* Tall cypress */
+                gfx_vline(fb, x, y - 10, y, dim);
+                gfx_draw_line(fb, x - 6, y - 8, x + (sway >> 1), y - 48, col, true);
+                gfx_draw_line(fb, x + 6, y - 8, x + (sway >> 1), y - 48, col, true);
+                gfx_hline(fb, x - 6, x + 6, y - 8, dim);
             }
-            int lf = hw_wrap((int)frame + idx * 17, 44);
-            gfx_put_pixel(fb, x + sway + ((lf & 7) - 3), y - 44 + lf, dim);
         } else if (bg_opt == 2u) {
+            /* Street life: dancer, worker, boombox listener, saxophonist */
             int g = (gfx_sin10((uint16_t)((frame * 24u + (uint32_t)idx * 120u) & 1023u)) * 4) >> 12;
+            int kind = hw_wrap(idx, 4);
             gfx_draw_circle(fb, x + g, y - 28, 4, col, true);
             gfx_draw_line(fb, x + g, y - 24, x, y - 12, col, true);
             gfx_draw_line(fb, x, y - 12, x - 6 - g, y, col, true);
             gfx_draw_line(fb, x, y - 12, x + 6 + g, y, col, true);
-            gfx_draw_line(fb, x, y - 21, x - 10, y - 26 + g, col, true);
-            gfx_draw_line(fb, x, y - 21, x + 10, y - 18 - g, col, true);
-            if ((idx & 1) == 0) {
-                gfx_draw_line(fb, x + 16, y, x + 21, y - 10, dim, false);
-                gfx_draw_line(fb, x + 21, y - 10, x + 26, y, dim, false);
+            gfx_draw_line(fb, x, y - 21, x - 9, y - 25 + g, col, true);
+            gfx_draw_line(fb, x, y - 21, x + 9, y - 19 - g, col, true);
+            if (kind == 1) {
+                /* Boombox on shoulder */
+                gfx_draw_rect(fb, x + 4, y - 34, 12, 7, col);
+            } else if (kind == 2) {
+                /* Saxophone + floating note */
+                gfx_draw_line(fb, x + 4, y - 24, x + 11, y - 17, dim, true);
+                int age = hw_wrap((int)frame + idx * 11, 22);
+                gfx_fill_circle(fb, x + 12, y - 24 - age, 1, dim);
+            } else if (kind == 3) {
+                /* Traffic cone */
+                gfx_draw_line(fb, x + 11, y, x + 15, y - 9, dim, false);
+                gfx_draw_line(fb, x + 15, y - 9, x + 19, y, dim, false);
             }
         } else if (bg_opt == 3u) {
-            int wag = (gfx_sin10((uint16_t)((frame * 28u + (uint32_t)idx * 90u) & 1023u)) * 3) >> 12;
-            gfx_draw_rect(fb, x - 14, y - 18, 26, 9, col);
-            gfx_draw_line(fb, x + 10, y - 18, x + 16, y - 24, col, true);
-            gfx_draw_line(fb, x - 12, y - 9, x - 13, y, col, false);
-            gfx_draw_line(fb, x - 6, y - 9, x - 5, y, col, false);
-            gfx_draw_line(fb, x + 6, y - 9, x + 5, y, col, false);
-            gfx_draw_line(fb, x + 11, y - 9, x + 12, y, col, false);
-            gfx_draw_line(fb, x - 14, y - 15, x - 21, y - 19 + wag, dim, false);
-            if (hw_wrap(idx, 3) == 0) {
-                gfx_draw_line(fb, x + 14, y - 24, x + 11, y - 33, col, true);
-                gfx_draw_line(fb, x + 11, y - 29, x + 6, y - 32, dim, false);
-            } else if (hw_wrap(idx, 3) == 1) {
-                gfx_draw_line(fb, x + 16, y - 23, x + 22, y - 24, dim, false);
+            int kind = hw_wrap(idx, 5);
+            if (kind == 3) {
+                /* Long-legged crane */
+                gfx_draw_circle(fb, x, y - 20, 5, col, true);
+                gfx_draw_line(fb, x - 2, y - 15, x - 3, y, col, false);
+                gfx_draw_line(fb, x + 2, y - 15, x + 3, y, col, false);
+                gfx_draw_line(fb, x + 4, y - 22, x + 8, y - 34, col, true);
+                gfx_draw_line(fb, x + 8, y - 34, x + 14, y - 32, dim, false);
+            } else {
+                int wag = (gfx_sin10((uint16_t)((frame * 28u + (uint32_t)idx * 90u) & 1023u)) * 3) >> 12;
+                gfx_draw_rect(fb, x - 12, y - 18, 22, 9, col);
+                gfx_draw_line(fb, x + 9, y - 18, x + 14, y - 24, col, true);
+                gfx_draw_line(fb, x - 10, y - 9, x - 11, y, col, false);
+                gfx_draw_line(fb, x + 8, y - 9, x + 9, y, col, false);
+                gfx_draw_line(fb, x - 12, y - 15, x - 18, y - 19 + wag, dim, false);
+                if (kind == 0) {
+                    gfx_draw_line(fb, x + 12, y - 24, x + 9, y - 33, col, true);
+                    gfx_draw_line(fb, x + 9, y - 29, x + 5, y - 32, dim, false);
+                } else if (kind == 4) {
+                    /* Grizzly bear hump */
+                    gfx_draw_circle(fb, x - 2, y - 18, 7, dim, false);
+                }
             }
         } else if (bg_opt == 4u) {
-            int r = 11 + (int)(e_bg >> 5), cy = y - 24;
-            if (((frame >> 5) + (uint32_t)idx) & 1u) {
+            int r = 10 + (int)(e_bg >> 5), cy = y - 24, kind = hw_wrap(idx, 4);
+            if (kind == 0) {
                 gfx_draw_diamond(fb, x, cy, r, r, col, true);
                 gfx_draw_circle(fb, x, cy, r >> 1, dim, false);
+            } else if (kind == 1) {
+                /* Starburst */
+                for (int s = 0; s < 6; s++) {
+                    uint16_t a = (uint16_t)((s * 170 + (int)frame * 4) & 1023u);
+                    gfx_draw_line(fb, x, cy, x + ((gfx_cos10(a) * r) >> 12), cy + ((gfx_sin10(a) * r) >> 12), col, true);
+                }
+            } else if (kind == 2) {
+                /* Atomic orbital */
+                gfx_fill_circle(fb, x, cy, 2, col);
+                gfx_draw_circle(fb, x, cy, r, dim, false);
+                gfx_draw_line(fb, x - r, cy - (r >> 1), x + r, cy + (r >> 1), col, false);
+                gfx_draw_line(fb, x - r, cy + (r >> 1), x + r, cy - (r >> 1), col, false);
             } else {
                 gfx_draw_circle(fb, x, cy, r, col, true);
                 gfx_draw_rect(fb, x - (r >> 1), cy - (r >> 1), r, r, dim);
@@ -951,7 +1076,7 @@ static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, 
                               uint8_t e_main, uint16_t col, uint16_t dim) {
     if (main_opt == 0u) return;
     int bounce = -((int)(e_main >> 5)) + ((gfx_sin10((uint16_t)((frame * 22u) & 1023u)) * 2) >> 12);
-    int cx = 132, by = 212 + bounce;
+    int cx = 100, by = 212 + bounce; /* Left-of-center (0.42W) matching fmviz */
     uint16_t body_fill = rgb565(6, 10, 14);
 
     if (main_opt == 1u) {
@@ -1168,7 +1293,7 @@ static const viz_scene_t k_scenes[] = {
     },
     {
         .name = "DX7 WIREFRAME",
-        .param_labels = { "RATIO", "INDEX", "TILT", "TRAILS", "SPEED", "ATTACK", "DECAY", "REL" },
+        .param_labels = { "RATIO", "INDEX", "TILT", "TRAILS", "SPEED", "SPREAD", "DEPTH", "GLOW" },
         .init = scene_dx7_init,
         .render = scene_dx7_render
     },

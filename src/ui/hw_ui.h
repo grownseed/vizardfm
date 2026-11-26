@@ -55,6 +55,8 @@ typedef struct {
     uint32_t          last_beat_ms;
     uint32_t          beat_count;
     bool              bbs_recording;    /* True when BBS MP4 recorder is RECORDING */
+    uint8_t           auto_rand_mode;   /* viz_auto_rand_mode_t: 0=Off, 1=Presets, 2=Options, 3=Both */
+    uint32_t          rng_state;        /* Lightweight xorshift32 PRNG for auto-randomize */
 
     /* Transient 1.5s HUD overlay */
     ui_hud_kind_t     hud_kind;

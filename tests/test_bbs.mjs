@@ -10,8 +10,9 @@ import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
 } from '../bbs/src/mediabunny.js';
 import {
-  HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams,
+  HORIZON_FACTORY_PRESETS, HORIZON_THEMES, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/fmviz_world.js';
+import { BUILTIN_PALETTES } from '../bbs/src/renderer.js';
 
 // 1. Telemetry packet exact layout & CRC16
 const state = {
@@ -124,10 +125,13 @@ assert.equal(formatHorizonParam(4, 144), 'Vectorscope');
 assert.equal(formatHorizonParam(4, 176), 'Radial Halo');
 assert.equal(formatHorizonParam(4, 208), '3D Tunnel');
 assert.equal(formatHorizonParam(4, 240), 'Waterfall');
-assert.equal(formatHorizonParam(7, 16), 'Phosphor Classic');
-assert.equal(formatHorizonParam(7, 240), 'Paper CRT');
+assert.equal(formatHorizonParam(7, 8), 'Phosphor Classic');
+assert.equal(formatHorizonParam(7, 136), 'Miami Vice');
+assert.equal(formatHorizonParam(7, 248), 'Coral Reef');
+assert.equal(HORIZON_THEMES.length, 16);
+assert.equal(BUILTIN_PALETTES.length, 12);
 assert.equal(HORIZON_FACTORY_PRESETS.length, 6);
-const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 144], () => 0.42);
+const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 136], () => 0.42);
 assert.equal(rnd.length, 8);
 
 // 9. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
@@ -137,6 +141,7 @@ const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
 assert.ok(html.includes('Horizon World') && html.includes('id="factory-presets-row"'), 'Missing Horizon World scene or factory presets in BBS');
+assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"'), 'Missing universal Randomize buttons in BBS');
 for (const id of ['btn-fx', 'btn-env', 'btn-lfo', 'btn-arp', 'btn-seq', 'btn-play', 'btn-tap', 'btn-edit', 'btn-save', 'btn-home', 'btn-glo', 'btn-oct-minus', 'btn-oct-plus', 'btn-select-page', 'master-gain']) {
   assert.ok(html.includes(`id="${id}"`), `Missing FM-1 control ${id} in BBS`);
 }

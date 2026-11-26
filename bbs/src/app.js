@@ -24,6 +24,7 @@ const GLOBAL_PARAM_DEFS = [
 
 const state = {
   bands: new Uint8Array(16),
+  waveform: null,
   rms: 0,
   beatPulse: 0,
   sceneId: 0,
@@ -35,6 +36,7 @@ const state = {
   bpm: 120,
   knobPage: 0,      // 0 = K1-K4, 1 = K5-K8 (SELECT encoder)
   sceneBank: 0,     // 0 = Bank 1, 1 = Bank 2 (OCT-/OCT+)
+  autoRandMode: 0,  // 0=OFF, 1=PRESETS, 2=OPTIONS, 3=BOTH (synced with FM-1 SEQ)
   editLatch: false, // EDIT toggle
   shiftHeld: false, // Momentary Shift key for EDIT
   globals: {
@@ -63,8 +65,7 @@ let activeAudioMode = '';
 let tapTimes = [];
 let lastBeatMs = 0;
 let beatCount = 0;
-let horizonAutoSwitch = false;
-let lastAutoSwitchMs = 0;
+const AUTO_RAND_LABELS = ['OFF', 'PRESETS', 'OPTIONS', 'BOTH'];
 
 function recCode(s) { return s === 'RECORDING' ? 2 : (s === 'ARMED' ? 1 : 0); }
 function isEditActive() { return state.editLatch || state.shiftHeld; }
@@ -108,6 +109,7 @@ const transport = new Fm1Transport((evt) => {
       else if (evt.id === 1) state.globals.syncDelayMs = Math.round((evt.val * 250) / 255);
       else if (evt.id === 2) { state.globals.fftSmoothing = evt.val; applyFftSmoothing(); }
       else if (evt.id === 3) state.globals.cycleBars = Math.max(1, Math.round((evt.val * 32) / 255));
+      else if (evt.id === 4) state.autoRandMode = evt.val & 3;
       syncUiFromState();
       break;
   }
@@ -283,15 +285,51 @@ function formatKnobVal(pidx, val) {
   return state.sceneId === 5 ? formatHorizonParam(pidx, val) : String(val);
 }
 
-function loadFactoryPreset(preset) {
+function loadFactoryPreset(preset, quiet = false) {
+  const preserve = state.flags & (VIZ_FLAG.SEQ_AUTO | VIZ_FLAG.REC_ACTIVE);
   state.sceneId = preset.sceneId;
   state.paletteId = preset.paletteId;
   state.params = [...preset.params];
-  state.flags = preset.flags;
+  state.flags = (preset.flags & ~(VIZ_FLAG.SEQ_AUTO | VIZ_FLAG.REC_ACTIVE)) | preserve;
   controlDirtyMask |= 7;
   $('preset-name').value = preset.name.toUpperCase();
   $('preset-slot').value = String(preset.slot);
-  showToast(`Preset: ${preset.name}`, 1500);
+  if (!quiet) showToast(`Preset: ${preset.name}`, 1500);
+  syncUiFromState();
+}
+
+function randomizeCurrentOptions(quiet = false) {
+  if (state.sceneId === 5) {
+    state.params = randomizeHorizonParams(state.params);
+    controlDirtyMask |= 2;
+    if (!quiet) showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(7, state.params[7])}`, 1400);
+  } else {
+    const n = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const k = Math.floor(Math.random() * 8);
+      state.params[k] = Math.floor(Math.random() * 256);
+    }
+    state.paletteId = Math.floor(Math.random() * engine.palettes.length);
+    controlDirtyMask |= 3;
+    if (!quiet) showToast(`Randomized ${SCENE_NAMES[state.sceneId]} (${engine.palettes[state.paletteId].name})`, 1400);
+  }
+  syncUiFromState();
+}
+
+function randomizePresetOrScene(quiet = false) {
+  const builtin = 6; // Scenes 0..5
+  const total = builtin + HORIZON_FACTORY_PRESETS.length;
+  const pick = Math.floor(Math.random() * total);
+  if (pick >= builtin) {
+    loadFactoryPreset(HORIZON_FACTORY_PRESETS[pick - builtin], quiet);
+    return;
+  }
+  let next = pick;
+  if (next === state.sceneId) next = (next + 1) % builtin;
+  state.sceneId = next;
+  state.paletteId = next === 5 ? 0 : Math.floor(Math.random() * engine.palettes.length);
+  controlDirtyMask |= 1;
+  if (!quiet) showToast(`Scene: ${SCENE_NAMES[state.sceneId]}`, 1300);
   syncUiFromState();
 }
 
@@ -353,8 +391,12 @@ function syncUiFromState() {
   arpBtn.classList.toggle('green', sym === 2);
 
   const seqOn = !!(state.flags & VIZ_FLAG.SEQ_AUTO);
-  $('btn-seq').classList.toggle('active', seqOn);
-  $('btn-seq').classList.toggle('green', seqOn);
+  const autoMode = seqOn ? (state.autoRandMode || 1) : 0;
+  const seqBtn = $('btn-seq');
+  seqBtn.innerHTML = `<span class="led"></span>SEQ: ${AUTO_RAND_LABELS[autoMode]} <kbd>B</kbd>`;
+  seqBtn.classList.toggle('active', autoMode > 0);
+  seqBtn.classList.toggle('green', autoMode === 1);
+  seqBtn.classList.toggle('amber', autoMode === 2);
 
   const frozen = !!(state.flags & VIZ_FLAG.FREEZE);
   $('btn-play').classList.toggle('active', frozen);
@@ -365,11 +407,6 @@ function syncUiFromState() {
   $('btn-glo').classList.toggle('active', !$('modal-wifi').classList.contains('hidden'));
   $('btn-oct-minus').classList.toggle('active', state.sceneBank === 0);
   $('btn-oct-plus').classList.toggle('active', state.sceneBank === 1);
-
-  const isHorizon = state.sceneId === 5;
-  $('btn-horizon-rand')?.classList.toggle('hidden', !isHorizon);
-  $('btn-horizon-auto')?.classList.toggle('hidden', !isHorizon);
-  $('btn-horizon-auto')?.classList.toggle('active', horizonAutoSwitch);
 
   for (let i = 0; i < SCENE_NAMES.length; i++) {
     const sk = $(`scene-key-${i}`);
@@ -513,9 +550,11 @@ function initUi() {
     controlDirtyMask |= 4; syncUiFromState();
   };
   $('btn-seq').onclick = () => {
-    state.flags ^= VIZ_FLAG.SEQ_AUTO;
+    state.autoRandMode = (state.autoRandMode + 1) % 4;
+    if (state.autoRandMode === 0) state.flags &= ~VIZ_FLAG.SEQ_AUTO;
+    else state.flags |= VIZ_FLAG.SEQ_AUTO;
     controlDirtyMask |= 4;
-    showToast(`SEQ Auto-Cycle: ${(state.flags & VIZ_FLAG.SEQ_AUTO) ? 'ON' : 'OFF'}`, 1200);
+    showToast(`Auto-Randomize: ${AUTO_RAND_LABELS[state.autoRandMode]}${state.autoRandMode ? ` (every ${state.globals.cycleBars} bars)` : ''}`, 1500);
     syncUiFromState();
   };
   $('btn-play').onclick = () => { state.flags ^= VIZ_FLAG.FREEZE; controlDirtyMask |= 4; syncUiFromState(); };
@@ -534,19 +573,8 @@ function initUi() {
     const hidden = $('keys-panel').classList.toggle('hidden');
     $('btn-keys-toggle').classList.toggle('active', !hidden);
   };
-  $('btn-horizon-rand').onclick = () => {
-    state.params = randomizeHorizonParams(state.params);
-    controlDirtyMask |= 2;
-    lastAutoSwitchMs = performance.now();
-    showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(4, state.params[4])}`, 1400);
-    syncUiFromState();
-  };
-  $('btn-horizon-auto').onclick = () => {
-    horizonAutoSwitch = !horizonAutoSwitch;
-    lastAutoSwitchMs = performance.now();
-    showToast(`Horizon Auto-Switch: ${horizonAutoSwitch ? 'ON (every 5s)' : 'OFF'}`, 1400);
-    syncUiFromState();
-  };
+  $('btn-rand-opts').onclick = () => randomizeCurrentOptions();
+  $('btn-rand-preset').onclick = () => randomizePresetOrScene();
 
   // Audio Input section
   $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
@@ -739,6 +767,7 @@ function initUi() {
 function frameLoop(nowMs) {
   audio.analyze();
   state.bands.set(audio.bands);
+  state.waveform = activeAudioMode ? audio.waveBuf : null;
   state.rms = audio.rms;
   state.beatPulse = audio.beatPulse;
 
@@ -746,32 +775,29 @@ function frameLoop(nowMs) {
     $('audio-status').textContent = `${activeAudioMode.toUpperCase()} ${audio.rmsDb.toFixed(0)}dB`;
   }
 
-  // Beat clock for REC/TAP LED pulse & SEQ automatic scene cycling
+  // Beat clock for REC/TAP LED pulse & SEQ auto-randomize (OFF / PRESETS / OPTIONS / BOTH)
   const beatMs = 60000 / Math.max(40, state.bpm);
   if ((nowMs - lastBeatMs) >= beatMs) {
     lastBeatMs = nowMs;
     beatCount++;
-    if (state.flags & VIZ_FLAG.SEQ_AUTO) {
+    if ((state.flags & VIZ_FLAG.SEQ_AUTO) && !(state.flags & VIZ_FLAG.FREEZE)) {
       const beatsPerCycle = Math.max(1, state.globals.cycleBars) * 4;
       if (beatCount % beatsPerCycle === 0) {
-        setScene((state.sceneId + 1) % 6);
+        const mode = state.autoRandMode || 1;
+        if (mode === 1) {
+          randomizePresetOrScene(true);
+        } else if (mode === 2) {
+          randomizeCurrentOptions(true);
+        } else if (mode === 3) {
+          randomizePresetOrScene(true);
+          randomizeCurrentOptions(true);
+        }
       }
     }
   }
   const tapBtn = $('btn-tap');
   if (tapBtn && !(state.flags & VIZ_FLAG.REC_ACTIVE)) {
     tapBtn.classList.toggle('active', (nowMs - lastBeatMs) < 90);
-  }
-
-  // Horizon World periodic Auto-Switch (morphs layers & theme smoothly every 5s)
-  if (horizonAutoSwitch && state.sceneId === 5 && !(state.flags & VIZ_FLAG.FREEZE)) {
-    if (!lastAutoSwitchMs) lastAutoSwitchMs = nowMs;
-    if ((nowMs - lastAutoSwitchMs) >= 5000) {
-      lastAutoSwitchMs = nowMs;
-      state.params = randomizeHorizonParams(state.params);
-      controlDirtyMask |= 2;
-      syncUiFromState();
-    }
   }
 
   autoRec.tick(audio.rmsDb, nowMs);

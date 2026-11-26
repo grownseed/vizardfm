@@ -1,6 +1,7 @@
 // Composable 5-Layer Retro-Phosphor Parallax World ("Horizon World")
-// Synced with updated ../fmviz (all choices + None on every layer, 8 themes,
-// 7 visualizers + None, smooth transitions, zero external dependencies).
+// Synced with updated ../fmviz: left-balanced framing (character 0.42W, celestial 0.28W),
+// diversified & densified sky/landscape/background layers, 16 cohesive + colorful themes,
+// 7 visualizers + None (using real waveform/FFT), smooth layer crossfades, zero dependencies.
 
 import { VIZ_FLAG } from './protocol.js';
 
@@ -11,17 +12,31 @@ export const HORIZON_PHOSPHOR = [
   '#f6c978', // 3: Amber terminal
   '#b3a0ee', // 4: Violet haze
   '#e0e5dd', // 5: Paper white
+  '#ff3d7f', // 6: Neon coral
+  '#00f0ff', // 7: Electric cyan
+  '#c8ff2e', // 8: Acid lime
+  '#ff8a2b', // 9: Tangerine flare
+  '#ffd83b', // 10: Solar yellow
+  '#d966ff', // 11: Hyper magenta
 ];
 
 export const HORIZON_THEMES = [
-  { name: 'Phosphor Classic', bd: ['#000000'],                        c: { main: 0, bg: 3, land: 1, viz: 5, sky: 2 } },
-  { name: 'Midnight Neon',    bd: ['#080b12'],                        c: { main: 2, bg: 4, land: 1, viz: 0, sky: 3 } },
-  { name: 'Blue Hour',        bd: ['#102c46', '#173d48', '#080b12'],  c: { main: 1, bg: 5, land: 0, viz: 1, sky: 3 } },
-  { name: 'Afterglow',        bd: ['#351424', '#692e28', '#16101a'],  c: { main: 3, bg: 2, land: 4, viz: 5, sky: 3 } },
-  { name: 'Arcade Dusk',      bd: ['#271b3c', '#20394c', '#0b1518'],  c: { main: 2, bg: 1, land: 4, viz: 3, sky: 2 } },
-  { name: 'Aurora',           bd: ['#07302c', '#154c49', '#101e2b'],  c: { main: 0, bg: 1, land: 0, viz: 5, sky: 4 } },
-  { name: 'Deep Teal',        bd: ['#092329'],                        c: { main: 0, bg: 5, land: 1, viz: 0, sky: 3 } },
-  { name: 'Paper CRT',        bd: ['#000000'],                        c: { main: 5, bg: 5, land: 1, viz: 5, sky: 5 } },
+  { name: 'Phosphor Classic', bd: ['#000000'],                        c: { main: 0,  bg: 3,  land: 1,  viz: 5,  sky: 2 } },
+  { name: 'Midnight Neon',    bd: ['#080b12'],                        c: { main: 2,  bg: 4,  land: 1,  viz: 0,  sky: 3 } },
+  { name: 'Blue Hour',        bd: ['#102c46', '#173d48', '#080b12'],  c: { main: 1,  bg: 5,  land: 0,  viz: 1,  sky: 3 } },
+  { name: 'Afterglow',        bd: ['#351424', '#692e28', '#16101a'],  c: { main: 3,  bg: 2,  land: 4,  viz: 5,  sky: 3 } },
+  { name: 'Arcade Dusk',      bd: ['#271b3c', '#20394c', '#0b1518'],  c: { main: 2,  bg: 1,  land: 4,  viz: 3,  sky: 2 } },
+  { name: 'Aurora',           bd: ['#07302c', '#154c49', '#101e2b'],  c: { main: 0,  bg: 1,  land: 0,  viz: 5,  sky: 4 } },
+  { name: 'Deep Teal',        bd: ['#092329'],                        c: { main: 0,  bg: 5,  land: 1,  viz: 0,  sky: 3 } },
+  { name: 'Paper CRT',        bd: ['#000000'],                        c: { main: 5,  bg: 5,  land: 1,  viz: 5,  sky: 5 } },
+  { name: 'Miami Vice',       bd: ['#2c0b3a', '#6e1650', '#121a30'],  c: { main: 6,  bg: 7,  land: 11, viz: 10, sky: 9 } },
+  { name: 'Tropical Neon',    bd: ['#072e3a', '#105456', '#0a1c2a'],  c: { main: 8,  bg: 6,  land: 7,  viz: 10, sky: 9 } },
+  { name: 'Acid Candy',       bd: ['#220836', '#4a1252', '#10142a'],  c: { main: 8,  bg: 11, land: 7,  viz: 6,  sky: 10 } },
+  { name: 'Synthwave Gold',   bd: ['#2a0a24', '#6e2028', '#140c1e'],  c: { main: 10, bg: 9,  land: 6,  viz: 7,  sky: 11 } },
+  { name: 'Prism Pop',        bd: ['#141038', '#242c5c', '#0e1424'],  c: { main: 7,  bg: 10, land: 6,  viz: 8,  sky: 11 } },
+  { name: 'Cyber Citrus',     bd: ['#0a241c', '#184228', '#091418'],  c: { main: 8,  bg: 10, land: 9,  viz: 7,  sky: 6 } },
+  { name: 'Ultraviolet',      bd: ['#180638', '#3e1268', '#0c0820'],  c: { main: 11, bg: 7,  land: 6,  viz: 8,  sky: 10 } },
+  { name: 'Coral Reef',       bd: ['#0a2c44', '#165260', '#1c1830'],  c: { main: 9,  bg: 6,  land: 7,  viz: 8,  sky: 10 } },
 ];
 
 export const HORIZON_MAIN_NAMES = ['None', 'Muscle Car', 'Groover', 'Cowboy', 'Motorbike', 'Dirt Bike'];
@@ -31,12 +46,12 @@ export const HORIZON_SKY_NAMES  = ['None', 'Sun & Clouds', 'Rainy Night', 'Deep 
 export const HORIZON_VIZ_NAMES  = ['None', 'Bars', 'Waveform', '3D Mesh', 'Vectorscope', 'Radial Halo', '3D Tunnel', 'Waterfall'];
 
 export const HORIZON_FACTORY_PRESETS = [
-  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 0, params: [64, 64, 76, 64, 112, 128, 216, 144],  flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 0, params: [106, 106, 128, 106, 48, 112, 216, 48], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 0, params: [236, 236, 76, 236, 208, 144, 200, 80], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 0, params: [192, 192, 128, 192, 176, 168, 200, 112], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 4, name: 'Coastal Drift',  sceneId: 5, paletteId: 0, params: [64, 64, 178, 64, 144, 108, 216, 208],  flags: VIZ_FLAG.FX_TRAILS },
-  { slot: 5, name: 'Pure Horizon',   sceneId: 5, paletteId: 0, params: [0, 0, 228, 150, 240, 96, 170, 176],    flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
+  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 0, params: [64, 64, 76, 64, 112, 128, 216, 136],  flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 0, params: [106, 106, 128, 106, 48, 112, 216, 24], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 0, params: [236, 236, 76, 236, 208, 144, 200, 40], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 0, params: [192, 192, 128, 192, 176, 168, 200, 200], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 4, name: 'Coastal Drift',  sceneId: 5, paletteId: 0, params: [64, 64, 178, 64, 144, 108, 216, 152],  flags: VIZ_FLAG.FX_TRAILS },
+  { slot: 5, name: 'Pure Horizon',   sceneId: 5, paletteId: 0, params: [0, 0, 228, 150, 240, 96, 170, 232],    flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
 ];
 
 export function formatHorizonParam(idx, rawVal) {
@@ -47,7 +62,7 @@ export function formatHorizonParam(idx, rawVal) {
   if (idx === 4) return HORIZON_VIZ_NAMES[(rawVal >> 5) & 7];
   if (idx === 5) return `${Math.round(25 + (rawVal / 255) * 175)}%`;
   if (idx === 6) return `${Math.round((rawVal / 255) * 100)}%`;
-  return HORIZON_THEMES[(rawVal >> 5) & 7].name;
+  return HORIZON_THEMES[(rawVal >> 4) & 15].name;
 }
 
 export function randomizeHorizonParams(curParams, rand = Math.random) {
@@ -60,7 +75,7 @@ export function randomizeHorizonParams(curParams, rand = Math.random) {
     const k = indices[i];
     next[k] = pickVal(counts[k]);
   }
-  next[7] = pickVal(8); // Randomize overall theme
+  next[7] = pickVal(HORIZON_THEMES.length); // Randomize overall theme across all 16 themes
   return next;
 }
 
@@ -141,8 +156,9 @@ export class HorizonWorldEngine {
     };
     const speedPct = 25 + (rawParams[5] / 255) * 175;
     const landOpacity = Math.round((rawParams[6] / 255) * 100);
-    const theme = HORIZON_THEMES[(rawParams[7] >> 5) & 7];
+    const theme = HORIZON_THEMES[(rawParams[7] >> 4) & 15];
     const bpm = state.bpm || 120;
+    const gain = (state.masterGain ?? 128) / 128;
 
     this.updateFades(opts, dt);
     this.time += dt;
@@ -189,11 +205,11 @@ export class HorizonWorldEngine {
     }
     ctx.fillRect(0, 0, VW, 900);
 
-    // 1. Sky & Weather (with smooth crossfade)
+    // 1. Sky & Weather (celestial anchored left at 0.28W, matching updated fmviz)
     this.drawWithFade(ctx, 'sky', opts.sky, (opt, fade) => {
       ctx.save();
       const sScale = 1 + this.pulses.sky * 0.06;
-      ctx.translate(VW * 0.72, 300); ctx.scale(sScale, sScale); ctx.translate(-VW * 0.72, -300);
+      ctx.translate(VW * 0.28, 300); ctx.scale(sScale, sScale); ctx.translate(-VW * 0.28, -300);
       this.drawSky(ctx, VW, opt, cols.sky, fade);
       ctx.restore();
     });
@@ -206,10 +222,10 @@ export class HorizonWorldEngine {
       if (translucent) {
         this.vizCvs = this.vizCvs || document.createElement('canvas');
         const vctx = this.prepOffscreen(this.vizCvs, W, H, scale);
-        this.drawWithFade(vctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(vctx, VW, opt, cols.viz, bands, dt, fade));
+        this.drawWithFade(vctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(vctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
         ctx.drawImage(this.vizCvs, 0, 0, VW, 900);
       } else {
-        this.drawWithFade(ctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(ctx, VW, opt, cols.viz, bands, dt, fade));
+        this.drawWithFade(ctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(ctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
       }
     }
 
@@ -246,10 +262,10 @@ export class HorizonWorldEngine {
       this.drawRoad(ctx, VW, cols);
     }
 
-    // 4. Background layer
+    // 4. Background layer (2x denser & diversified)
     this.drawWithFade(ctx, 'bg', opts.bg, (opt, fade) => this.drawBackground(ctx, VW, opt, cols.bg, fade));
 
-    // 5. Main Character layer
+    // 5. Main Character layer (positioned left-of-center at 0.42W)
     this.drawWithFade(ctx, 'main', opts.main, (opt, fade) => this.drawCharacter(ctx, VW, opt, cols.main, fade));
 
     // 6. Foreground Precipitation pass (Rain / Snow over whole scene)
@@ -303,48 +319,115 @@ export class HorizonWorldEngine {
   drawSky(ctx, VW, skyOpt, col, fade) {
     const p = this.pulses.sky, off = this.distance * 0.06;
     this.style(ctx, col, p, 0.34, false, fade);
-    for (let i = 0; i < VW / 14; i++) {
+    for (let i = 0; i < VW / 11; i++) {
       const x = hwWrap(hwNoise(i + 1) * (VW + 50) - off, VW + 50) - 25;
-      const y = 105 + hwNoise(i + 301) * 420;
+      const y = 95 + hwNoise(i + 301) * 435;
       ctx.globalAlpha = (0.15 + hwNoise(i + 100) * 0.45) * (0.85 + Math.sin(this.time + i) * 0.15) * fade;
       ctx.fillRect(x, y, i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
       if (i % 19 === 0) this.poly(ctx, [[x - 3, y], [x + 3, y]]);
     }
-    const cx = Math.max(120, Math.min(VW - 120, VW * 0.72));
+    const cx = Math.max(120, Math.min(VW - 120, VW * 0.28));
     if (skyOpt === 1) {
+      // Striped sun + double pulsing outer rings + 16 rotating sun rays + 4 flapping birds + 4 clouds
       const y = 300, r = Math.min(113, VW * 0.2);
+      this.style(ctx, col, p, 0.22, false, fade);
+      this.oval(ctx, cx, y, r + 14 + p * 8);
+      this.style(ctx, col, p, 0.12, false, fade);
+      this.oval(ctx, cx, y, r + 28 + p * 14);
+      this.style(ctx, col, p, 0.26, false, fade);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + this.time * 0.07;
+        const r0 = r + 10, r1 = r + (i % 2 === 0 ? 36 + p * 16 : 22 + p * 8);
+        this.poly(ctx, [[cx + Math.cos(a) * r0, y + Math.sin(a) * r0], [cx + Math.cos(a) * r1, y + Math.sin(a) * r1]]);
+      }
       this.style(ctx, col, p, 0.88, true, fade);
       ctx.save(); ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.clip();
       for (let st = -r; st <= r; st += 7) ctx.fillRect(cx - r, y + st, r * 2, st < -20 ? 5 : Math.max(1, 5 - (st + 20) / 35));
       ctx.restore();
-      this.drawCloud(ctx, hwWrap(VW * 0.72 - 280 - off, VW + 350), 245, 1.2, col, p, fade);
-      this.drawCloud(ctx, hwWrap(VW * 0.72 + 140 - off, VW + 350), 368, 0.8, col, p, fade);
-      this.drawCloud(ctx, hwWrap(170 - off * 1.3, VW + 350), 188, 0.7, col, p, fade);
+      this.style(ctx, col, p, 0.42, false, fade);
+      for (let b = 0; b < 4; b++) {
+        const bx = hwWrap(VW * 0.52 + b * 48 - this.time * 18, VW + 120) - 60;
+        const by = 185 + b * 18 + Math.sin(this.time * 2.2 + b) * 7;
+        const fl = Math.sin(this.time * 7 + b * 1.4) * 6;
+        this.poly(ctx, [[bx - 12, by - fl], [bx - 4, by - 2], [bx, by + 2], [bx + 4, by - 2], [bx + 12, by - fl]]);
+      }
+      this.drawCloud(ctx, hwWrap(VW * 0.28 - 180 - off, VW + 350), 245, 1.2, col, p, fade);
+      this.drawCloud(ctx, hwWrap(VW * 0.28 + 200 - off, VW + 350), 368, 0.85, col, p, fade);
+      this.drawCloud(ctx, hwWrap(VW * 0.68 - off * 1.2, VW + 350), 192, 0.9, col, p, fade);
+      this.drawCloud(ctx, hwWrap(VW * 0.86 - off * 0.9, VW + 350), 296, 0.72, col, p, fade);
     } else if (skyOpt === 2) {
+      // Moon + outer halo + crescent highlight + nested craters + clouds + periodic forked lightning on right
+      this.style(ctx, col, p, 0.2, false, fade);
+      this.oval(ctx, cx, 250, 88 + p * 8);
       this.style(ctx, col, p, 0.82, true, fade);
       this.oval(ctx, cx, 250, 68);
+      this.style(ctx, col, p, 0.48, true, fade);
+      ctx.beginPath(); ctx.arc(cx, 250, 61, -2.1, -0.35); ctx.stroke();
       this.style(ctx, col, p, 0.28, false, fade);
       for (let i = 0; i < 12; i++) {
-        const a = hwNoise(i) * Math.PI * 2, r = hwNoise(i + 50) * 47;
-        this.oval(ctx, cx + Math.cos(a) * r, 250 + Math.sin(a) * r, 4 + hwNoise(i + 90) * 8);
+        const a = hwNoise(i) * Math.PI * 2, r = hwNoise(i + 50) * 47, cr = 4 + hwNoise(i + 90) * 8;
+        this.oval(ctx, cx + Math.cos(a) * r, 250 + Math.sin(a) * r, cr);
+        if (i % 3 === 0) this.oval(ctx, cx + Math.cos(a) * r, 250 + Math.sin(a) * r, cr * 0.45);
       }
-      this.drawCloud(ctx, hwWrap(VW * 0.72 - 80 - off, VW + 350), 310, 1.6, col, p, fade);
-      this.drawCloud(ctx, VW * 0.22 - (off % 250), 205, 1.3, col, p, fade);
+      this.drawCloud(ctx, hwWrap(VW * 0.28 - 80 - off, VW + 350), 312, 1.6, col, p, fade);
+      this.drawCloud(ctx, hwWrap(VW * 0.74 - off * 1.15, VW + 350), 210, 1.35, col, p, fade);
+      this.drawCloud(ctx, hwWrap(VW * 0.52 - off * 0.85, VW + 350), 265, 1.0, col, p, fade);
+      const lb = hwWrap(this.phase, 16);
+      if (lb >= 14.2 && lb < 15.1) {
+        const lx = VW * 0.72, flick = Math.sin((lb - 14.2) * 35) > -0.2 ? 0.92 : 0.35;
+        this.style(ctx, col, p, flick, true, fade);
+        this.poly(ctx, [[lx, 120], [lx - 18, 195], [lx + 8, 206], [lx - 26, 305], [lx + 4, 320], [lx - 32, 430]]);
+        this.style(ctx, col, p, flick * 0.65, true, fade);
+        this.poly(ctx, [[lx - 18, 195], [lx - 48, 245], [lx - 60, 275]]);
+        this.poly(ctx, [[lx - 26, 305], [lx + 16, 355]]);
+      }
     } else if (skyOpt === 3) {
+      // Deep space: 3-ring planet + storm spot + 2 orbiting moons + right spiral galaxy + 5-star constellation + 3-tail comet
       this.style(ctx, col, p, 0.78, true, fade);
       this.oval(ctx, cx, 265, 70);
       ctx.save(); ctx.translate(cx, 265); ctx.rotate(-0.32);
-      this.oval(ctx, 0, 0, 133, 27); this.oval(ctx, 0, 0, 145, 33);
+      this.oval(ctx, 0, 0, 118, 22); this.oval(ctx, 0, 0, 133, 27); this.oval(ctx, 0, 0, 149, 34);
       ctx.restore();
       this.style(ctx, col, p, 0.3, false, fade);
       for (let i = 0; i < 9; i++) this.poly(ctx, [[cx - 55, 230 + i * 9], [cx + 55, 230 + i * 9]]);
+      this.oval(ctx, cx - 22, 276, 14, 7);
+      // 2 orbiting moons
+      for (let m = 0; m < 2; m++) {
+        const ma = this.time * (0.45 + m * 0.32) + m * 2.4;
+        const mx = cx + Math.cos(ma) * (108 + m * 46), my = 265 + Math.sin(ma) * (36 + m * 20);
+        this.style(ctx, col, p, 0.72, true, fade);
+        this.oval(ctx, mx, my, m === 0 ? 7 : 5, m === 0 ? 7 : 5, m === 1);
+      }
+      // 2-arm spinning spiral galaxy on right
+      const gx = VW * 0.78, gy = 195;
+      this.style(ctx, col, p, 0.45, true, fade);
+      this.oval(ctx, gx, gy, 8 + p * 3, 5 + p * 2);
+      for (let arm = 0; arm < 2; arm++) {
+        const pts = [];
+        for (let s = 0; s < 26; s++) {
+          const th = s * 0.32 + arm * Math.PI + this.time * 0.28, r = 6 + s * 3.1;
+          pts.push([gx + Math.cos(th) * r, gy + Math.sin(th) * r * 0.56]);
+        }
+        this.poly(ctx, pts);
+      }
+      // 5-star constellation bridging center-right
+      const cStars = [[VW * 0.54, 170], [VW * 0.58, 224], [VW * 0.63, 200], [VW * 0.66, 255], [VW * 0.69, 178]];
+      this.style(ctx, col, p, 0.28, false, fade);
+      this.poly(ctx, cStars);
+      this.style(ctx, col, p, 0.72, true, fade);
+      for (const [sx, sy] of cStars) this.oval(ctx, sx, sy, 2.5, 2.5, true);
+      // 3-tail comet
       const cmx = VW - hwWrap(this.time * 75, VW + 300);
-      this.poly(ctx, [[cmx, 160], [cmx + 115, 138]]);
-      this.oval(ctx, cmx, 160, 3, 3, true);
+      this.style(ctx, col, p, 0.62, true, fade);
+      this.poly(ctx, [[cmx, 154], [cmx + 118, 132]]);
+      this.style(ctx, col, p, 0.34, false, fade);
+      this.poly(ctx, [[cmx, 154], [cmx + 92, 124]]);
+      this.poly(ctx, [[cmx, 154], [cmx + 88, 144]]);
+      this.oval(ctx, cmx, 154, 3.5, 3.5, true);
     } else if (skyOpt === 4) {
-      for (let i = 0; i < 6; i++) {
-        const cyc = hwWrap(this.phase / 4 + i * 0.17, 1);
-        const x = hwWrap(hwNoise(i + 400) * VW - off, VW), y = 140 + hwNoise(i + 450) * 230;
+      for (let i = 0; i < 7; i++) {
+        const cyc = hwWrap(this.phase / 4 + i * 0.145, 1);
+        const x = hwWrap(hwNoise(i + 400) * VW - off, VW), y = 130 + hwNoise(i + 450) * 235;
         if (cyc < 0.2) {
           const ty = 460 - (460 - y) * (cyc / 0.2);
           this.style(ctx, col, p, 0.65, true, fade);
@@ -377,18 +460,18 @@ export class HorizonWorldEngine {
         }
       }
     } else {
-      // 5: Snowy sky (wind ribbons + drifting cloud cover)
-      this.style(ctx, col, p, 0.2, true, fade);
-      for (let rb = 0; rb < 2; rb++) {
-        const pts = [], by = 120 + rb * 34;
+      // 5: Snowy sky (wind ribbons + dense drifting cloud cover)
+      this.style(ctx, col, p, 0.22, true, fade);
+      for (let rb = 0; rb < 3; rb++) {
+        const pts = [], by = 115 + rb * 34;
         for (let x = 0; x <= VW; x += 36) pts.push([x, by + Math.sin(x / 180 + this.time * 0.5 + rb * 1.4) * 24 + Math.cos(x / 95 - this.time * 0.3) * 10]);
         this.poly(ctx, pts);
       }
-      const n = Math.max(7, Math.ceil(VW / 180));
+      const n = Math.max(8, Math.ceil(VW / 160));
       for (let i = 0; i < n; i++) {
         const sp = 0.8 + (i % 3) * 0.25;
         const cx2 = hwWrap(hwNoise(i + 510) * (VW + 420) - off * sp - this.time * (8 + (i % 3) * 4), VW + 420) - 160;
-        this.drawCloud(ctx, cx2, 135 + (i % 4) * 52 + hwNoise(i + 540) * 24, 0.85 + hwNoise(i + 570) * 0.9, col, p, fade);
+        this.drawCloud(ctx, cx2, 130 + (i % 4) * 52 + hwNoise(i + 540) * 24, 0.85 + hwNoise(i + 570) * 0.9, col, p, fade);
       }
     }
   }
@@ -398,14 +481,14 @@ export class HorizonWorldEngine {
     if (skyOpt === 2) {
       this.style(ctx, col, p, 0.24, false, fade);
       ctx.beginPath();
-      for (let i = 0; i < 95; i++) {
+      for (let i = 0; i < 110; i++) {
         const x = hwWrap(hwNoise(i + 800) * VW - this.time * 90, VW);
         const y = hwWrap(hwNoise(i + 900) * 900 + this.time * 430, 900);
         ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 14);
       }
       ctx.stroke();
     } else if (skyOpt === 5) {
-      const n = Math.max(96, Math.round(VW / 14));
+      const n = Math.max(108, Math.round(VW / 12));
       for (let i = 0; i < n; i++) {
         const tier = i % 3;
         const sp = 45 + hwNoise(i + 760) * 55;
@@ -447,7 +530,7 @@ export class HorizonWorldEngine {
     return bands[b0] * (1 - f) + bands[b1] * f;
   }
 
-  drawVisualizer(ctx, VW, vizOpt, col, bands, dt, fade) {
+  drawVisualizer(ctx, VW, vizOpt, col, bands, waveform, gain, dt, fade) {
     ctx.save();
     ctx.strokeStyle = col; ctx.fillStyle = col;
     ctx.shadowColor = col; ctx.shadowBlur = 4 * fade; ctx.lineWidth = 1.4;
@@ -464,10 +547,19 @@ export class HorizonWorldEngine {
       const m = Math.min(50, VW * 0.05);
       ctx.globalAlpha = 0.16 * fade; this.poly(ctx, [[m, 470], [VW - m, 470]]);
       ctx.globalAlpha = 0.88 * fade; ctx.beginPath();
-      for (let i = 0; i < 180; i++) {
-        const u = i / 179, b = this.sampleBand(bands, u), b2 = this.sampleBand(bands, (u * 3) % 1);
-        const w = Math.sin(u * Math.PI * 10 + this.time * 6) * (0.25 + b * 0.75) + Math.sin(u * Math.PI * 24 - this.time * 9) * b2 * 0.35;
-        const x = m + u * (VW - m * 2), y = 470 - w * 135;
+      const hasWave = waveform && waveform.length > 0;
+      const pts = 200;
+      for (let i = 0; i < pts; i++) {
+        const u = i / (pts - 1);
+        let w;
+        if (hasWave) {
+          const si = Math.min(waveform.length - 1, Math.floor(u * waveform.length));
+          w = Math.max(-1.2, Math.min(1.2, waveform[si] * (1.2 + gain * 1.1)));
+        } else {
+          const b = this.sampleBand(bands, u), b2 = this.sampleBand(bands, (u * 3) % 1);
+          w = Math.sin(u * Math.PI * 10 + this.time * 6) * (0.25 + b * 0.75) + Math.sin(u * Math.PI * 24 - this.time * 9) * b2 * 0.35;
+        }
+        const x = m + u * (VW - m * 2), y = 470 - w * 145;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.stroke();
@@ -509,22 +601,34 @@ export class HorizonWorldEngine {
         ctx.stroke();
       }
     } else if (vizOpt === 4) {
-      // 4: Lissajous Vectorscope
+      // 4: Lissajous Vectorscope (real quadrature waveform when audio is active)
       ctx.shadowBlur = 0;
       const cx = VW * 0.5, cy = 385, rad = Math.min(220, VW * 0.28);
       ctx.globalAlpha = 0.15 * fade;
       this.poly(ctx, [[cx - rad, cy], [cx + rad, cy]]);
       this.poly(ctx, [[cx, cy - rad], [cx, cy + rad]]);
       this.oval(ctx, cx, cy, rad);
+      let waveEnergy = 0;
+      if (waveform) for (let i = 0; i < waveform.length; i += 8) waveEnergy += Math.abs(waveform[i]);
+      const useReal = waveform && waveEnergy > 0.25;
       const ratio = 2 + Math.floor((this.phase / 8) % 3);
       const trace = (a, lw) => {
         ctx.globalAlpha = a * fade; ctx.lineWidth = lw; ctx.beginPath();
-        for (let i = 0; i <= 180; i++) {
-          const u = i / 180, t = u * Math.PI * 2, b = 0.35 + this.sampleBand(bands, u) * 0.65;
-          const fm = Math.sin(t * 3 + this.time * 1.4) * 0.6;
-          const px = cx + Math.sin(t * 2 + this.time * 0.9 + fm) * rad * 0.9 * b;
-          const py = cy - Math.sin(t * ratio + this.phase * 0.6) * rad * 0.9 * b;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        if (useReal) {
+          const N = waveform.length - 16, sc = rad * Math.min(1.6, 0.9 + gain * 0.6);
+          for (let i = 0; i < N; i += 2) {
+            const px = cx + Math.max(-rad, Math.min(rad, waveform[i] * sc));
+            const py = cy - Math.max(-rad, Math.min(rad, waveform[i + 12] * sc));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+        } else {
+          for (let i = 0; i <= 180; i++) {
+            const u = i / 180, t = u * Math.PI * 2, b = 0.35 + this.sampleBand(bands, u) * 0.65;
+            const fm = Math.sin(t * 3 + this.time * 1.4) * 0.6;
+            const px = cx + Math.sin(t * 2 + this.time * 0.9 + fm) * rad * 0.9 * b;
+            const py = cy - Math.sin(t * ratio + this.phase * 0.6) * rad * 0.9 * b;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
         }
         ctx.stroke();
       };
@@ -598,38 +702,132 @@ export class HorizonWorldEngine {
   drawLandscape(ctx, VW, landOpt, col, fade) {
     const p = this.pulses.land;
     if (landOpt === 1) {
+      // 4 diversified mountain silhouettes: twin-peak saddle, flat-top mesa, observatory peak, craggy ridge
       for (let d = 0; d < 2; d++) {
-        const sp = d === 0 ? 420 : 330, off = this.distance * (d === 0 ? 0.19 : 0.33), start = Math.floor(off / sp) - 2;
+        const sp = d === 0 ? 400 : 310, off = this.distance * (d === 0 ? 0.19 : 0.33), start = Math.floor(off / sp) - 2;
         for (let idx = start; idx < start + Math.ceil(VW / sp) + 4; idx++) {
-          const x = idx * sp - off, top = (d === 0 ? 335 : 435) + hwNoise(idx + d * 30) * 90, base = HW_ROAD_TOP;
-          const pk = [x + sp * 0.58, top], lt = [x - sp * 0.3, base], rt = [x + sp * 1.4, base];
-          ctx.fillStyle = d === 0 ? '#0c131a' : '#0a1419'; ctx.globalAlpha = fade;
-          this.poly(ctx, [lt, pk, rt], true, true);
-          this.style(ctx, col, p, d === 0 ? 0.27 : 0.58, false, fade);
-          this.poly(ctx, [lt, pk, rt]);
-          this.poly(ctx, [pk, [x + sp * 0.48, top + (base - top) * 0.35], [x + sp * 0.76, top + (base - top) * 0.68], [x + sp * 0.65, base]]);
-          for (let row = 1; row < 7; row++) {
-            const r = row / 7;
-            this.poly(ctx, [[pk[0] + (lt[0] - pk[0]) * r, top + (base - top) * r], [pk[0] + (rt[0] - pk[0]) * r, top + (base - top) * r]]);
+          const x = idx * sp - off, top = (d === 0 ? 320 : 425) + hwNoise(idx + d * 30) * 90, base = HW_ROAD_TOP;
+          const kind = hwWrap(idx + d, 4), lt = [x - sp * 0.28, base], rt = [x + sp * 1.32, base];
+          let ridge;
+          if (kind === 0) {
+            // Twin-peak saddle
+            ridge = [lt, [x + sp * 0.28, top + 18], [x + sp * 0.52, top + 68], [x + sp * 0.82, top], rt];
+          } else if (kind === 1) {
+            // Flat-top desert mesa
+            ridge = [lt, [x + sp * 0.16, top + 34], [x + sp * 0.88, top + 34], rt];
+          } else if (kind === 2) {
+            // Tall summit + shoulder (+ observatory dome on distant layer)
+            ridge = [lt, [x + sp * 0.34, top + 72], [x + sp * 0.56, top], [x + sp * 0.94, top + 85], rt];
+          } else {
+            // Craggy jagged sine-arch ridge
+            ridge = [lt];
+            for (let s = 1; s <= 7; s++) {
+              const u = s / 8;
+              const arch = Math.sin(u * Math.PI);
+              const jag = (s % 2 === 0 ? -1 : 1) * 18 * arch;
+              ridge.push([lt[0] + (rt[0] - lt[0]) * u, base - (base - top) * arch + jag]);
+            }
+            ridge.push(rt);
           }
-          for (let c = 1; c < 7; c++) this.poly(ctx, [pk, [lt[0] + ((rt[0] - lt[0]) * c) / 7, base]]);
+          ctx.fillStyle = d === 0 ? '#0c131a' : '#0a1419'; ctx.globalAlpha = fade;
+          this.poly(ctx, ridge, true, true);
+          this.style(ctx, col, p, d === 0 ? 0.28 : 0.58, false, fade);
+          this.poly(ctx, ridge);
+          // Internal strata / spines / contours
+          if (kind === 1) {
+            for (let row = 1; row <= 5; row++) {
+              const r = row / 6, ry = top + 34 + (base - (top + 34)) * r;
+              this.poly(ctx, [[lt[0] + (x + sp * 0.16 - lt[0]) * (1 - r), ry], [rt[0] + (x + sp * 0.88 - rt[0]) * (1 - r), ry]]);
+            }
+          } else {
+            const pk = ridge[Math.floor(ridge.length / 2)];
+            this.poly(ctx, [pk, [pk[0] - sp * 0.08, pk[1] + (base - pk[1]) * 0.4], [pk[0] + sp * 0.08, pk[1] + (base - pk[1]) * 0.72], [pk[0], base]]);
+            if (kind === 0) this.poly(ctx, [ridge[1], [ridge[1][0] - 12, base]]);
+            for (let row = 1; row <= 4; row++) {
+              const r = row / 5;
+              this.poly(ctx, ridge.map(([rx, ry]) => [rx, ry + (base - ry) * r]));
+            }
+            if (kind === 2 && d === 0) {
+              const ox = ridge[2][0], oy = ridge[2][1];
+              this.style(ctx, col, p, 0.52, false, fade);
+              ctx.beginPath(); ctx.arc(ox, oy, 16, Math.PI, 0); ctx.stroke();
+              this.poly(ctx, [[ox - 18, oy], [ox + 18, oy]]);
+              this.poly(ctx, [[ox + 6, oy - 12], [ox + 22, oy - 24]]);
+            }
+          }
         }
       }
     } else if (landOpt === 2) {
+      // 5 diversified city building styles: Art Deco spire, slanted X-truss, twin skybridge, saucer needle, gabled water-tower
       for (let d = 0; d < 2; d++) {
-        const sp = 90, off = this.distance * (0.18 + d * 0.18), start = Math.floor(off / sp) - 1;
+        const sp = 84, off = this.distance * (0.18 + d * 0.18), start = Math.floor(off / sp) - 1;
         for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
-          const x = idx * sp - off, h = 75 + hwNoise(idx + d * 140) * 245, y = HW_ROAD_TOP - h;
-          const out = [[x, HW_ROAD_TOP], [x, y], [x + 65, y], [x + 80, y + 13], [x + 80, HW_ROAD_TOP]];
-          ctx.globalAlpha = fade; ctx.fillStyle = '#0a1118'; this.poly(ctx, out, true, true);
-          this.style(ctx, col, p, d ? 0.6 : 0.24, false, fade);
-          this.poly(ctx, out); this.poly(ctx, [[x + 65, y], [x + 65, HW_ROAD_TOP]]);
-          if (idx % 3 === 0) this.poly(ctx, [[x + 32, y], [x + 32, y - 28]]);
-          for (let r = 1; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 80 + r * 4 + c) > 0.38) ctx.strokeRect(x + 9 + c * 13, y + r * 16, 5, 7);
+          const x = idx * sp - off, h = 85 + hwNoise(idx + d * 140) * 245, y = HW_ROAD_TOP - h;
+          const kind = hwWrap(idx + d * 2, 5);
+          ctx.globalAlpha = fade; ctx.fillStyle = '#0a1118';
+          if (kind === 0) {
+            // Art Deco stepped spire + blinking beacon
+            const out = [[x,HW_ROAD_TOP],[x,y+36],[x+12,y+36],[x+12,y+16],[x+24,y+16],[x+24,y],[x+52,y],[x+52,y+16],[x+64,y+16],[x+64,y+36],[x+76,y+36],[x+76,HW_ROAD_TOP]];
+            this.poly(ctx, out, true, true);
+            this.style(ctx, col, p, d ? 0.62 : 0.25, false, fade);
+            this.poly(ctx, out);
+            this.poly(ctx, [[x+38,y],[x+38,y-36]]);
+            if (Math.sin(this.time * 4 + idx) > 0) this.oval(ctx, x + 38, y - 38, 3, 3, true);
+            for (let r = 3; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 80 + r * 4 + c) > 0.35) ctx.strokeRect(x + 12 + c * 14, y + r * 16, 5, 7);
+          } else if (kind === 1) {
+            // Slanted modernist tower with diagonal X-bracing & horizontal strip windows
+            const out = [[x,HW_ROAD_TOP],[x,y+24],[x+72,y],[x+72,HW_ROAD_TOP]];
+            this.poly(ctx, out, true, true);
+            this.style(ctx, col, p, d ? 0.6 : 0.24, false, fade);
+            this.poly(ctx, out);
+            for (let by = y + 32; by < HW_ROAD_TOP - 28; by += 42) {
+              this.poly(ctx, [[x, by], [x + 72, by + 42]]);
+              this.poly(ctx, [[x + 72, by], [x, by + 42]]);
+              this.poly(ctx, [[x + 6, by + 18], [x + 66, by + 18]]);
+            }
+          } else if (kind === 2) {
+            // Twin towers linked by a skybridge + antenna
+            const l = [[x,HW_ROAD_TOP],[x,y+10],[x+28,y+10],[x+28,HW_ROAD_TOP]];
+            const r = [[x+44,HW_ROAD_TOP],[x+44,y],[x+72,y],[x+72,HW_ROAD_TOP]];
+            const by = y + Math.min(h * 0.45, 90);
+            this.poly(ctx, l, true, true); this.poly(ctx, r, true, true);
+            ctx.fillRect(x + 28, by, 16, 14);
+            this.style(ctx, col, p, d ? 0.6 : 0.24, false, fade);
+            this.poly(ctx, l); this.poly(ctx, r);
+            ctx.strokeRect(x + 28, by, 16, 14);
+            this.poly(ctx, [[x + 58, y], [x + 58, y - 26]]);
+            for (let rw = 2; rw < h / 18; rw++) {
+              ctx.strokeRect(x + 6, y + rw * 18, 5, 7); ctx.strokeRect(x + 17, y + rw * 18, 5, 7);
+              ctx.strokeRect(x + 50, y + rw * 18, 5, 7); ctx.strokeRect(x + 61, y + rw * 18, 5, 7);
+            }
+          } else if (kind === 3) {
+            // Futuristic observation saucer needle tower
+            const cx = x + 38, sh = Math.max(110, h);
+            const sy = HW_ROAD_TOP - sh;
+            const shaft = [[cx-12,HW_ROAD_TOP],[cx-6,sy+26],[cx+6,sy+26],[cx+12,HW_ROAD_TOP]];
+            this.poly(ctx, shaft, true, true);
+            this.oval(ctx, cx, sy + 20, 34, 12, true);
+            this.style(ctx, col, p, d ? 0.64 : 0.26, false, fade);
+            this.poly(ctx, shaft);
+            this.oval(ctx, cx, sy + 20, 34, 12);
+            this.oval(ctx, cx, sy + 14, 22, 7);
+            this.poly(ctx, [[cx, sy + 7], [cx, sy - 38]]);
+          } else {
+            // Gabled roof building + rooftop water tower
+            const out = [[x,HW_ROAD_TOP],[x,y+18],[x+36,y],[x+72,y+18],[x+72,HW_ROAD_TOP]];
+            this.poly(ctx, out, true, true);
+            this.style(ctx, col, p, d ? 0.58 : 0.24, false, fade);
+            this.poly(ctx, out);
+            // Rooftop water tank on stilts
+            this.poly(ctx, [[x+14,y+11],[x+14,y-4],[x+26,y-4],[x+26,y+5]]);
+            ctx.strokeRect(x + 11, y - 20, 18, 16);
+            this.poly(ctx, [[x+9,y-20],[x+20,y-28],[x+31,y-20]]);
+            for (let r = 2; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 60 + r * 4 + c) > 0.36) ctx.strokeRect(x + 9 + c * 14, y + 10 + r * 16, 5, 7);
+          }
         }
       }
     } else if (landOpt === 3) {
-      // Upgraded Beach & Ocean: sailboats, sea stacks + lighthouse, 4 curling wave bands, shore foam
+      // Beach & Ocean: sailboats, sea stacks + lighthouse, 4 curling wave bands, shore foam
       const sp = 480, off = this.distance * 0.22, start = Math.floor(off / sp) - 1;
       for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
         const x = idx * sp - off + hwNoise(idx + 12) * 90;
@@ -695,7 +893,7 @@ export class HorizonWorldEngine {
       this.style(ctx, col, p, 0.35, false, fade); this.poly(ctx, foam);
       this.style(ctx, col, p, 0.68, false, fade); this.poly(ctx, shore);
     } else {
-      // Upgraded Psychedelic terrain + hypnotic arches, ziggurats & spiral mesas
+      // Psychedelic terrain + hypnotic arches, ziggurats & spiral mesas
       const sp = 420, off = this.distance * 0.25, start = Math.floor(off / sp) - 1;
       for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
         const x = idx * sp - off + 120, kind = hwWrap(idx, 3), sw = Math.sin(this.time * 0.8 + idx) * 8;
@@ -765,11 +963,12 @@ export class HorizonWorldEngine {
 
   drawBackground(ctx, VW, bgOpt, col, fade) {
     const p = this.pulses.bg;
-    const sp = bgOpt === 1 ? 300 : (bgOpt === 5 ? 165 : 230);
+    // 2x denser spacing matching updated fmviz (trees=160, choir=104, crowd/animals/shapes=120)
+    const sp = bgOpt === 1 ? 160 : (bgOpt === 5 ? 104 : 120);
     const off = this.distance * 0.8, start = Math.floor(off / sp) - 1;
-    for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
-      const x = idx * sp - off + hwNoise(idx + 30) * 60;
-      const sc = 0.65 + hwNoise(idx + 60) * 0.48;
+    for (let idx = start; idx < start + Math.ceil(VW / sp) + 4; idx++) {
+      const x = idx * sp - off + hwNoise(idx + 30) * (sp * 0.32);
+      const sc = 0.62 + hwNoise(idx + 60) * 0.48;
       ctx.save(); ctx.translate(x, HW_ROAD_TOP); ctx.scale(sc, sc);
       this.style(ctx, col, p, 0.72, true, fade);
       if (bgOpt === 1) this.drawTree(ctx, idx, col, p, fade);
@@ -817,27 +1016,57 @@ export class HorizonWorldEngine {
   }
 
   drawTree(ctx, idx, col, p, fade) {
-    const sway = Math.sin(this.time * 0.8 + idx) * 7 + p * 12, k = hwWrap(idx, 4);
-    if (k < 2) {
-      this.poly(ctx, [[-10,0],[-5,-60],[6+sway/2,-120],[19+sway,-190],[27+sway,-190],[17+sway/2,-119],[7,-60],[3,0]], true);
-      for (let y = 20; y < 180; y += 15) this.poly(ctx, [[-6+y/8,-y],[3+y/8,-y-2]]);
+    // 6 diversified tree species: leaning palm (L/R), tiered evergreen, oak, weeping willow, saguaro cactus, tall cypress
+    const sway = Math.sin(this.time * 0.8 + idx) * 7 + p * 12, k = hwWrap(idx, 6);
+    if (k === 0) {
+      const lean = idx % 2 === 0 ? 1 : -1;
+      this.poly(ctx, [[-10,0],[-5*lean,-60],[6*lean+sway/2,-120],[19*lean+sway,-190],[27*lean+sway,-190],[17*lean+sway/2,-119],[7*lean,-60],[3,0]], true);
+      for (let y = 20; y < 180; y += 16) this.poly(ctx, [[(-6+y/8)*lean,-y],[(3+y/8)*lean,-y-2]]);
+      const tx = 23 * lean + sway;
+      this.oval(ctx, tx - 5, -184, 4); this.oval(ctx, tx + 4, -183, 4);
       for (const side of [-1, 1]) for (let b = 0; b < 4; b++) {
         const top = -190 + b * 6;
-        this.poly(ctx, [[23+sway,-190],[23+sway+side*(40+b*14),top-28+b*13],[23+sway+side*(78+b*12),top-11+b*22],[23+sway+side*(90+b*12),top+16+b*25]]);
+        this.poly(ctx, [[tx,-190],[tx+side*(40+b*14),top-28+b*13],[tx+side*(78+b*12),top-11+b*22],[tx+side*(90+b*12),top+16+b*25]]);
       }
-      this.poly(ctx, [[23+sway,-190],[32+sway,-225],[49+sway,-240]]);
-    } else if (k === 2) {
+      this.poly(ctx, [[tx,-190],[tx+9*lean,-225],[tx+26*lean,-240]]);
+    } else if (k === 1) {
       this.poly(ctx, [[-6,0],[-6,-62],[6,-62],[6,0]]);
-      for (let t = 0; t < 4; t++) { const y = -75 - t * 27, br = 58 - t * 10; this.poly(ctx, [[-br+sway,y],[sway,y-64],[br+sway,y],[0,y+10]], true); }
-    } else {
+      for (let t = 0; t < 5; t++) { const y = -68 - t * 26, br = 62 - t * 10; this.poly(ctx, [[-br+sway,y],[sway,y-60],[br+sway,y],[0,y+10]], true); }
+    } else if (k === 2) {
       this.poly(ctx, [[-8,0],[-6,-79],[-25+sway,-115],[-19+sway,-124],[5,-95],[25+sway,-137],[30+sway,-131],[6,-77],[8,0]]);
-      for (let l = 0; l < 8; l++) this.oval(ctx, Math.cos(l * 2.4) * 47 + sway, -155 + Math.sin(l * 2.4) * 33, 25, 20);
+      for (let l = 0; l < 10; l++) this.oval(ctx, Math.cos(l * 2.4) * 48 + sway, -155 + Math.sin(l * 2.4) * 34, 24, 19);
+    } else if (k === 3) {
+      // Weeping willow with 9 drooping vines
+      this.poly(ctx, [[-9,0],[-7,-92],[-28+sway*0.5,-138],[-18+sway*0.5,-144],[0,-116],[22+sway*0.5,-142],[30+sway*0.5,-134],[7,-90],[9,0]]);
+      this.oval(ctx, sway * 0.6, -158, 56, 28);
+      this.style(ctx, col, p, 0.5, false, fade);
+      for (let v = -4; v <= 4; v++) {
+        const vx = v * 13 + sway * 0.7, vs = Math.sin(this.time * 1.4 + v + idx) * 6;
+        this.poly(ctx, [[vx, -148 + Math.abs(v) * 4], [vx + vs * 0.5, -96], [vx + vs, -42 - (v % 2) * 14]]);
+      }
+    } else if (k === 4) {
+      // Saguaro cactus with vertical ribs & blossoms
+      this.poly(ctx, [[-11,0],[-11,-156],[-6,-166],[6,-166],[11,-156],[11,0]]);
+      this.poly(ctx, [[-11,-78],[-34,-78],[-39,-85],[-39,-128],[-31,-134],[-24,-128],[-24,-92],[-11,-92]]);
+      this.poly(ctx, [[11,-96],[34,-96],[39,-103],[39,-142],[31,-148],[24,-142],[24,-110],[11,-110]]);
+      this.style(ctx, col, p, 0.35, false, fade);
+      this.poly(ctx, [[0,-162],[0,-8]]); this.poly(ctx, [[-5,-158],[-5,-10]]); this.poly(ctx, [[5,-158],[5,-10]]);
+      this.style(ctx, col, p, 0.78, true, fade);
+      this.oval(ctx, 0, -170, 5); this.oval(ctx, -31, -138, 4); this.oval(ctx, 31, -152, 4);
+    } else {
+      // Tall pointed cypress
+      this.poly(ctx, [[-5,0],[-4,-34],[4,-34],[5,0]]);
+      this.poly(ctx, [[-18,-30],[-24,-85],[-17,-155],[sway,-232],[17,-155],[24,-85],[18,-30]], true);
+      this.style(ctx, col, p, 0.32, false, fade);
+      this.poly(ctx, [[0,-34],[sway*0.7,-218]]);
     }
-    this.style(ctx, col, p, 0.45, false, fade);
-    for (let l = 0; l < 3; l++) {
-      const fall = hwWrap(this.time * 24 + idx * 50 + l * 58, 220);
-      const lx = 20 + sway + Math.sin(fall / 20 + l) * 35, ly = -200 + fall;
-      if (ly < 0) this.poly(ctx, [[lx,ly],[lx+4,ly-3],[lx+7,ly+2],[lx,ly]], true);
+    if (k === 0 || k === 2 || k === 3) {
+      this.style(ctx, col, p, 0.45, false, fade);
+      for (let l = 0; l < 3; l++) {
+        const fall = hwWrap(this.time * 24 + idx * 50 + l * 58, 220);
+        const lx = 20 + sway + Math.sin(fall / 20 + l) * 35, ly = -200 + fall;
+        if (ly < 0) this.poly(ctx, [[lx,ly],[lx+4,ly-3],[lx+7,ly+2],[lx,ly]], true);
+      }
     }
   }
 
@@ -846,15 +1075,33 @@ export class HorizonWorldEngine {
     const g = Math.sin(bp * Math.PI * 2);
     this.oval(ctx, g * 3, -104, 10, 12);
     if (mode === 2) this.poly(ctx, [[-15,-115],[-12,-124],[10,-124],[16,-113]]);
+    if (mode === 3) { this.poly(ctx, [[-12,-106],[-10,-120],[10,-120],[12,-106]]); this.oval(ctx, -12, -104, 4, 6); this.oval(ctx, 12, -104, 4, 6); }
     this.poly(ctx, [[-6+g*3,-91],[-15,-72],[-9+g*5,-44],[8+g*5,-44],[16,-72],[7+g*3,-91]], true);
     this.poly(ctx, [[-8+g*5,-44],[-18,-20],[-23-g*8,-3],[-34-g*8,0],[-18-g*8,0],[0,-34],[17+g*8,-6],[17+g*8,0],[34+g*8,0]]);
     if (mode === 1) {
       this.poly(ctx, [[-13,-78],[-30,-58],[-40,-84],[-16,-96]]); this.poly(ctx, [[15,-78],[30,-51],[38,-50]]);
       this.poly(ctx, [[-17,-99],[-26,-99]]);
-      this.style(ctx, col, p, 0.35, false, fade); this.poly(ctx, [[-26,-105],[-32+Math.sin(this.time)*3,-122],[-27,-139]]);
+      this.style(ctx, col, p, 0.35, false, fade);
+      this.poly(ctx, [[-26,-105],[-32+Math.sin(this.time)*3,-122],[-27,-139]]);
+      this.oval(ctx, -28 + Math.sin(this.time * 1.6) * 4, -148, 5 + p * 3, 3);
     } else if (mode === 2) {
       this.poly(ctx, [[-14,-78],[-32,-55],[-41,-72]]); this.poly(ctx, [[14,-78],[30,-61],[43,-79]]);
       this.poly(ctx, [[-55,-80],[50,-80],[55,-73],[-48,-73]]);
+    } else if (mode === 3) {
+      // Boombox on shoulder with pulsing speaker rings
+      this.poly(ctx, [[-14,-78],[-28,-62],[-18,-92]]); this.poly(ctx, [[14,-78],[28,-92],[20,-108]]);
+      ctx.strokeRect(10, -122, 42, 22);
+      const spR = 5.5 + p * 2.5;
+      this.oval(ctx, 21, -111, spR); this.oval(ctx, 41, -111, spR);
+      this.poly(ctx, [[22,-122],[22,-128],[40,-128],[40,-122]]);
+    } else if (mode === 4) {
+      // Street saxophonist + floating eighth note
+      this.poly(ctx, [[-14,-78],[-4,-64],[14,-74]]); this.poly(ctx, [[14,-78],[26,-70],[18,-86]]);
+      this.poly(ctx, [[8,-98],[24,-88],[20,-64],[32,-62],[36,-72]]);
+      const age = hwWrap(this.time * 0.7 + bp, 1), nx = 38 + Math.sin(age * 6) * 5, ny = -82 - age * 42;
+      this.style(ctx, col, p, Math.sin(age * Math.PI) * 0.78, true, fade);
+      this.oval(ctx, nx, ny, 3.5, 2.5, true);
+      this.poly(ctx, [[nx + 3, ny], [nx + 3, ny - 14], [nx + 10, ny - 11]]);
     } else {
       this.poly(ctx, [[-14,-78],[-30-g*8,-66],[-46,-93+g*14]]); this.poly(ctx, [[14,-78],[31+g*8,-95],[45,-69-g*12]]);
     }
@@ -862,43 +1109,110 @@ export class HorizonWorldEngine {
   }
 
   drawCrowd(ctx, idx, col, p, fade) {
-    const kind = hwWrap(idx, 4);
-    if (kind === 3) { this.drawAnimal(ctx, idx, false); return; }
+    // 6 diversified street life characters: dancer duo, smoker, worker+cone, boombox listener, saxophonist, pet
+    const kind = hwWrap(idx, 6);
+    if (kind === 5) { this.drawAnimal(ctx, idx, false); return; }
     this.drawHuman(ctx, 0, 0, 0.8, kind, this.phase + idx * 0.3, col, p, fade);
     this.style(ctx, col, p, 0.65, true, fade);
-    if (kind === 0) this.drawHuman(ctx, 60, 0, 0.68, 0, this.phase + 0.5, col, p, fade);
-    if (kind === 2) { this.poly(ctx, [[50,0],[72,-34],[94,0]], true); this.poly(ctx, [[64,-18],[80,-18]]); }
+    if (kind === 0) this.drawHuman(ctx, 56, 0, 0.68, 0, this.phase + 0.5, col, p, fade);
+    if (kind === 2) { this.poly(ctx, [[48,0],[68,-34],[88,0]], true); this.poly(ctx, [[58,-16],[78,-16]]); this.poly(ctx, [[62,-24],[74,-24]]); }
   }
 
   drawAnimal(ctx, idx, wild) {
-    const kind = hwWrap(idx, 3), wag = Math.sin(this.phase * Math.PI + idx) * 7;
+    // 5 diversified wild species: antlered stag, striped cat, humped bison, crane/heron, grizzly bear
+    const kind = hwWrap(idx, wild ? 5 : 3), wag = Math.sin(this.phase * Math.PI + idx) * 7;
+    if (wild && kind === 3) {
+      // Long-legged crane / heron
+      const step = Math.sin(this.time * 2.2 + idx) * 8;
+      this.oval(ctx, 0, -64, 24, 13);
+      this.poly(ctx, [[-6,-52],[-8+step,-24],[-14+step,0]]);
+      this.poly(ctx, [[6,-52],[8-step,-24],[14-step,0]]);
+      this.poly(ctx, [[18,-70],[26,-106],[34,-116],[52,-112],[34,-108]]);
+      this.poly(ctx, [[-22,-66],[-40,-58],[-32,-52]]);
+      this.oval(ctx, 35, -114, 1.5, 1.5, true);
+      return;
+    }
+    if (wild && kind === 4) {
+      // Striding grizzly bear
+      const st = Math.sin(this.time * 2 + idx) * 6;
+      this.poly(ctx, [[-56,-34],[-42,-62],[-10,-68],[22,-64],[44,-54],[54,-42],[44,-32],[28,-24],[-40,-24]], true);
+      for (const x of [-40, -24, 16, 30]) this.poly(ctx, [[x,-26],[x+st*(x>0?1:-1),-12],[x-6,0],[x+6,0]]);
+      this.oval(ctx, 34, -62, 5); this.oval(ctx, 44, -48, 1.5, 1.5, true);
+      return;
+    }
     this.poly(ctx, [[-52,-40],[-35,-53],[16,-49],[32,-72],[44,-68],[56,-47],[36,-43],[20,-27],[-34,-28]], true);
     for (const x of [-36, -20, 10, 24]) this.poly(ctx, [[x,-30],[x+Math.sin(this.time*2+x)*5,-13],[x-5,0],[x+3,0]]);
     this.poly(ctx, [[-47,-40],[-65,-55+wag],[-78,-48+wag]]);
     this.oval(ctx, 43, -60, 1.5, 1.5, true);
     if (wild && kind === 0) for (const s of [0, 10]) this.poly(ctx, [[36+s,-70],[26+s,-94],[15+s,-101],[22+s,-102],[20+s,-113]]);
-    else if (kind === 1) { this.poly(ctx, [[29,-69],[28,-83],[40,-72],[45,-84],[49,-67]]); for (const y of [-55, -49]) this.poly(ctx, [[46,y],[66,y-3]]); }
-    else if (wild) { this.poly(ctx, [[-35,-52],[-29,-66],[-5,-70],[7,-53]]); this.oval(ctx, -23, -58, 28, 22); }
+    else if (kind === 1) {
+      this.poly(ctx, [[29,-69],[28,-83],[40,-72],[45,-84],[49,-67]]);
+      for (const y of [-55, -49]) this.poly(ctx, [[46,y],[66,y-3]]);
+      for (const sx of [-24, -10, 4]) this.poly(ctx, [[sx, -50], [sx - 4, -34]]);
+    } else if (wild) { this.poly(ctx, [[-35,-52],[-29,-66],[-5,-70],[7,-53]]); this.oval(ctx, -23, -58, 28, 22); }
     else this.poly(ctx, [[30,-69],[23,-60],[30,-49]]);
   }
 
   drawShape(ctx, idx, col, p, fade) {
-    const size = 35 + hwNoise(idx + 80) * 35, morph = (Math.sin(this.phase * 0.35 + idx) + 1) / 2, angle = this.time * 0.3 + idx, pts = [];
-    for (let v = 0; v < 48; v++) {
-      const th = (v / 48) * Math.PI * 2, sq = size / Math.max(Math.abs(Math.cos(th)), Math.abs(Math.sin(th)));
-      const rad = (size * (1 - morph) + sq * morph) * (1 + Math.sin(th * (3 + hwWrap(idx, 5))) * p * 0.12);
-      pts.push([Math.cos(th + angle) * rad, -80 + Math.sin(th + angle) * rad]);
+    // 5 diversified geometric forms: morphing circle<->square, starburst, hexagram, 3-ring atom, 3D octahedron
+    const kind = hwWrap(idx, 5), size = 34 + hwNoise(idx + 80) * 30, cy = -82, angle = this.time * 0.4 + idx;
+    if (kind === 0) {
+      const morph = (Math.sin(this.phase * 0.35 + idx) + 1) / 2, pts = [];
+      for (let v = 0; v < 48; v++) {
+        const th = (v / 48) * Math.PI * 2, sq = size / Math.max(Math.abs(Math.cos(th)), Math.abs(Math.sin(th)));
+        const rad = (size * (1 - morph) + sq * morph) * (1 + Math.sin(th * (3 + hwWrap(idx, 5))) * p * 0.12);
+        pts.push([Math.cos(th + angle) * rad, cy + Math.sin(th + angle) * rad]);
+      }
+      this.poly(ctx, pts, true);
+      this.style(ctx, col, p, 0.25, false, fade);
+      this.poly(ctx, pts.map(([x, y]) => [x * 0.58, (y - cy) * 0.58 + cy]), true);
+    } else if (kind === 1) {
+      // Pulsing starburst
+      const pts = [], spikes = 12;
+      for (let v = 0; v < spikes * 2; v++) {
+        const a = (v / (spikes * 2)) * Math.PI * 2 + angle, r = (v % 2 === 0 ? size * (1.1 + p * 0.3) : size * 0.45);
+        pts.push([Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      this.poly(ctx, pts, true);
+      this.oval(ctx, 0, cy, size * 0.24);
+    } else if (kind === 2) {
+      // Hexagram (dual inverted triangles + inner hexagon)
+      for (const dir of [0, Math.PI]) {
+        const tri = [];
+        for (let v = 0; v < 3; v++) {
+          const a = angle + dir + (v / 3) * Math.PI * 2;
+          tri.push([Math.cos(a) * size, cy + Math.sin(a) * size]);
+        }
+        this.poly(ctx, tri, true);
+      }
+      this.oval(ctx, 0, cy, size * 0.35 + p * 6);
+    } else if (kind === 3) {
+      // 3-ring atomic orbital with orbiting electrons
+      this.oval(ctx, 0, cy, 8 + p * 4, 8 + p * 4, true);
+      for (let r = 0; r < 3; r++) {
+        const tilt = (r * Math.PI) / 3 + angle * 0.4;
+        ctx.save(); ctx.translate(0, cy); ctx.rotate(tilt);
+        this.oval(ctx, 0, 0, size, size * 0.36);
+        const ea = this.time * 2.1 + r * 2.1 + idx;
+        this.oval(ctx, Math.cos(ea) * size, Math.sin(ea) * size * 0.36, 4, 4, true);
+        ctx.restore();
+      }
+    } else {
+      // Rotating 3D wireframe octahedron
+      const r = size * (0.95 + p * 0.16), cs = Math.cos(angle), sn = Math.sin(angle);
+      const eq = [[r*cs, cy+r*sn*0.35], [-r*sn, cy+r*cs*0.35], [-r*cs, cy-r*sn*0.35], [r*sn, cy-r*cs*0.35]];
+      const top = [0, cy - r], bot = [0, cy + r];
+      this.poly(ctx, eq, true);
+      for (const pt of eq) { this.poly(ctx, [top, pt]); this.poly(ctx, [bot, pt]); }
     }
-    this.poly(ctx, pts, true);
-    this.style(ctx, col, p, 0.25, false, fade);
-    this.poly(ctx, pts.map(([x, y]) => [x * 0.6, (y + 80) * 0.6 - 80]), true);
   }
 
   drawCharacter(ctx, VW, mainOpt, col, fade) {
     const p = this.pulses.main, bounce = Math.sin(this.phase * Math.PI * 2) * 1.5 - p * 18;
     const size = Math.min(1.15, Math.max(0.56, VW / 1150)) * (1 + p * 0.05);
     ctx.save();
-    ctx.translate(VW * (VW < 700 ? 0.5 : 0.58), 760 + bounce);
+    // Positioned left-of-center (0.42W) matching updated fmviz framing
+    ctx.translate(VW * (VW < 700 ? 0.5 : 0.42), 760 + bounce);
     ctx.scale(size, size);
     this.style(ctx, col, p, 0.95, true, fade);
     if (mainOpt === 1) this.drawCar(ctx, col, p, fade);
