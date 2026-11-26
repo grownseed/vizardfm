@@ -43,79 +43,38 @@ static void apply_symmetry(uint16_t *fb, viz_symmetry_t sym) {
     }
 }
 
-/* Zero-RAM in-place 2D framebuffer rotation via Paeth's 3-shear decomposition */
-static void shear_x_inplace(uint16_t *fb, int32_t sh_q8) {
-    for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
-        int dx = ((y - (VIZ_DISP_HEIGHT / 2)) * sh_q8) >> 8;
-        if (dx == 0) continue;
-        uint16_t *row = fb + y * VIZ_DISP_WIDTH;
-        if (dx > 0) {
-            if (dx >= VIZ_DISP_WIDTH) {
-                memset(row, 0, VIZ_DISP_WIDTH * sizeof(uint16_t));
-            } else {
-                memmove(row + dx, row, (size_t)(VIZ_DISP_WIDTH - dx) * sizeof(uint16_t));
-                memset(row, 0, (size_t)dx * sizeof(uint16_t));
-            }
-        } else {
-            int s = -dx;
-            if (s >= VIZ_DISP_WIDTH) {
-                memset(row, 0, VIZ_DISP_WIDTH * sizeof(uint16_t));
-            } else {
-                memmove(row, row + s, (size_t)(VIZ_DISP_WIDTH - s) * sizeof(uint16_t));
-                memset(row + (VIZ_DISP_WIDTH - s), 0, (size_t)s * sizeof(uint16_t));
-            }
-        }
-    }
-}
-
-static void shear_y_inplace(uint16_t *fb, int32_t sh_q8) {
-    for (int x = 0; x < VIZ_DISP_WIDTH; x++) {
-        int dy = ((x - (VIZ_DISP_WIDTH / 2)) * sh_q8) >> 8;
-        if (dy == 0) continue;
-        if (dy > 0) {
-            if (dy >= VIZ_DISP_HEIGHT) {
-                for (int y = 0; y < VIZ_DISP_HEIGHT; y++) fb[y * VIZ_DISP_WIDTH + x] = 0;
-            } else {
-                for (int y = VIZ_DISP_HEIGHT - 1; y >= dy; y--) {
-                    fb[y * VIZ_DISP_WIDTH + x] = fb[(y - dy) * VIZ_DISP_WIDTH + x];
-                }
-                for (int y = 0; y < dy; y++) fb[y * VIZ_DISP_WIDTH + x] = 0;
-            }
-        } else {
-            int s = -dy;
-            if (s >= VIZ_DISP_HEIGHT) {
-                for (int y = 0; y < VIZ_DISP_HEIGHT; y++) fb[y * VIZ_DISP_WIDTH + x] = 0;
-            } else {
-                for (int y = 0; y < VIZ_DISP_HEIGHT - s; y++) {
-                    fb[y * VIZ_DISP_WIDTH + x] = fb[(y + s) * VIZ_DISP_WIDTH + x];
-                }
-                for (int y = VIZ_DISP_HEIGHT - s; y < VIZ_DISP_HEIGHT; y++) fb[y * VIZ_DISP_WIDTH + x] = 0;
-            }
-        }
-    }
-}
+/* Tear-free full-resolution inverse-mapped 2D rotation for the Spin stinger.
+ * Uses a static scratch copy (115.2 KiB, well within AC7911B's 432 KiB SRAM)
+ * with pure integer Q12 incremental stepping (zero multiplies per pixel). */
+static uint16_t s_spin_src[VIZ_DISP_PIXELS];
 
 static void apply_spin_rotation(uint16_t *fb, uint16_t a10) {
     uint16_t ang = a10 & 1023u;
     if (ang == 0u) return;
-    /* Reduce angle to [-90 deg, +90 deg] using exact in-place 180-degree flip */
-    if (ang > 256u && ang < 768u) {
-        for (int i = 0; i < VIZ_DISP_PIXELS / 2; i++) {
-            uint16_t tmp = fb[i];
-            fb[i] = fb[VIZ_DISP_PIXELS - 1 - i];
-            fb[VIZ_DISP_PIXELS - 1 - i] = tmp;
-        }
-        ang = (uint16_t)((ang + 512u) & 1023u);
-    }
-    if (ang == 0u) return;
-    int32_t sn = gfx_sin10(ang);
+    memcpy(s_spin_src, fb, VIZ_DISP_FB_BYTES);
+
+    const int32_t cx = VIZ_DISP_WIDTH / 2;
+    const int32_t cy = VIZ_DISP_HEIGHT / 2;
     int32_t cs = gfx_cos10(ang);
-    int32_t denom = 4096 + cs; /* >= 4096 for |ang| <= 90 deg */
-    int32_t shx_q8 = -(sn * 256) / denom;
-    int32_t shy_q8 = sn >> 4;
-    shear_x_inplace(fb, shx_q8);
-    shear_y_inplace(fb, shy_q8);
-    shear_x_inplace(fb, shx_q8);
+    int32_t sn = gfx_sin10(ang);
+    int32_t base_u = (cx << 12) - cx * cs;
+    int32_t base_v = (cy << 12) + cx * sn;
+
+    for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
+        int32_t dy = y - cy;
+        int32_t u = base_u + dy * sn;
+        int32_t v = base_v + dy * cs;
+        uint16_t *dst = fb + y * VIZ_DISP_WIDTH;
+        for (int x = 0; x < VIZ_DISP_WIDTH; x++) {
+            int sx = u >> 12;
+            int sy = v >> 12;
+            dst[x] = ((unsigned)sx < VIZ_DISP_WIDTH && (unsigned)sy < VIZ_DISP_HEIGHT)
+                         ? s_spin_src[sy * VIZ_DISP_WIDTH + sx]
+                         : 0u;
+            u += cs;
+            v -= sn;
+        }
+    }
 }
 
 static void apply_stingers(viz_renderer_t *r, uint16_t stingers, uint8_t palette_id) {

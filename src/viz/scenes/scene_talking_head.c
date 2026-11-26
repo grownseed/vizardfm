@@ -60,6 +60,28 @@ static uint8_t th_band_avg(const viz_frame_t *f, const viz_scene_ctx_t *ctx, int
     return (uint8_t)(sum / (uint32_t)(hi - lo + 1));
 }
 
+static void th_hline_add(uint16_t *fb, int x0, int x1, int y, uint16_t col) {
+    if (y < 0 || y >= VIZ_DISP_HEIGHT || col == 0u) return;
+    if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+    if (x1 < 0 || x0 >= VIZ_DISP_WIDTH) return;
+    if (x0 < 0) x0 = 0;
+    if (x1 >= VIZ_DISP_WIDTH) x1 = VIZ_DISP_WIDTH - 1;
+    uint16_t *row = fb + y * VIZ_DISP_WIDTH;
+    for (int x = x0; x <= x1; x++) row[x] = rgb565_add(row[x], col);
+}
+
+static void th_vline_add(uint16_t *fb, int x, int y0, int y1, uint16_t col) {
+    if (x < 0 || x >= VIZ_DISP_WIDTH || col == 0u) return;
+    if (y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+    if (y1 < 0 || y0 >= VIZ_DISP_HEIGHT) return;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= VIZ_DISP_HEIGHT) y1 = VIZ_DISP_HEIGHT - 1;
+    for (int y = y0; y <= y1; y++) {
+        uint16_t *p = &fb[y * VIZ_DISP_WIDTH + x];
+        *p = rgb565_add(*p, col);
+    }
+}
+
 static void th_blend_hline(uint16_t *fb, int x0, int x1, int y, uint16_t col, uint8_t alpha) {
     if (y < 0 || y >= VIZ_DISP_HEIGHT || alpha == 0u) return;
     if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
@@ -811,14 +833,14 @@ static void th_draw_atmosphere(uint16_t *fb, uint8_t opt, uint32_t tk, const viz
             uint8_t fa = (uint8_t)(((uint32_t)g_th_flashes[i].life * (uint32_t)opac) / 16u);
             uint16_t fc = rgb565_scale(0xFFFFu, fa);
             int fx = g_th_flashes[i].x, fy = g_th_flashes[i].y;
-            th_blend_circle(fb, fx, fy, (r * 2) / 3, c2, (uint8_t)(fa >> 1));
+            th_blend_circle(fb, fx, fy, (r * 2) / 3, 0xFFFFu, (uint8_t)(fa >> 2));
             th_blend_circle(fb, fx, fy, r / 3, 0xFFFFu, fa);
-            gfx_hline(fb, fx - r, fx + r, fy - 1, fc);
-            gfx_hline(fb, fx - r, fx + r, fy,     fc);
-            gfx_hline(fb, fx - r, fx + r, fy + 1, fc);
-            gfx_vline(fb, fx - 1, fy - r, fy + r, fc);
-            gfx_vline(fb, fx,     fy - r, fy + r, fc);
-            gfx_vline(fb, fx + 1, fy - r, fy + r, fc);
+            th_hline_add(fb, fx - r, fx + r, fy - 1, fc);
+            th_hline_add(fb, fx - r, fx + r, fy,     fc);
+            th_hline_add(fb, fx - r, fx + r, fy + 1, fc);
+            th_vline_add(fb, fx - 1, fy - r, fy + r, fc);
+            th_vline_add(fb, fx,     fy - r, fy + r, fc);
+            th_vline_add(fb, fx + 1, fy - r, fy + r, fc);
             int d = (r * 7) / 10;
             gfx_draw_line(fb, fx - d, fy - d, fx + d, fy + d, fc, true);
             gfx_draw_line(fb, fx - d, fy + d, fx + d, fy - d, fc, true);

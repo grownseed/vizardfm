@@ -280,15 +280,33 @@ static void test_hw_ui_and_usb_device(void) {
     assert(ui.hud_kind == HUD_KNOB_ARC);
     assert(strcmp(ui.hud_sublabel, "5X") == 0); /* Readable setting instead of raw 0..255 number */
 
-    /* Verify Talking Head knob HUD shows human-readable layer option name ("CHARLIE") */
+    /* Verify Talking Head discrete knob HUD steps 1 option/click AND wraps around both ends */
     f.scene_id = VIZ_SCENE_TALKING_HEAD;
-    f.params[0] = 65;
+    f.params[0] = 42; /* Bucket 1: News Anchor */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;
-    in.encoder_delta[ENC_KNOB1] = 1; /* -> 71 -> Charlie */
+    in.encoder_delta[ENC_KNOB1] = 1; /* -> Bucket 2: Charlie */
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1005);
     assert(strcmp(ui.hud_sublabel, "CHARLIE") == 0);
+    /* Wrap backward past 0 (None) -> last option (Ghost) */
+    f.params[0] = 14; /* Bucket 0: None */
+    in.encoder_delta[ENC_KNOB1] = -1;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1006);
+    assert(strcmp(ui.hud_sublabel, "GHOST") == 0);
+    /* Wrap forward past last option (Ghost) -> first option (None) */
+    in.encoder_delta[ENC_KNOB1] = 1;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1007);
+    assert(strcmp(ui.hud_sublabel, "NONE") == 0);
+    /* Continuous knob wraps cleanly past 255 -> 0 and below 0 -> 255 */
     f.scene_id = 1;
+    f.params[0] = 252;
+    in.encoder_delta[ENC_KNOB1] = 1; /* 252 + 6 = 258 -> wraps to 2 */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1008);
+    assert(f.params[0] == 2);
+    in.encoder_delta[ENC_KNOB1] = -1; /* 2 - 6 = -4 -> wraps to 252 */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1009);
+    assert(f.params[0] == 252);
+    f.params[0] = 140;
 
     /* Test SAVE snapshots active scene slot 1 and shows toast */
     memset(&in, 0, sizeof(in));

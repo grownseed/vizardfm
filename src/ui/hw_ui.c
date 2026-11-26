@@ -35,6 +35,13 @@ static uint8_t hw_pick_bucket(hw_ui_t *ui, uint8_t count) {
     return (uint8_t)(val > 255u ? 255u : val);
 }
 
+static uint8_t hw_scene_discrete_count(uint8_t scene_id, uint8_t pidx) {
+    if (pidx >= 5u) return 0u;
+    if (scene_id == VIZ_SCENE_HORIZON) return (pidx < 2u) ? 10u : 9u;
+    if (scene_id == VIZ_SCENE_ZENITH || scene_id == VIZ_SCENE_TALKING_HEAD) return 9u;
+    return 0u;
+}
+
 static void hw_format_scene_param(uint8_t scene_id, uint8_t pidx, uint8_t val, char *out, size_t cap) {
     if (scene_id == VIZ_SCENE_HORIZON || scene_id == VIZ_SCENE_ZENITH || scene_id == VIZ_SCENE_TALKING_HEAD) {
         if (pidx == 5u) {
@@ -394,8 +401,19 @@ void hw_ui_process_input(hw_ui_t *ui,
             }
         } else {
             uint8_t pidx = (uint8_t)(ui->knob_page * 4u + (uint8_t)k);
-            int nv = clamp_int((int)frame->params[pidx] + d * 6, 0, 255);
-            frame->params[pidx] = (uint8_t)nv;
+            uint8_t disc = hw_scene_discrete_count(frame->scene_id, pidx);
+            if (disc > 0u) {
+                /* Discrete option knob: 1 click = 1 option, wrapping cleanly around both ends */
+                int cur = ((int)frame->params[pidx] * (int)disc) >> 8;
+                int next = (cur + (int)d) % (int)disc;
+                if (next < 0) next += (int)disc;
+                uint32_t center = ((uint32_t)next * 256u + 128u) / (uint32_t)disc;
+                frame->params[pidx] = (uint8_t)(center > 255u ? 255u : center);
+            } else {
+                /* Continuous knob: wraps cleanly past 255 -> 0 and below 0 -> 255 */
+                int nv = ((int)frame->params[pidx] + (int)d * 6) & 0xFF;
+                frame->params[pidx] = (uint8_t)nv;
+            }
             emit_ctrl(ui, VIZ_CTRL_KNOB, pidx, frame->params[pidx], 0);
             ui->hud_kind = HUD_KNOB_ARC;
             ui->hud_knob_idx = pidx;

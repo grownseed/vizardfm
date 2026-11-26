@@ -548,7 +548,8 @@ function initUi() {
     cell.id = `knob-cell-${k}`;
     cell.innerHTML = `<div class="knob-hdr"><b id="knob-lbl-${k}">K${k + 1}</b><span id="knob-val-${k}">128</span></div>` +
       `<input id="knob-sl-${k}" type="range" min="0" max="255" value="128">`;
-    cell.querySelector('input').oninput = (e) => {
+    const sl = cell.querySelector('input');
+    sl.oninput = (e) => {
       const v = +e.target.value;
       if (isEditActive()) {
         const def = GLOBAL_PARAM_DEFS[k];
@@ -563,6 +564,23 @@ function initUi() {
         $(`knob-val-${k}`).textContent = formatKnobVal(pidx, v);
       }
     };
+    cell.addEventListener('wheel', (e) => {
+      if (isEditActive()) return;
+      e.preventDefault();
+      const pidx = state.knobPage * 4 + k;
+      const step = e.deltaY < 0 ? 1 : -1;
+      const disc = pidx < 5 ? (state.sceneId === 5 ? (pidx < 2 ? 10 : 9) : (state.sceneId === 6 || state.sceneId === 7 ? 9 : 0)) : 0;
+      if (disc > 0) {
+        const cur = (state.params[pidx] * disc) >> 8;
+        const next = ((cur + step) % disc + disc) % disc;
+        state.params[pidx] = Math.min(255, Math.floor((next * 256 + 128) / disc));
+      } else {
+        state.params[pidx] = (state.params[pidx] + step * 6 + 256) & 255;
+      }
+      sl.value = String(state.params[pidx]);
+      $(`knob-val-${k}`).textContent = formatKnobVal(pidx, state.params[pidx]);
+      controlDirtyMask |= 2;
+    }, { passive: false });
     knobsBox.appendChild(cell);
   }
 
