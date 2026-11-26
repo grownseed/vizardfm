@@ -120,6 +120,45 @@ export function paletteToCss(pal, t, alpha = 1) {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+const rgbCss = (c) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+const lerpRgb = (a, b, t) => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+
+function buildWorldRgb(pal) {
+  const th = pal.worldTheme;
+  if (th) {
+    const bd0 = hexToRgb(th.bd[0]);
+    const bd1 = th.bd.length >= 3 ? hexToRgb(th.bd[1]) : (th.bd.length === 2 ? lerpRgb(bd0, hexToRgb(th.bd[1]), 0.5) : bd0);
+    const bd2 = hexToRgb(th.bd[th.bd.length - 1]);
+    return {
+      bd: [bd0, bd1, bd2],
+      far:  hexToRgb(HORIZON_PHOSPHOR[th.c.sky]),
+      mid:  hexToRgb(HORIZON_PHOSPHOR[th.c.land]),
+      bg:   hexToRgb(HORIZON_PHOSPHOR[th.c.bg]),
+      viz:  hexToRgb(HORIZON_PHOSPHOR[th.c.viz]),
+      main: hexToRgb(HORIZON_PHOSPHOR[th.c.main]),
+    };
+  }
+  return {
+    bd: [samplePaletteRGB(pal, 0.08), samplePaletteRGB(pal, 0.04), samplePaletteRGB(pal, 0.0)],
+    far:  samplePaletteRGB(pal, 0.45),
+    mid:  samplePaletteRGB(pal, 0.68),
+    bg:   samplePaletteRGB(pal, 0.80),
+    viz:  samplePaletteRGB(pal, 0.87),
+    main: samplePaletteRGB(pal, 0.98),
+  };
+}
+
+function cloneWorldRgb(w) {
+  return {
+    bd: w.bd.map((c) => [...c]),
+    far: [...w.far], mid: [...w.mid], bg: [...w.bg], viz: [...w.viz], main: [...w.main],
+  };
+}
+
 export class VizEngine {
   constructor(canvas) {
     this.canvas = canvas;
@@ -133,6 +172,13 @@ export class VizEngine {
     this.pvCanvas.height = 60;
     this.pvCtx = this.pvCanvas.getContext('2d', { willReadFrequently: true });
     this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, worldTheme: p.worldTheme || null, stops: p.stops.map((c) => [...c]) }));
+    this.palTargetIdx = -1;
+    this.palFadeT = 1;
+    this.palLastSec = 0;
+    this.palFromStops = null;
+    this.palCurStops = null;
+    this.palFromWorld = null;
+    this.palCurWorld = null;
     this.frameCount = 0;
     this.lfoPhase = 0;
     this.smearReady = false;
@@ -208,7 +254,53 @@ export class VizEngine {
     const ctx = this.ctx;
     const W = this.canvas.width;
     const H = this.canvas.height;
-    const pal = this.palettes[state.paletteId % this.palettes.length];
+    const palIdx = state.paletteId % this.palettes.length;
+    const targetPal = this.palettes[palIdx];
+    const dtPal = this.palLastSec ? Math.min(0.05, Math.max(0.001, timeSec - this.palLastSec)) : 0.016;
+    this.palLastSec = timeSec;
+    const targetWorld = buildWorldRgb(targetPal);
+    if (this.palTargetIdx < 0) {
+      this.palTargetIdx = palIdx;
+      this.palFadeT = 1;
+      this.palFromStops = targetPal.stops.map((c) => [...c]);
+      this.palCurStops = targetPal.stops.map((c) => [...c]);
+      this.palFromWorld = cloneWorldRgb(targetWorld);
+      this.palCurWorld = cloneWorldRgb(targetWorld);
+    } else if (palIdx !== this.palTargetIdx) {
+      this.palFromStops = this.palCurStops.map((c) => [...c]);
+      this.palFromWorld = cloneWorldRgb(this.palCurWorld);
+      this.palTargetIdx = palIdx;
+      this.palFadeT = 0;
+    }
+    if (this.palFadeT < 1) {
+      this.palFadeT = Math.min(1, this.palFadeT + dtPal / 0.75);
+      const s = this.palFadeT * this.palFadeT * (3 - 2 * this.palFadeT);
+      this.palCurStops = targetPal.stops.map((c, i) => lerpRgb(this.palFromStops[i] || c, c, s));
+      this.palCurWorld = {
+        bd:   targetWorld.bd.map((c, i) => lerpRgb(this.palFromWorld.bd[i], c, s)),
+        far:  lerpRgb(this.palFromWorld.far,  targetWorld.far,  s),
+        mid:  lerpRgb(this.palFromWorld.mid,  targetWorld.mid,  s),
+        bg:   lerpRgb(this.palFromWorld.bg,   targetWorld.bg,   s),
+        viz:  lerpRgb(this.palFromWorld.viz,  targetWorld.viz,  s),
+        main: lerpRgb(this.palFromWorld.main, targetWorld.main, s),
+      };
+    } else {
+      this.palCurStops = targetPal.stops;
+      this.palCurWorld = targetWorld;
+    }
+    const pal = {
+      name: targetPal.name,
+      worldTheme: targetPal.worldTheme,
+      stops: this.palCurStops,
+      worldCss: {
+        bd:   this.palCurWorld.bd.map(rgbCss),
+        far:  rgbCss(this.palCurWorld.far),
+        mid:  rgbCss(this.palCurWorld.mid),
+        bg:   rgbCss(this.palCurWorld.bg),
+        viz:  rgbCss(this.palCurWorld.viz),
+        main: rgbCss(this.palCurWorld.main),
+      },
+    };
     const gain = (state.masterGain ?? 128) / 128;
     // IMPORTANT: state.bands is a Uint8Array — Uint8Array.prototype.map() would truncate 0..1 floats to 0!
     const bands = Array.from(state.bands, (b) => Math.min(1, (b / 255) * gain));

@@ -1,8 +1,19 @@
 #include "palettes.h"
 #include <string.h>
 
-static viz_palette_t g_palettes[VIZ_MAX_PALETTES];
-static uint8_t       g_palette_count = VIZ_BUILTIN_PALETTES;
+static viz_palette_t      g_palettes[VIZ_MAX_PALETTES];
+static uint8_t            g_palette_count = VIZ_BUILTIN_PALETTES;
+
+/* Smooth crossfade state for palette transitions (~0.75s at 60 fps) */
+static bool               g_fade_init = false;
+static uint8_t            g_fade_target = 0;
+static uint8_t            g_fade_t = 255u; /* 0..255 (255 = settled on target) */
+static uint16_t           g_fade_from_c[VIZ_PALETTE_SIZE];
+static uint16_t           g_fade_cur_c[VIZ_PALETTE_SIZE];
+static viz_world_colors_t g_fade_from_w;
+static viz_world_colors_t g_fade_cur_w;
+
+static void raw_world_colors(uint8_t palette_id, viz_world_colors_t *out);
 
 static void fill_ramp(viz_palette_t *p, const char *name,
                       const uint8_t stops[][3], uint8_t n_stops) {
@@ -196,9 +207,20 @@ void viz_palettes_init(void) {
     }
 
     g_palette_count = VIZ_BUILTIN_PALETTES;
+    g_fade_init = false;
+    g_fade_target = 0;
+    g_fade_t = 255u;
 }
 
-void viz_palette_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
+static uint16_t raw_palette_sample(uint8_t palette_id, uint8_t index_0_255) {
+    const viz_palette_t *p = viz_palette_get(palette_id);
+    uint8_t idx0 = (uint8_t)(index_0_255 >> 4);
+    uint8_t idx1 = (idx0 < 15u) ? (uint8_t)(idx0 + 1u) : 15u;
+    uint8_t frac = (uint8_t)((index_0_255 & 0x0Fu) << 4);
+    return rgb565_lerp(p->colors[idx0], p->colors[idx1], frac);
+}
+
+static void raw_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
     if (!out) return;
     if (palette_id >= g_palette_count) palette_id %= g_palette_count;
 
@@ -240,13 +262,75 @@ void viz_palette_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
     }
 
     /* Classic palettes 0..11 or custom user palettes: derive rich backdrop & 5 distinct stops */
-    out->bd_top = rgb565_scale(viz_palette_sample(palette_id, 24), 160u);
-    out->bd_bot = rgb565_scale(viz_palette_sample(palette_id, 0), 120u);
-    out->c_far  = viz_palette_sample(palette_id, 136);
-    out->c_mid  = viz_palette_sample(palette_id, 176);
-    out->c_bg   = viz_palette_sample(palette_id, 208);
-    out->c_viz  = viz_palette_sample(palette_id, 232);
-    out->c_main = viz_palette_sample(palette_id, 252);
+    out->bd_top = rgb565_scale(raw_palette_sample(palette_id, 24), 160u);
+    out->bd_bot = rgb565_scale(raw_palette_sample(palette_id, 0), 120u);
+    out->c_far  = raw_palette_sample(palette_id, 136);
+    out->c_mid  = raw_palette_sample(palette_id, 176);
+    out->c_bg   = raw_palette_sample(palette_id, 208);
+    out->c_viz  = raw_palette_sample(palette_id, 232);
+    out->c_main = raw_palette_sample(palette_id, 252);
+}
+
+void viz_palettes_tick(uint8_t target_palette_id, bool instant) {
+    if (target_palette_id >= g_palette_count) target_palette_id %= g_palette_count;
+    const viz_palette_t *dst = &g_palettes[target_palette_id];
+    viz_world_colors_t dst_w;
+    raw_world_colors(target_palette_id, &dst_w);
+
+    if (!g_fade_init || instant) {
+        g_fade_init = true;
+        g_fade_target = target_palette_id;
+        g_fade_t = 255u;
+        memcpy(g_fade_from_c, dst->colors, sizeof(g_fade_from_c));
+        memcpy(g_fade_cur_c,  dst->colors, sizeof(g_fade_cur_c));
+        g_fade_from_w = dst_w;
+        g_fade_cur_w  = dst_w;
+        return;
+    }
+
+    if (target_palette_id != g_fade_target) {
+        /* Retarget seamlessly from the current mid-fade colors (zero jump on rapid switching) */
+        memcpy(g_fade_from_c, g_fade_cur_c, sizeof(g_fade_from_c));
+        g_fade_from_w = g_fade_cur_w;
+        g_fade_target = target_palette_id;
+        g_fade_t = 0u;
+    }
+
+    if (g_fade_t < 255u) {
+        /* ~0.7s smooth eased crossfade at 60 fps (+6 per frame -> ~42 frames, responsive from frame 1) */
+        uint16_t nt = (uint16_t)g_fade_t + 6u;
+        if (nt >= 255u) {
+            g_fade_t = 255u;
+            memcpy(g_fade_cur_c, dst->colors, sizeof(g_fade_cur_c));
+            g_fade_cur_w = dst_w;
+        } else {
+            g_fade_t = (uint8_t)nt;
+            uint32_t t = g_fade_t;
+            /* Soft S-curve (50% smoothstep + 50% linear) so frame 1 moves smoothly without a flat stall */
+            uint32_t ss = (t * t * (765u - 2u * t)) / (255u * 255u);
+            uint8_t s = (uint8_t)((ss + t) >> 1);
+            for (uint8_t i = 0; i < VIZ_PALETTE_SIZE; i++) {
+                g_fade_cur_c[i] = rgb565_lerp(g_fade_from_c[i], dst->colors[i], s);
+            }
+            g_fade_cur_w.bd_top = rgb565_lerp(g_fade_from_w.bd_top, dst_w.bd_top, s);
+            g_fade_cur_w.bd_bot = rgb565_lerp(g_fade_from_w.bd_bot, dst_w.bd_bot, s);
+            g_fade_cur_w.c_main = rgb565_lerp(g_fade_from_w.c_main, dst_w.c_main, s);
+            g_fade_cur_w.c_bg   = rgb565_lerp(g_fade_from_w.c_bg,   dst_w.c_bg,   s);
+            g_fade_cur_w.c_mid  = rgb565_lerp(g_fade_from_w.c_mid,  dst_w.c_mid,  s);
+            g_fade_cur_w.c_viz  = rgb565_lerp(g_fade_from_w.c_viz,  dst_w.c_viz,  s);
+            g_fade_cur_w.c_far  = rgb565_lerp(g_fade_from_w.c_far,  dst_w.c_far,  s);
+        }
+    }
+}
+
+void viz_palette_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
+    if (!out) return;
+    if (palette_id >= g_palette_count) palette_id %= g_palette_count;
+    if (g_fade_init && palette_id == g_fade_target && g_fade_t < 255u) {
+        *out = g_fade_cur_w;
+        return;
+    }
+    raw_world_colors(palette_id, out);
 }
 
 uint8_t viz_palettes_count(void) {
@@ -261,11 +345,14 @@ const viz_palette_t *viz_palette_get(uint8_t palette_id) {
 }
 
 uint16_t viz_palette_sample(uint8_t palette_id, uint8_t index_0_255) {
-    const viz_palette_t *p = viz_palette_get(palette_id);
-    uint8_t idx0 = (uint8_t)(index_0_255 >> 4);
-    uint8_t idx1 = (idx0 < 15u) ? (uint8_t)(idx0 + 1u) : 15u;
-    uint8_t frac = (uint8_t)((index_0_255 & 0x0Fu) << 4);
-    return rgb565_lerp(p->colors[idx0], p->colors[idx1], frac);
+    if (palette_id >= g_palette_count) palette_id %= g_palette_count;
+    if (g_fade_init && palette_id == g_fade_target && g_fade_t < 255u) {
+        uint8_t idx0 = (uint8_t)(index_0_255 >> 4);
+        uint8_t idx1 = (idx0 < 15u) ? (uint8_t)(idx0 + 1u) : 15u;
+        uint8_t frac = (uint8_t)((index_0_255 & 0x0Fu) << 4);
+        return rgb565_lerp(g_fade_cur_c[idx0], g_fade_cur_c[idx1], frac);
+    }
+    return raw_palette_sample(palette_id, index_0_255);
 }
 
 bool viz_palette_set_user(uint8_t slot, const char *name, const uint16_t colors[16]) {

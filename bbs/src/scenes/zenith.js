@@ -215,7 +215,14 @@ export class ZenithWorldEngine {
       this.pulses[key] += (targets[key] - this.pulses[key]) * k;
     }
 
-    const cols = theme ? {
+    const wcss = pal?.worldCss || null;
+    const cols = wcss ? {
+      ground: wcss.far,
+      viz:    wcss.viz,
+      tropo:  wcss.mid,
+      bg:     wcss.bg,
+      main:   wcss.main,
+    } : (theme ? {
       ground: HORIZON_PHOSPHOR[theme.c.sky],
       viz:    HORIZON_PHOSPHOR[theme.c.viz],
       tropo:  HORIZON_PHOSPHOR[theme.c.land],
@@ -227,7 +234,7 @@ export class ZenithWorldEngine {
       tropo:  palCss(0.68),
       bg:     palCss(0.80),
       main:   palCss(0.98),
-    };
+    });
 
     const baseScale = H / 900;
     const zScale = baseScale * zoom;
@@ -240,19 +247,13 @@ export class ZenithWorldEngine {
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
-    // 0. Full-Viewport Palette/Theme Backdrop
-    if (theme) {
-      if (theme.bd.length === 1) {
-        ctx.fillStyle = theme.bd[0];
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, H);
-        theme.bd.forEach((c, i) => grad.addColorStop(i / (theme.bd.length - 1), c));
-        ctx.fillStyle = grad;
-      }
+    // 0. Full-Viewport Palette/Theme Backdrop (smoothly crossfaded)
+    const bdStops = wcss ? wcss.bd : (theme ? theme.bd : [palCss(0.08), palCss(0.0)]);
+    if (bdStops.length === 1) {
+      ctx.fillStyle = bdStops[0];
     } else {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, palCss(0.08));
-      grad.addColorStop(1, palCss(0.0));
+      bdStops.forEach((c, i) => grad.addColorStop(i / (bdStops.length - 1), c));
       ctx.fillStyle = grad;
     }
     ctx.fillRect(0, 0, W, H);

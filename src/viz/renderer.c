@@ -186,6 +186,8 @@ void viz_renderer_render_frame(viz_renderer_t *r,
     if (stinger_mask & VIZ_STINGER_HUE_ROTATE) {
         eff.palette_id = (uint8_t)((eff.palette_id + (r->frame_count >> 2)) % viz_palettes_count());
     }
+    /* Advance smooth global color palette crossfade (~0.75s, instant during Hue Rotate stinger) */
+    viz_palettes_tick(eff.palette_id, (stinger_mask & VIZ_STINGER_HUE_ROTATE) != 0u);
     if (stinger_mask & VIZ_STINGER_TRAIL_MAX) {
         eff.flags |= VIZ_FLAG_FX_TRAILS;
         eff.params[3] = 255u;

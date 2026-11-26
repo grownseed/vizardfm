@@ -63,6 +63,7 @@ typedef struct {
 } viz_world_colors_t;
 
 void                 viz_palettes_init(void);
+void                 viz_palettes_tick(uint8_t target_palette_id, bool instant);
 uint8_t              viz_palettes_count(void);
 const viz_palette_t *viz_palette_get(uint8_t palette_id);
 uint16_t             viz_palette_sample(uint8_t palette_id, uint8_t index_0_255);

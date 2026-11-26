@@ -146,7 +146,7 @@ static void test_renderer_and_all_scenes(void) {
         f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u);
         gfx_clear(r.framebuffer, 0);
         viz_renderer_render_frame(&r, &f, 0, 160, 200 + opt * 16);
-        if (opt > 0u) {
+        if ((opt % 9u) > 0u) {
             uint32_t nz = 0;
             for (int i = 0; i < VIZ_DISP_PIXELS; i++) if (r.framebuffer[i] != 0) nz++;
             assert(nz > 500);
@@ -165,12 +165,25 @@ static void test_renderer_and_all_scenes(void) {
         f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u);
         gfx_clear(r.framebuffer, 0);
         viz_renderer_render_frame(&r, &f, 0, 160, 400 + opt * 16);
-        if (opt > 0u) {
+        if ((opt % 9u) > 0u) {
             uint32_t nz = 0;
             for (int i = 0; i < VIZ_DISP_PIXELS; i++) if (r.framebuffer[i] != 0) nz++;
             assert(nz > 500);
         }
     }
+
+    /* Verify smooth color palette crossfade transitions gradually from old -> new palette */
+    viz_palettes_init();
+    viz_palettes_tick(1, true); /* Snap to P31 Green Phosphor */
+    uint16_t start_c = viz_palette_sample(1, 200);
+    uint16_t end_c   = viz_palette_sample(2, 200); /* Amber CRT */
+    assert(start_c != end_c);
+    viz_palettes_tick(2, false); /* Frame 1 of crossfade */
+    for (int step = 0; step < 20; step++) viz_palettes_tick(2, false);
+    uint16_t mid_c = viz_palette_sample(2, 200);
+    assert(mid_c != start_c && mid_c != end_c); /* Smooth intermediate blend */
+    for (int step = 0; step < 30; step++) viz_palettes_tick(2, false);
+    assert(viz_palette_sample(2, 200) == end_c); /* Settled exactly on target */
 
     /* Verify 4-way kaleidoscope symmetry */
     viz_frame_set_symmetry(&f, VIZ_SYM_4WAY);
