@@ -68,6 +68,7 @@ let beatCount = 0;
 let autoRandTimerUnit = 'bars'; // 'bars' | 'sec'
 let autoRandIntervalSec = 5;
 let lastAutoRandMs = 0;
+let autoBpmEnabled = true;
 const AUTO_RAND_LABELS = ['OFF', 'PRESETS', 'OPTIONS', 'BOTH'];
 
 function recCode(s) { return s === 'RECORDING' ? 2 : (s === 'ARMED' ? 1 : 0); }
@@ -120,6 +121,7 @@ const transport = new Fm1Transport((evt) => {
       toggleGraphicsOnly();
       break;
     case CTRL_SUBTYPE.TAP_TEMPO:
+      autoBpmEnabled = false;
       state.bpm = 40 + evt.val; syncUiFromState();
       break;
     case CTRL_SUBTYPE.GLOBAL_PARAM:
@@ -285,9 +287,10 @@ function handleTapTempo() {
   if (tapTimes.length >= 2) {
     const avg = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1);
     if (avg >= 250 && avg <= 1500) {
+      autoBpmEnabled = false;
       state.bpm = Math.max(40, Math.min(240, Math.round(60000 / avg)));
       lastBeatMs = now;
-      showToast(`Tap Tempo: ${state.bpm} BPM`, 1200);
+      showToast(`Tap Tempo: ${state.bpm} BPM (Manual — click BPM badge for Auto)`, 1600);
       syncUiFromState();
     }
   } else {
@@ -402,7 +405,9 @@ function syncUiFromState() {
   $('deck-mode-pill').classList.toggle('ok', edit);
   $('btn-select-page').innerHTML = `SELECT: P${state.knobPage + 1} <kbd>P</kbd>`;
   $('btn-select-page').classList.toggle('active', state.knobPage === 1);
-  $('bpm-pill').textContent = `${state.bpm} BPM`;
+  const bpmEl = $('bpm-pill');
+  bpmEl.textContent = `${state.bpm} BPM · ${autoBpmEnabled ? (audio.bpmLocked ? 'AUTO*' : 'AUTO') : 'MAN'}`;
+  bpmEl.classList.toggle('ok', autoBpmEnabled && audio.bpmLocked);
   $('bank-pill').textContent = `BANK ${state.sceneBank + 1}`;
 
   renderKnobsDeck();
@@ -618,6 +623,11 @@ function initUi() {
     e.target.blur();
   };
   $('btn-tap').onclick = () => handleTapTempo();
+  $('bpm-pill').onclick = () => {
+    autoBpmEnabled = !autoBpmEnabled;
+    showToast(`Auto-BPM: ${autoBpmEnabled ? 'ON (listening to audio)' : 'OFF (Manual Tap Tempo)'}`, 1400);
+    syncUiFromState();
+  };
   $('btn-edit').onclick = () => { state.editLatch = !state.editLatch; syncUiFromState(); };
   $('btn-save').onclick = () => {
     const ok = transport.sendPreset(buildPresetPayload());
@@ -869,11 +879,29 @@ function initUi() {
 }
 
 function frameLoop(nowMs) {
-  audio.analyze();
+  audio.analyze(nowMs);
   state.bands.set(audio.bands);
   state.waveform = activeAudioMode ? audio.waveBuf : null;
   state.rms = audio.rms;
   state.beatPulse = audio.beatPulse;
+  if (autoBpmEnabled && audio.bpmLocked && audio.detectedBpm >= 40 && audio.detectedBpm <= 240) {
+    if (state.bpm !== audio.detectedBpm) {
+      state.bpm = audio.detectedBpm;
+      const bpmEl = $('bpm-pill');
+      if (bpmEl) {
+        bpmEl.textContent = `${state.bpm} BPM · AUTO*`;
+        bpmEl.classList.add('ok');
+      }
+    } else {
+      $('bpm-pill')?.classList.add('ok');
+    }
+  } else if (autoBpmEnabled) {
+    const bpmEl = $('bpm-pill');
+    if (bpmEl && bpmEl.classList.contains('ok')) {
+      bpmEl.textContent = `${state.bpm} BPM · AUTO`;
+      bpmEl.classList.remove('ok');
+    }
+  }
 
   if (activeAudioMode) {
     $('audio-status').textContent = `${activeAudioMode.toUpperCase()} ${audio.rmsDb.toFixed(0)}dB`;

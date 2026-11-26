@@ -21,6 +21,9 @@ static void on_incoming_telemetry(const viz_telemetry_pkt_t *pkt, void *ctx) {
     if (pkt->control_mask & 0x04u) {
         app->frame.flags = pkt->frame.flags;
     }
+    if (pkt->bpm >= 40u && pkt->bpm <= 240u) {
+        app->ui.bpm = pkt->bpm;
+    }
     hw_ui_set_recording_state(&app->ui, &app->frame, pkt->rec_state == 2u);
 }
 
@@ -262,6 +265,20 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
 
     /* 3. Pull unified audio telemetry (local Q15 FFT or browser WS/WebMIDI) with sync delay */
     audio_fft_fill_frame(&app->dsp, &app->frame, app->config.globals.sync_delay_ms);
+
+    /* Apply local Auto-BPM (or MIDI clock BPM in Mode 1) when not driven by external BBS telemetry
+     * and the user hasn't manually tapped tempo in the last 10 seconds */
+    bool ext_active = (app->last_ext_telemetry_ms > 0u) && ((now_ms - app->last_ext_telemetry_ms) < 2000u);
+    bool recent_tap = (app->ui.tap_count >= 2u) &&
+                      ((now_ms - app->ui.tap_times_ms[app->ui.tap_count - 1u]) < 10000u);
+    if (!ext_active && !recent_tap) {
+        if (app->mode == FM1_MODE_USB_HOST_STANDALONE && app->usb_host.midi_clock_ticks >= 24u &&
+            app->usb_host.detected_bpm >= 40u && app->usb_host.detected_bpm <= 240u) {
+            app->ui.bpm = app->usb_host.detected_bpm;
+        } else if (app->dsp.bpm_locked && app->dsp.detected_bpm >= 40u && app->dsp.detected_bpm <= 240u) {
+            app->ui.bpm = app->dsp.detected_bpm;
+        }
+    }
 
     /* 4. Render 240x240 RGB565 visual engine + symmetry + VJ stingers + transient HUD / GLO QR */
     viz_renderer_render_frame(&app->renderer, &app->frame, app->ui.stinger_mask,

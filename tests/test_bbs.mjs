@@ -13,7 +13,7 @@ import {
   HORIZON_FACTORY_PRESETS, HORIZON_THEMES, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/scenes/horizon.js';
 import { BUILTIN_PALETTES } from '../bbs/src/renderer.js';
-import { Fm1Transport } from '../bbs/src/io.js';
+import { Fm1Transport, AutoBpmTracker } from '../bbs/src/io.js';
 
 // 1. Telemetry packet exact layout & CRC16
 const state = {
@@ -168,7 +168,27 @@ assert.equal(rxEvts[4].subtype, CTRL_SUBTYPE.KNOB);
 assert.equal(rxEvts[4].id, 3);
 assert.equal(rxEvts[4].val, 210);
 
-// 10. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
+// 10. Verify Auto-BPM onset autocorrelation tracker across tempos & silence hold
+{
+  const bpm = new AutoBpmTracker();
+  for (const targetBpm of [120, 138, 92]) {
+    bpm.reset();
+    const periodMs = 60000 / targetBpm;
+    for (let t = 0; t <= 5500; t += 16.667) {
+      const phase = t % periodMs;
+      const flux = phase < 35 ? 180 : 6;
+      bpm.push(flux, 1000 + t);
+    }
+    assert.ok(bpm.locked, `AutoBpmTracker failed to lock at ${targetBpm} BPM`);
+    assert.ok(Math.abs(bpm.bpm - targetBpm) <= 2, `Expected ~${targetBpm} BPM, got ${bpm.bpm}`);
+  }
+  const heldBpm = bpm.bpm;
+  for (let t = 5520; t <= 11000; t += 16.667) bpm.push(0, 1000 + t);
+  assert.equal(bpm.locked, false, 'AutoBpmTracker should unlock during silence');
+  assert.equal(bpm.bpm, heldBpm, 'AutoBpmTracker should preserve last BPM during silence');
+}
+
+// 11. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
 const gz = fs.readFileSync('build/bbs.html.gz');
 assert.ok(gz.length > 2000 && gz.length < 64 * 1024, `Unexpected gzipped size: ${gz.length}`);
 const html = zlib.gunzipSync(gz).toString('utf8');

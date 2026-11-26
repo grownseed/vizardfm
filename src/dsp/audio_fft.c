@@ -36,6 +36,130 @@ static const uint8_t k_band_edges[17] = {
 void audio_fft_init(audio_fft_t *dsp) {
     if (!dsp) return;
     memset(dsp, 0, sizeof(*dsp));
+    dsp->detected_bpm = 120u;
+    dsp->bpm_hist[0] = 120u;
+    dsp->bpm_hist[1] = 120u;
+    dsp->bpm_hist[2] = 120u;
+}
+
+static uint8_t median3_u8(uint8_t a, uint8_t b, uint8_t c) {
+    if (a > b) { uint8_t t = a; a = b; b = t; }
+    if (b > c) { uint8_t t = b; b = c; c = t; }
+    if (a > b) { uint8_t t = a; a = b; b = t; }
+    return b;
+}
+
+/* Pure-integer zero-mean autocorrelation over 62.5 Hz (16 ms) onset flux ring */
+static void update_auto_bpm(audio_fft_t *dsp, uint16_t low_flux) {
+    if (low_flux > dsp->bpm_flux_acc) dsp->bpm_flux_acc = low_flux;
+    if (++dsp->bpm_sub < 3u) return; /* 3 * 256 / 48000 = 16.0 ms exact */
+    dsp->bpm_sub = 0;
+
+    uint16_t v = dsp->bpm_flux_acc;
+    dsp->bpm_flux_acc = 0;
+    dsp->bpm_flux[dsp->bpm_wr & (BPM_FLUX_LEN - 1u)] = (uint8_t)(v > 255u ? 255u : v);
+    dsp->bpm_wr++;
+    if (dsp->bpm_samples < BPM_FLUX_LEN) dsp->bpm_samples++;
+
+    if (++dsp->bpm_eval_cd < 32u || dsp->bpm_samples < 128u) return; /* Evaluate every ~0.51s */
+    dsp->bpm_eval_cd = 0;
+
+    int N = (int)dsp->bpm_samples;
+    int16_t sig[BPM_FLUX_LEN];
+    int32_t sum = 0;
+    uint16_t start = (uint16_t)(dsp->bpm_wr - (uint16_t)N);
+    for (int i = 0; i < N; i++) {
+        uint8_t s = dsp->bpm_flux[(start + (uint16_t)i) & (BPM_FLUX_LEN - 1u)];
+        sig[i] = (int16_t)s;
+        sum += s;
+    }
+    int16_t mean = (int16_t)(sum / N);
+    int32_t abs_dev = 0;
+    for (int i = 0; i < N; i++) {
+        sig[i] = (int16_t)(sig[i] - mean);
+        abs_dev += (sig[i] < 0) ? -sig[i] : sig[i];
+    }
+    if (abs_dev < N * 4) {
+        dsp->bpm_locked = false;
+        return;
+    }
+
+    /* Candidate lags L = 20..55 (covering 68..187 BPM with neighbor slots for parabolic peak) */
+    enum { LAG_MIN = 20, LAG_MAX = 55, LAG_SPAN = LAG_MAX - LAG_MIN + 1 };
+    int32_t raw_ac[LAG_SPAN];
+    int32_t pos_sum = 0;
+    int pos_cnt = 0;
+    int best_idx = -1;
+    int32_t best_w = 0;
+
+    for (int L = LAG_MIN; L <= LAG_MAX; L++) {
+        int32_t acc = 0;
+        int pairs = N - L;
+        for (int i = L; i < N; i++) {
+            acc += (int32_t)sig[i] * (int32_t)sig[i - L];
+        }
+        int32_t norm = (pairs > 0) ? (acc / pairs) : 0;
+        raw_ac[L - LAG_MIN] = norm;
+        if (L >= 21 && L <= 54) {
+            if (norm > 0) {
+                pos_sum += norm;
+                pos_cnt++;
+            }
+            /* Gentle tempo prior around ~120 BPM (L=31) to prevent 2x/0.5x octave flips */
+            int32_t d = L - 31;
+            int32_t w = 256 - (d * d) / 12;
+            if (w < 200) w = 200;
+            int32_t score = (norm > 0) ? ((norm * w) >> 8) : 0;
+            if (score > best_w) {
+                best_w = score;
+                best_idx = L - LAG_MIN;
+            }
+        }
+    }
+
+    if (best_idx < 1 || best_idx >= LAG_SPAN - 1 || pos_cnt == 0) {
+        dsp->bpm_locked = false;
+        return;
+    }
+    int32_t best_raw = raw_ac[best_idx];
+    int32_t mean_pos = pos_sum / pos_cnt;
+    if (best_raw < 64 || best_raw * 10 < mean_pos * 13) {
+        dsp->bpm_locked = false;
+        return;
+    }
+
+    /* Parabolic peak refinement in Q8 lag units */
+    int32_t y0 = raw_ac[best_idx - 1];
+    int32_t y1 = raw_ac[best_idx];
+    int32_t y2 = raw_ac[best_idx + 1];
+    int32_t denom = y0 - 2 * y1 + y2;
+    int32_t delta_q8 = 0;
+    if (denom < 0) {
+        delta_q8 = ((y0 - y2) * 128) / denom;
+        if (delta_q8 < -128) delta_q8 = -128;
+        if (delta_q8 >  128) delta_q8 =  128;
+    }
+    uint32_t lag_q8 = (uint32_t)(((LAG_MIN + best_idx) << 8) + delta_q8);
+    if (lag_q8 < 256u) return;
+
+    /* 62.5 Hz * 60 s = 3750 slots/min */
+    uint32_t bpm = (3750u * 256u + (lag_q8 >> 1)) / lag_q8;
+    if (bpm < 70u) bpm = 70u;
+    if (bpm > 175u) bpm = 175u;
+
+    dsp->bpm_hist[dsp->bpm_hist_idx % 3u] = (uint8_t)bpm;
+    dsp->bpm_hist_idx++;
+    uint8_t med = median3_u8(dsp->bpm_hist[0], dsp->bpm_hist[1], dsp->bpm_hist[2]);
+    if (!dsp->bpm_locked) {
+        dsp->detected_bpm = med;
+    } else {
+        /* Gentle hysteresis to avoid +/-1 BPM jitter */
+        int diff = (int)med - (int)dsp->detected_bpm;
+        if (diff >= 2 || diff <= -2) {
+            dsp->detected_bpm = (uint8_t)(((int)dsp->detected_bpm * 3 + (int)med + 2) / 4);
+        }
+    }
+    dsp->bpm_locked = true;
 }
 
 static void record_delay_slot(audio_fft_t *dsp, const uint8_t bands[16], uint8_t rms, uint8_t beat) {
@@ -136,6 +260,7 @@ static void run_fft_256(audio_fft_t *dsp, uint8_t fft_smoothing) {
     dsp->prev_low_flux = (uint16_t)(((uint32_t)dsp->prev_low_flux * 3u + low_flux) >> 2);
     dsp->frames_analyzed++;
 
+    update_auto_bpm(dsp, low_flux);
     record_delay_slot(dsp, dsp->smooth_bands, dsp->smooth_rms, dsp->beat_pulse);
 }
 

@@ -11,7 +11,8 @@
  * and 0-250ms Audio-to-Visual Sync Delay Buffer (specs.md Sections 4 & 5).
  */
 
-#define SYNC_DELAY_SLOTS 16u /* 16 frames @ 60Hz ~= 266 ms max sync delay */
+#define SYNC_DELAY_SLOTS 16u  /* 16 frames @ 60Hz ~= 266 ms max sync delay */
+#define BPM_FLUX_LEN     256u /* 256 slots @ 62.5Hz (16ms/slot) = 4.096s window */
 
 typedef struct {
     uint8_t bands[16];
@@ -27,6 +28,18 @@ typedef struct {
     uint8_t         beat_pulse;
     uint16_t        prev_low_flux;
     uint32_t        frames_analyzed;
+
+    /* Pure-integer onset autocorrelation Auto-BPM tracker (70..175 BPM) */
+    uint8_t         bpm_flux[BPM_FLUX_LEN];
+    uint16_t        bpm_wr;
+    uint16_t        bpm_samples;
+    uint16_t        bpm_flux_acc;
+    uint8_t         bpm_sub;
+    uint8_t         bpm_eval_cd;
+    uint8_t         bpm_hist[3];
+    uint8_t         bpm_hist_idx;
+    uint8_t         detected_bpm;
+    bool            bpm_locked;
 
     /* Audio-to-visual sync delay ring buffer */
     audio_metrics_t delay_ring[SYNC_DELAY_SLOTS];

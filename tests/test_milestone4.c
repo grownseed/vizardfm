@@ -137,9 +137,36 @@ static void test_standalone_usb_host_boot_and_mode_switching(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static void test_auto_bpm_detection(void) {
+    audio_fft_t dsp;
+    audio_fft_init(&dsp);
+
+    /* Feed 5 seconds of 48 kHz stereo PCM with 125 BPM kick bursts (period = 480 ms = 23040 frames) */
+    const uint32_t period = 23040u;
+    const uint32_t burst  = 2400u; /* 50 ms bass burst */
+    int16_t pcm[256 * 2];
+    for (uint32_t pos = 0; pos < 48000u * 5u; pos += 256u) {
+        for (uint32_t i = 0; i < 256u; i++) {
+            uint32_t s = (pos + i) % period;
+            int16_t v = 0;
+            if (s < burst) {
+                double env = 1.0 - (double)s / (double)burst;
+                v = (int16_t)(26000.0 * env * sin(2.0 * 3.1415926535 * 220.0 * (double)s / 48000.0));
+            }
+            pcm[i * 2u]     = v;
+            pcm[i * 2u + 1] = v;
+        }
+        audio_fft_process_pcm(&dsp, pcm, 256u, 80);
+    }
+
+    assert(dsp.bpm_locked == true);
+    assert(dsp.detected_bpm >= 122u && dsp.detected_bpm <= 128u);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
+    test_auto_bpm_detection();
     test_standalone_usb_host_boot_and_mode_switching();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, sync delay, USB Host Mode 1, Mode 2/3 switching)\n");
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching)\n");
     return 0;
 }

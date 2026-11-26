@@ -7,6 +7,133 @@ import {
   parseCtrlPacket, sysexEncode, sysexDecode,
 } from './protocol.js';
 
+export class AutoBpmTracker {
+  constructor() {
+    this.rateHz = 50; // Fixed 20ms slots (independent of 60Hz/120Hz/144Hz monitor refresh)
+    this.slotMs = 1000 / this.rateHz;
+    this.len = 256; // 5.12s window
+    this.buf = new Float32Array(this.len);
+    this.reset();
+  }
+
+  reset() {
+    this.buf.fill(0);
+    this.wr = 0;
+    this.count = 0;
+    this.lastMs = 0;
+    this.accMs = 0;
+    this.slotPeak = 0;
+    this.evalCd = 0;
+    this.hist = [];
+    this.bpm = 120;
+    this.confidence = 0;
+    this.locked = false;
+  }
+
+  push(flux, nowMs) {
+    if (!this.lastMs) { this.lastMs = nowMs; return; }
+    const dt = Math.min(200, Math.max(0, nowMs - this.lastMs));
+    this.lastMs = nowMs;
+    if (flux > this.slotPeak) this.slotPeak = flux;
+    this.accMs += dt;
+    while (this.accMs >= this.slotMs) {
+      this.accMs -= this.slotMs;
+      this.buf[this.wr & (this.len - 1)] = this.slotPeak;
+      this.wr++;
+      if (this.count < this.len) this.count++;
+      this.slotPeak = 0;
+      if (++this.evalCd >= 25 && this.count >= 120) { // Re-evaluate every 0.5s after 2.4s warmup
+        this.evalCd = 0;
+        this.evaluate();
+      }
+    }
+  }
+
+  evaluate() {
+    const N = this.count;
+    const sig = new Float32Array(N);
+    const start = this.wr - N;
+    let sum = 0;
+    for (let i = 0; i < N; i++) {
+      const v = this.buf[(start + i) & (this.len - 1)];
+      sig[i] = v;
+      sum += v;
+    }
+    const mean = sum / N;
+    let absDev = 0;
+    for (let i = 0; i < N; i++) {
+      sig[i] -= mean;
+      absDev += Math.abs(sig[i]);
+    }
+    if (absDev < N * 3) {
+      this.confidence *= 0.6;
+      if (this.confidence < 0.25) this.locked = false;
+      return;
+    }
+
+    // Lags 16..44 @ 50Hz cover 68..187 BPM (scoring 17..43 => 70..176 BPM with parabolic neighbors)
+    const lagMin = 16, lagMax = 44;
+    const raw = new Float32Array(lagMax - lagMin + 1);
+    let posSum = 0, posCnt = 0;
+    let bestIdx = -1, bestWeighted = 0;
+
+    for (let L = lagMin; L <= lagMax; L++) {
+      let acc = 0;
+      const pairs = N - L;
+      for (let i = L; i < N; i++) acc += sig[i] * sig[i - L];
+      const norm = pairs > 0 ? acc / pairs : 0;
+      raw[L - lagMin] = norm;
+      if (L >= 17 && L <= 43) {
+        if (norm > 0) { posSum += norm; posCnt++; }
+        const candBpm = (this.rateHz * 60) / L;
+        // Gentle perceptual weighting around 122 BPM prevents 2x / 0.5x octave flips
+        const z = (candBpm - 122) / 48;
+        const weight = 0.82 + 0.18 * Math.exp(-0.5 * z * z);
+        const score = norm > 0 ? norm * weight : 0;
+        if (score > bestWeighted) {
+          bestWeighted = score;
+          bestIdx = L - lagMin;
+        }
+      }
+    }
+
+    if (bestIdx < 1 || bestIdx >= raw.length - 1 || !posCnt) {
+      this.confidence *= 0.7;
+      if (this.confidence < 0.25) this.locked = false;
+      return;
+    }
+
+    const bestRaw = raw[bestIdx];
+    const meanPos = posSum / posCnt;
+    const ratio = meanPos > 1e-6 ? bestRaw / meanPos : 0;
+    this.confidence = Math.max(0, Math.min(1, (ratio - 1.15) / 1.4));
+    if (bestRaw < 40 || ratio < 1.32) {
+      if (this.confidence < 0.25) this.locked = false;
+      return;
+    }
+
+    // Parabolic interpolation around peak lag
+    const y0 = raw[bestIdx - 1], y1 = raw[bestIdx], y2 = raw[bestIdx + 1];
+    const denom = y0 - 2 * y1 + y2;
+    let delta = denom < -1e-6 ? 0.5 * (y0 - y2) / denom : 0;
+    delta = Math.max(-0.5, Math.min(0.5, delta));
+    const lag = lagMin + bestIdx + delta;
+    const rawBpm = Math.max(70, Math.min(175, Math.round((this.rateHz * 60) / lag)));
+
+    this.hist.push(rawBpm);
+    if (this.hist.length > 5) this.hist.shift();
+    const sorted = [...this.hist].sort((a, b) => a - b);
+    const med = sorted[sorted.length >> 1];
+
+    if (!this.locked) {
+      this.bpm = med;
+    } else if (Math.abs(med - this.bpm) >= 2) {
+      this.bpm = Math.round(this.bpm * 0.7 + med * 0.3);
+    }
+    this.locked = true;
+  }
+}
+
 export class AudioHub {
   constructor() {
     this.ctx = null;
@@ -25,6 +152,10 @@ export class AudioHub {
     this.rmsDb = -96;
     this.rms = 0;
     this.bands = new Uint8Array(16);
+    this.bpmTracker = new AutoBpmTracker();
+    this.detectedBpm = 120;
+    this.bpmConfidence = 0;
+    this.bpmLocked = false;
     this.onAudioFrame = null; // Optional callback (left, right, tsUs) for AAC AudioSampleSource
     this.processorNode = null;
     this.recStartSec = 0;
@@ -65,6 +196,9 @@ export class AudioHub {
     this.rmsDb = -96;
     this.beatPulse = 0;
     this.prevFlux = 0;
+    this.bpmTracker.reset();
+    this.bpmConfidence = 0;
+    this.bpmLocked = false;
   }
 
   setMonitor(enabled) {
@@ -200,7 +334,7 @@ export class AudioHub {
     }, 240);
   }
 
-  analyze() {
+  analyze(nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
     if (!this.fftAnalyser) return;
     this.fftAnalyser.getFloatFrequencyData(this.fftFloatBins);
     this.waveAnalyser.getFloatTimeDomainData(this.waveBuf);
@@ -242,13 +376,18 @@ export class AudioHub {
       this.bands[b] = val;
     }
 
-    // Spectral-flux onset / transient beat_pulse
+    // Spectral-flux onset / transient beat_pulse + Auto-BPM tracker
     if (flux > 60 && flux > this.prevFlux * 1.35) {
       this.beatPulse = Math.min(255, Math.round(flux * 1.4));
     } else {
       this.beatPulse = Math.floor(this.beatPulse * 0.82);
     }
     this.prevFlux = this.prevFlux * 0.7 + flux * 0.3;
+
+    this.bpmTracker.push(flux, nowMs);
+    this.detectedBpm = this.bpmTracker.bpm;
+    this.bpmConfidence = this.bpmTracker.confidence;
+    this.bpmLocked = this.bpmTracker.locked;
   }
 
   drawWaveformMonitor(canvas, thresholdDb) {
