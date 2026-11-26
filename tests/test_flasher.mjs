@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import fs from 'node:fs';
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import {
   pack7, unpack7, crc16Xmodem, crc32, sectorTable, buildFrame, parseFrame,
   buildResponse, parseRequest, parseIdentity, productOf, logicalImage, parsePackage,
