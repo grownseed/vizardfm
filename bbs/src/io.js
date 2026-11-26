@@ -300,6 +300,9 @@ export class Fm1Transport {
     this.ws = null;
     this.midiOut = null;
     this.midiIn = null;
+    this.midiIns = [];
+    this.sysexEnabled = false;
+    this.lastToggleMs = { [CTRL_SUBTYPE.GRAPHICS_ONLY]: 0, [CTRL_SUBTYPE.TAP_TEMPO]: 0 };
     this.seq = 0;
     this.mode = 'DISCONNECTED';
   }
@@ -328,25 +331,62 @@ export class Fm1Transport {
       this.onStatus('WebMIDI not supported in this browser');
       return false;
     }
-    const access = await navigator.requestMIDIAccess({ sysex: true });
-    for (const out of access.outputs.values()) {
-      if ((out.name || '').includes('Vizard') || (out.name || '').includes('FM-1')) { this.midiOut = out; break; }
+    let access;
+    try {
+      access = await navigator.requestMIDIAccess({ sysex: true });
+      this.sysexEnabled = true;
+    } catch {
+      access = await navigator.requestMIDIAccess({ sysex: false });
+      this.sysexEnabled = false;
     }
-    if (!this.midiOut) this.midiOut = access.outputs.values().next().value || null;
-    for (const inp of access.inputs.values()) {
-      if ((inp.name || '').includes('Vizard') || (inp.name || '').includes('FM-1')) { this.midiIn = inp; break; }
+
+    const isVizardPort = (name) => {
+      const n = (name || '').toLowerCase();
+      return n.includes('vizard') || n.includes('fm-1') || n.includes('fm1') || n.includes('mutafono');
+    };
+
+    for (const prev of this.midiIns) prev.onmidimessage = null;
+    this.midiIns = [];
+    this.midiOut = null;
+    this.midiIn = null;
+
+    const outputs = Array.from(access.outputs.values());
+    const inputs = Array.from(access.inputs.values());
+
+    this.midiOut = outputs.find((p) => isVizardPort(p.name)) || outputs[0] || null;
+    const matchedIns = inputs.filter((p) => isVizardPort(p.name));
+    this.midiIns = matchedIns.length ? matchedIns : (inputs[0] ? [inputs[0]] : []);
+    this.midiIn = this.midiIns[0] || null;
+
+    if (this.midiOut && typeof this.midiOut.open === 'function') {
+      try { await this.midiOut.open(); } catch { }
     }
-    if (!this.midiIn) this.midiIn = access.inputs.values().next().value || null;
-    if (this.midiIn) {
-      this.midiIn.onmidimessage = (ev) => this.handleMidiIn(ev.data);
+    for (const inp of this.midiIns) {
+      if (typeof inp.open === 'function') {
+        try { await inp.open(); } catch { }
+      }
+      inp.onmidimessage = (ev) => this.handleMidiIn(ev.data);
     }
-    if (this.midiOut) {
+
+    if (this.midiOut || this.midiIn) {
       this.mode = 'WEBMIDI';
-      this.onStatus(`USB WebMIDI: ${this.midiOut.name}`);
+      const outName = this.midiOut ? this.midiOut.name : 'none';
+      const inName = this.midiIns.length ? this.midiIns.map((p) => p.name).join(', ') : 'none';
+      const sxTag = this.sysexEnabled ? '' : ' [no-sysex]';
+      this.onStatus(`USB WebMIDI: ${outName} | RX: ${inName}${sxTag}`);
       return true;
     }
     this.onStatus('No Vizard USB MIDI device found');
     return false;
+  }
+
+  emitCtrlDedup(evt) {
+    if (evt.subtype === CTRL_SUBTYPE.GRAPHICS_ONLY || evt.subtype === CTRL_SUBTYPE.TAP_TEMPO) {
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (now - (this.lastToggleMs[evt.subtype] || 0) < 50) return;
+      this.lastToggleMs[evt.subtype] = now;
+    }
+    this.onCtrlEvent(evt);
   }
 
   handleMidiIn(data) {
@@ -354,22 +394,23 @@ export class Fm1Transport {
     if (data[0] === 0xf0) {
       const raw = sysexDecode(data);
       const ctrl = raw ? parseCtrlPacket(raw) : null;
-      if (ctrl) this.onCtrlEvent(ctrl);
+      if (ctrl) this.emitCtrlDedup(ctrl);
       return;
     }
     const status = data[0] & 0xf0;
     if (status === 0xb0) {
       const cc = data[1], val = data[2];
-      if (cc >= 16 && cc <= 23) this.onCtrlEvent({ subtype: CTRL_SUBTYPE.KNOB, id: cc - 16, val: val << 1 });
-      else if (cc === 24) this.onCtrlEvent({ subtype: CTRL_SUBTYPE.SCENE, id: 0, val });
-      else if (cc === 25) this.onCtrlEvent({ subtype: CTRL_SUBTYPE.PALETTE, id: 0, val });
-      else if (cc === 26) this.onCtrlEvent({ subtype: CTRL_SUBTYPE.FLAGS, id: 0, val });
-      else if (cc === 27) this.onCtrlEvent({ subtype: CTRL_SUBTYPE.MASTER_GAIN, id: 0, val: val << 1 });
-      else if (cc === 28) this.onCtrlEvent({ subtype: CTRL_SUBTYPE.GRAPHICS_ONLY, id: 0, val: 1 });
+      if (cc >= 16 && cc <= 23) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.KNOB, id: cc - 16, val: val << 1 });
+      else if (cc === 24) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.SCENE, id: 0, val });
+      else if (cc === 25) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.PALETTE, id: 0, val });
+      else if (cc === 26) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.FLAGS, id: 0, val });
+      else if (cc === 27) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.MASTER_GAIN, id: 0, val: val << 1 });
+      else if (cc === 28) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.GRAPHICS_ONLY, id: 0, val: 1 });
+      else if (cc === 29) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.TAP_TEMPO, id: 0, val });
     } else if (status === 0x90 || status === 0x80) {
       const idx = data[1] - (53 + 12);
       if (idx >= 0 && idx < 15) {
-        this.onCtrlEvent({ subtype: CTRL_SUBTYPE.STINGER, id: idx, val: (status === 0x90 && data[2] > 0) ? 1 : 0 });
+        this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.STINGER, id: idx, val: (status === 0x90 && data[2] > 0) ? 1 : 0 });
       }
     }
   }
@@ -379,9 +420,13 @@ export class Fm1Transport {
       this.ws.send(bytes);
       return true;
     }
-    if (this.midiOut) {
-      this.midiOut.send(sysexEncode(bytes));
-      return true;
+    if (this.midiOut && this.sysexEnabled) {
+      try {
+        this.midiOut.send(sysexEncode(bytes));
+        return true;
+      } catch {
+        return false;
+      }
     }
     return false;
   }

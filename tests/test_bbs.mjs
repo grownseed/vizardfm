@@ -13,6 +13,7 @@ import {
   HORIZON_FACTORY_PRESETS, HORIZON_THEMES, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/scenes/horizon.js';
 import { BUILTIN_PALETTES } from '../bbs/src/renderer.js';
+import { Fm1Transport } from '../bbs/src/io.js';
 
 // 1. Telemetry packet exact layout & CRC16
 const state = {
@@ -143,7 +144,31 @@ assert.equal(HORIZON_FACTORY_PRESETS.length, 6);
 const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 136], () => 0.42);
 assert.equal(rnd.length, 8);
 
-// 9. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
+// 9. Verify WebMIDI control parsing (CC + SysEx + toggle dedup)
+const rxEvts = [];
+const tr = new Fm1Transport((e) => rxEvts.push(e), () => {});
+tr.handleMidiIn(new Uint8Array([0xb0, 16 + 2, 100])); // Knob 2 CC
+tr.handleMidiIn(new Uint8Array([0xb0, 24, 5]));       // Scene 5 CC
+tr.handleMidiIn(new Uint8Array([0xb0, 29, 80]));      // Tap tempo CC (120 BPM)
+tr.handleMidiIn(new Uint8Array([0xb0, 28, 127]));     // Graphics-only CC
+// Immediate duplicate SysEx GRAPHICS_ONLY should be deduplicated
+const gfxPkt = new Uint8Array(12);
+const gdv = new DataView(gfxPkt.buffer);
+gfxPkt.set([0x46, 0x56, 0x01, PKT_TYPE.CONTROL_EVENT, CTRL_SUBTYPE.GRAPHICS_ONLY, 0, 1, 0]);
+gdv.setUint16(8, 10, true);
+gdv.setUint16(10, crc16(gfxPkt, 10), true);
+tr.handleMidiIn(sysexEncode(gfxPkt));
+tr.handleMidiIn(sysexEncode(ctrlBuf)); // Knob 3 val 210 SysEx
+assert.equal(rxEvts.length, 5);
+assert.deepEqual(rxEvts[0], { subtype: CTRL_SUBTYPE.KNOB, id: 2, val: 200 });
+assert.deepEqual(rxEvts[1], { subtype: CTRL_SUBTYPE.SCENE, id: 0, val: 5 });
+assert.deepEqual(rxEvts[2], { subtype: CTRL_SUBTYPE.TAP_TEMPO, id: 0, val: 80 });
+assert.equal(rxEvts[3].subtype, CTRL_SUBTYPE.GRAPHICS_ONLY);
+assert.equal(rxEvts[4].subtype, CTRL_SUBTYPE.KNOB);
+assert.equal(rxEvts[4].id, 3);
+assert.equal(rxEvts[4].val, 210);
+
+// 10. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
 const gz = fs.readFileSync('build/bbs.html.gz');
 assert.ok(gz.length > 2000 && gz.length < 64 * 1024, `Unexpected gzipped size: ${gz.length}`);
 const html = zlib.gunzipSync(gz).toString('utf8');

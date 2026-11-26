@@ -1,15 +1,62 @@
-# Vizard — M-VAVE FM-1 Visual Firmware & Browser-Based "Sister" (BBS)
+# Vizard — Tactile Audio-Reactive Visual Synth for the M-VAVE FM-1
 
-**Vizard** is a custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (**FM-1 B**, JieLi AC7911B / `wl82`) paired with a self-hosted **Browser-Based "Sister" (BBS)** web application served directly from SPI flash.
+**Vizard** turns an **M-VAVE FM-1** into a dedicated, hands-on **hardware visual synthesizer** and live VJ controller — paired with a self-hosted **Browser-Based "Sister" (BBS)** web app for full-screen 1080p/4K projection, live shader authoring, and automatic MP4 video recording.
 
-> **End-User Documentation:** See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (also built into the BBS web app via the **? Guide** button, `?` hotkey, or `/docs` URL).
+Plug a synth, groovebox, second FM-1, or computer audio into Vizard and every knob, button, and backlit key becomes an immediate, zero-menu-diving performance instrument for real-time visuals.
 
-## Architecture Overview
+![Vizard Browser-Based Sister (BBS) workspace showing Horizon World, live waveform monitor, and full FM-1 Control Deck](docs/screenshots/bbs-workspace.png)
+
+---
+
+## What Vizard Does
+
+### 6 Built-in Visual Engines + Custom GLSL Shaders
+Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at full 1080p/4K resolution in the BBS web app:
+
+- **Horizon World** — A composable 5-layer retro-phosphor parallax world where each knob picks an independent layer (including `None`) across **Main Characters** with signature animated special actions *(Muscle Car, Groover, Cowboy, Motorbike, Dirt Bike wheelies, Penny-Farthing tumbles, Cloud Rider lightning, Capybara belly rubs, Breakdancing Robot)*, **Backgrounds** *(Trees, Street Life, Wild Animals, Morphing Shapes, Singing Choir, Bird Flocks, Bunnies, Traffic, Ball Toss)*, **Landscapes** *(Mountains, Midnight City, Beach & Ocean, Psychedelic Terrain, Cloud Sea, Giant Robots, Giant Faces, Morphing Blobs)*, **Skies** *(Sun & Clouds, Rainy Night, Deep Space, Fireworks, Snow, Alien Mothership, Tornado Eye, Bubbles)*, and **Audio Visualizers** *(Spectrum Bars, Waveform, 3D Mesh, Vectorscope, Radial Halo, Frequency Tunnel, Waterfall, Liquid Mesh)* — plus **16 color themes** and **6 factory presets**.
+- **EYESY Orbit** — Procedural audio-reactive geometric orbits with zoom-feedback trails.
+- **Tek P31 Scope** — Phosphor Lissajous X–Y oscilloscope with persistence, FM modulation, and graticule.
+- **Atari C240** — Symmetrical pulsing concentric diamonds and orbiting satellites inspired by vintage video music hardware.
+- **LZX Rasterizer** — Analog-style scanline warp, posterization, and video feedback.
+- **DX7 Wireframe** — 3D-projected FM carrier/modulator wireframe waves.
+- **Custom GLSL Shader** — Write or paste your own WebGL fragment shaders in BBS with live knob/audio uniforms (`u_bands[16]`, `u_rms`, `u_beat`, `u_knob1..8`) and stream a live 60×60 preview back onto the FM-1's screen.
+
+### Screenshots
+
+| Horizon World (Graphics-Only 1080p/4K) | EYESY Orbit (Graphics-Only 1080p/4K) |
+| :---: | :---: |
+| ![Horizon World — Cloud Rider lightning, Giant Robots, Bird Flocks, Alien Mothership, and Liquid Mesh](docs/screenshots/bbs-horizon-world.png) | ![EYESY Orbit — audio-reactive orbiting geometry with trails](docs/screenshots/bbs-eyesy-orbit.png) |
+
+**Native 240×240 M-VAVE FM-1 Hardware TFT Renders** *(Horizon World Outrun, Horizon World Cloud/Alien, EYESY Orbit, Tek P31 Scope, Atari C240, DX7 Wireframe)*:
+
+![Native 240x240 RGB565 renders from the FM-1 hardware engine](docs/screenshots/fm1-tft-scenes.png)
+
+### Key Capabilities
+
+- **Zero-Menu-Diving Hardware Control:** The FM-1's screen stays full-frame visuals at all times (with clean 1.5 s translucent arc readouts only while turning a knob). All 7 encoders, the `MASTER` sensitivity pot, function buttons (`FX` trails, `ENV` beat punch, `LFO` drift, `ARP` 2-way/4-way kaleidoscope symmetry, `SEQ` auto-randomizer, `PLAY` freeze, `REC` tap tempo), and all **27 backlit keys** (12 instant scene/preset hot-selects + 15 momentary **VJ stingers & strobes** like invert, flash, glitch, spin, mosaic, RGB split, and beat drop) work immediately.
+- **Smart Auto-Randomize & Instant Randomizers:** Let visuals evolve automatically every N bars or seconds (`Off`, `Presets`, `Options`, or `Both`), or trigger instant one-shot **Rand Opts** (`EDIT + SEQ` / `;`) and **Rand Preset** (`EDIT + PLAY` / `'`) on hardware or in the browser.
+- **Three Ways to Play:**
+  - **Standalone Pocket Visualizer (USB-C Direct):** Plug a stock FM-1 (or synth) directly into a Vizard FM-1 over USB-C — Wi-Fi stays off for battery life while Vizard runs local fixed-point FFT visuals on its screen and passes audio to headphones.
+  - **Wi-Fi Companion (Studio LAN or Live Gig Hotspot):** Connect to your router (`http://vizard.local`) or join Vizard's built-in hotspot (`Vizard` / `http://192.168.4.1`, with an on-screen QR code under `GLO`) to open BBS with zero internet required.
+  - **Wired USB-C WebMIDI + Audio:** Plug Vizard into a computer for zero-latency bidirectional knob/key/audio sync with BBS.
+- **Clean Projection & Automatic MP4 Video Recording:** Press **`O`** (or `HOME` on hardware) for distraction-free **Graphics-Only Mode** on a projector or capture card, or record clean 60 fps H.264/AAC MP4 videos directly from the browser canvas (HUD overlays are never burned into the recording). **Auto-Record** automatically starts recording the moment your music crosses a draggable dBFS threshold on the live waveform monitor and stops/saves when you finish playing.
+- **Preset & Palette Designer:** Craft custom 3-stop RGB565 color palettes and save up to 24 presets directly into the FM-1's onboard flash.
+- **Audio-to-Visual Sync Delay:** Dial in `0–250 ms` of delay (`EDIT + KNOB 2`) so visuals stay locked to the beat even over Bluetooth speakers or large PA systems.
+
+> **Full End-User Manual:** See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — also built right into the BBS web app via the **? Guide** button, `?` hotkey, or `/docs` URL.
+
+---
+
+## Developer & Build Guide
+
+Vizard is a custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (**FM-1 B**, JieLi AC7911B / `wl82`) paired with the self-hosted **Browser-Based "Sister" (BBS)** web application served directly from SPI flash.
+
+### Architecture Overview
 
 ```text
 src/
 ├── core/       # Unified viz_frame_t pipeline, 48B binary telemetry & 7-bit SysEx protocol
-├── viz/        # RGB565 palettes, integer gfx primitives, 5 C scenes + BBS preview, QR generator
+├── viz/        # RGB565 palettes, integer gfx primitives, 6 C scenes (scenes/) + BBS preview, QR generator
 ├── ui/         # Zero-menu-diving hardware UI, 1.5s HUD arc overlays, GLO system screen, LEDs
 ├── dsp/        # Q15 fixed-point 256-pt FFT, onset detector, 0-250ms sync delay ring buffer
 ├── usb/        # USB Device ("Vizard" UAC1 + WebMIDI) & standalone USB Host (FM-1 A -> FM-1 B)
@@ -17,28 +64,29 @@ src/
 ├── storage/    # CRC-protected SPI flash partitions (Wi-Fi/global config & 24x 128B user presets)
 ├── drivers/    # ST7789 240x240 RGB565 SPI TFT driver (line-swapped DMA)
 ├── hal/        # Platform Hardware Abstraction Layer header (hal.h)
-├── platform/   # Target adapters: wl82/ (JieLi AC7911B SDK) & host/ (Linux emulator/tests)
+├── platform/   # Target adapters: fm1/ (bare-metal felucca-bsp), wl82/ (AC79 SDK) & host/ (Linux emulator)
 └── app/        # Top-level fm1_viz_app_t mode orchestrator + src/main.c entry point
 
-bbs/            # Self-hosted Browser-Based "Sister" (WebGL/Canvas, Mediabunny MP4, waveform monitor)
-scripts/        # pack_bbs.py -> builds gzipped BBS & generates src/net/bbs_assets.h
+bbs/            # Self-hosted Browser-Based "Sister" (Canvas/WebGL scenes, Mediabunny MP4, waveform monitor)
+docs/           # End-user guide (USER_GUIDE.md) & README screenshots (screenshots/)
+scripts/        # pack_bbs.py -> builds gzipped BBS & generates src/net/bbs_assets.h; build_fm1_fwsc.py
 tests/          # Milestone 1-4 C & Node.js verification suites
 ```
 
-## Build & Verify (Host / Linux)
+### Build & Verify (Host / Linux)
 
 ```bash
 # Pack gzipped BBS bundle, compile host emulator, and run all 4 milestone test suites
 make all
 
 # Run individual milestone test suites
-make test-m1   # viz_frame_t, protocol/SysEx, 5 C scenes, ST7789, HW UI/LEDs, USB Device
+make test-m1   # viz_frame_t, protocol/SysEx, C scenes, ST7789, HW UI/LEDs, USB Device
 make test-m2   # BBS gzipped bundle, Mediabunny ISO BMFF MP4 muxer, Auto-Rec state machine
 make test-m3   # SPI flash store, pure-C QR code, sequential Wi-Fi/mDNS/DNS, HTTP/WS server
 make test-m4   # Q15 fixed-point FFT, sync delay, standalone USB Host Mode 1, mode switching
 ```
 
-### Live Local BBS Emulator
+#### Live Local BBS Emulator
 
 Run Vizard locally on Linux and open the self-hosted gzipped BBS app in your browser:
 
@@ -47,7 +95,7 @@ Run Vizard locally on Linux and open the self-hosted gzipped BBS app in your bro
 # Open http://127.0.0.1:8080/ in Chrome/Edge
 ```
 
-## Building & Flashing for M-VAVE FM-1 (JieLi AC7911B / `wl82`)
+### Building & Flashing for M-VAVE FM-1 (JieLi AC7911B / `wl82`)
 
 Vizard builds a real, flashable **`.fwsc`** firmware package (`build/fm1/vizard.fwsc`) using JieLi's Linux `pi32v2` Clang toolchain, the MPL-2.0 [hugelton/felucca-bsp](https://github.com/hugelton/felucca-bsp) hardware layer, and the 3 Apache-2.0 boot/config blobs from `fw-AC79_AIoT_SDK`:
 
@@ -62,7 +110,7 @@ python3 build/fm1/fm1_install.py build/fm1/vizard.fwsc
 
 > **Recovery Safety:** The FM-1 build includes M-UPGRADE USB-MIDI OTA support (so you can reflash or return to stock/Felucca anytime over USB-MIDI) plus a 2-failed-boot watchdog guard that automatically enters UBOOT recovery if a boot ever fails.
 
-## Gitea Actions CI / Automated Releases (Docker-in-Docker)
+### Gitea Actions CI / Automated Releases (Docker-in-Docker)
 
 Built for `docker.io/gitea/runner:5-dind` using self-contained Dockerfiles (`docker/Dockerfile.build` and `docker/Dockerfile.wl82`):
 

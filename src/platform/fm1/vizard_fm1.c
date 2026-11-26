@@ -464,6 +464,19 @@ static void vizard_baremetal_main(void) {
     fm1_irq_enable_all();
     fm1_lcd_backlight(1);
 
+    /* Allow USB host / emulator enumeration (up to 600 ms) before boot-time
+     * VBUS/mode detection so PC / Mutafono sessions start in USB Device mode
+     * instead of falling into Mode 1 (USB Host Standalone). */
+    {
+        uint32_t usb_wait_start = fm1_ms;
+        while ((fm1_ms - usb_wait_start) < 600u) {
+            fm1_wdt_feed();
+            usb_retry(fm1_ms);
+            if (usb.config != 0u || usb.up != 0u) break;
+            fm1_delay_ms(5);
+        }
+    }
+
     fm1_viz_app_init(&g_vizard_app, FM1_VIZ_HTTP_PORT, false);
 
     uint32_t last_frame_ms = fm1_ms;
