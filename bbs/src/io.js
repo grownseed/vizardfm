@@ -294,17 +294,33 @@ export class AudioHub {
 }
 
 export class Fm1Transport {
-  constructor(onCtrlEvent, onStatus) {
+  constructor(onCtrlEvent, onStatus, onLog = null) {
     this.onCtrlEvent = onCtrlEvent;
     this.onStatus = onStatus;
+    this.onLog = onLog;
     this.ws = null;
+    this.midiAccess = null;
     this.midiOut = null;
     this.midiIn = null;
     this.midiIns = [];
     this.sysexEnabled = false;
+    this.rxCount = 0;
+    this.txCount = 0;
     this.lastToggleMs = { [CTRL_SUBTYPE.GRAPHICS_ONLY]: 0, [CTRL_SUBTYPE.TAP_TEMPO]: 0 };
     this.seq = 0;
     this.mode = 'DISCONNECTED';
+  }
+
+  logMsg(dir, src, bytes, detail = '') {
+    if (!this.onLog) return;
+    let hex = '';
+    if (bytes && bytes.length) {
+      const cap = Math.min(bytes.length, 20);
+      const parts = [];
+      for (let i = 0; i < cap; i++) parts.push(bytes[i].toString(16).padStart(2, '0').toUpperCase());
+      hex = parts.join(' ') + (bytes.length > cap ? ` …(+${bytes.length - cap}B)` : '');
+    }
+    this.onLog({ dir, src, hex, len: bytes ? bytes.length : 0, detail, rx: this.rxCount, tx: this.txCount });
   }
 
   connectWebSocket(url) {
@@ -313,12 +329,15 @@ export class Fm1Transport {
       const wsUrl = url || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
       const ws = new WebSocket(wsUrl);
       ws.binaryType = 'arraybuffer';
-      ws.onopen = () => { this.mode = 'WS'; this.onStatus('Wi-Fi WS Connected'); };
-      ws.onclose = () => { if (this.mode === 'WS') { this.mode = 'DISCONNECTED'; this.onStatus('WS Disconnected'); } };
+      ws.onopen = () => { this.mode = 'WS'; this.onStatus('Wi-Fi WS Connected'); this.logMsg('SYS', 'WS', null, `Connected ${wsUrl}`); };
+      ws.onclose = () => { if (this.mode === 'WS') { this.mode = 'DISCONNECTED'; this.onStatus('WS Disconnected'); this.logMsg('SYS', 'WS', null, 'Disconnected'); } };
       ws.onerror = () => { };
       ws.onmessage = (ev) => {
         if (ev.data instanceof ArrayBuffer) {
-          const ctrl = parseCtrlPacket(new Uint8Array(ev.data));
+          const u8 = new Uint8Array(ev.data);
+          this.rxCount++;
+          const ctrl = parseCtrlPacket(u8);
+          this.logMsg('RX', 'WS', u8, ctrl ? `CTRL sub=${ctrl.subtype} id=${ctrl.id} val=${ctrl.val}` : 'unrecognized');
           if (ctrl) this.onCtrlEvent(ctrl);
         }
       };
@@ -326,36 +345,19 @@ export class Fm1Transport {
     } catch { }
   }
 
-  async connectWebMidi() {
-    if (!navigator.requestMIDIAccess) {
-      this.onStatus('WebMIDI not supported in this browser');
-      return false;
-    }
-    let access;
-    try {
-      access = await navigator.requestMIDIAccess({ sysex: true });
-      this.sysexEnabled = true;
-    } catch {
-      access = await navigator.requestMIDIAccess({ sysex: false });
-      this.sysexEnabled = false;
-    }
-
-    const isVizardPort = (name) => {
-      const n = (name || '').toLowerCase();
-      return n.includes('vizard') || n.includes('fm-1') || n.includes('fm1') || n.includes('mutafono');
+  listMidiPorts() {
+    if (!this.midiAccess) return { inputs: [], outputs: [] };
+    const mapPort = (p) => ({ id: p.id, name: p.name || p.id, state: p.state || '', mfr: p.manufacturer || '' });
+    return {
+      inputs: Array.from(this.midiAccess.inputs.values()).map(mapPort),
+      outputs: Array.from(this.midiAccess.outputs.values()).map(mapPort),
     };
+  }
 
+  async bindMidiPorts(outputs, inputs) {
     for (const prev of this.midiIns) prev.onmidimessage = null;
-    this.midiIns = [];
-    this.midiOut = null;
-    this.midiIn = null;
-
-    const outputs = Array.from(access.outputs.values());
-    const inputs = Array.from(access.inputs.values());
-
-    this.midiOut = outputs.find((p) => isVizardPort(p.name)) || outputs[0] || null;
-    const matchedIns = inputs.filter((p) => isVizardPort(p.name));
-    this.midiIns = matchedIns.length ? matchedIns : (inputs[0] ? [inputs[0]] : []);
+    this.midiOut = outputs[0] || null;
+    this.midiIns = inputs;
     this.midiIn = this.midiIns[0] || null;
 
     if (this.midiOut && typeof this.midiOut.open === 'function') {
@@ -365,19 +367,78 @@ export class Fm1Transport {
       if (typeof inp.open === 'function') {
         try { await inp.open(); } catch { }
       }
-      inp.onmidimessage = (ev) => this.handleMidiIn(ev.data);
+      const pname = inp.name || inp.id || 'MIDI-IN';
+      inp.onmidimessage = (ev) => this.handleMidiIn(ev.data, pname);
     }
 
-    if (this.midiOut || this.midiIn) {
+    if (this.midiOut || this.midiIns.length) {
       this.mode = 'WEBMIDI';
       const outName = this.midiOut ? this.midiOut.name : 'none';
       const inName = this.midiIns.length ? this.midiIns.map((p) => p.name).join(', ') : 'none';
       const sxTag = this.sysexEnabled ? '' : ' [no-sysex]';
       this.onStatus(`USB WebMIDI: ${outName} | RX: ${inName}${sxTag}`);
+      this.logMsg('SYS', 'MIDI', null, `Bound OUT=[${outName}] IN=[${inName}] sysex=${this.sysexEnabled}`);
       return true;
     }
     this.onStatus('No Vizard USB MIDI device found');
+    this.logMsg('SYS', 'MIDI', null, 'No MIDI ports found');
     return false;
+  }
+
+  async selectMidiPorts(outId, inId) {
+    if (!this.midiAccess) return this.connectWebMidi();
+    const allOut = Array.from(this.midiAccess.outputs.values());
+    const allIn = Array.from(this.midiAccess.inputs.values());
+    const selOut = outId === '__none__' ? [] : allOut.filter((p) => p.id === outId);
+    const selIn = inId === '__all__' ? allIn : (inId === '__none__' ? [] : allIn.filter((p) => p.id === inId));
+    return this.bindMidiPorts(selOut, selIn);
+  }
+
+  async connectWebMidi() {
+    if (!navigator.requestMIDIAccess) {
+      this.onStatus('WebMIDI not supported in this browser');
+      this.logMsg('SYS', 'MIDI', null, 'WebMIDI unsupported');
+      return false;
+    }
+    try {
+      this.midiAccess = await navigator.requestMIDIAccess({ sysex: true });
+      this.sysexEnabled = true;
+    } catch {
+      this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+      this.sysexEnabled = false;
+    }
+
+    const isThrough = (name) => (name || '').toLowerCase().includes('midi through');
+    const isVizardPort = (name) => {
+      const n = (name || '').toLowerCase();
+      return !isThrough(n) && (n.includes('vizard') || n.includes('fm-1') || n.includes('fm1') || n.includes('mutafono'));
+    };
+
+    this.midiAccess.onstatechange = (ev) => {
+      const p = ev.port;
+      if (!p) return;
+      this.logMsg('SYS', 'MIDI', null, `Port ${p.type} "${p.name}" -> ${p.state} (${p.connection})`);
+      if (p.state === 'disconnected') {
+        if (this.midiOut && this.midiOut.id === p.id) this.midiOut = null;
+        this.midiIns = this.midiIns.filter((x) => x.id !== p.id);
+        this.midiIn = this.midiIns[0] || null;
+        if (!this.midiOut && !this.midiIns.length && this.mode === 'WEBMIDI') {
+          this.mode = 'DISCONNECTED';
+          this.onStatus('USB WebMIDI Disconnected');
+        }
+      }
+    };
+
+    const outputs = Array.from(this.midiAccess.outputs.values()).filter((p) => p.state !== 'disconnected');
+    const inputs = Array.from(this.midiAccess.inputs.values()).filter((p) => p.state !== 'disconnected');
+    this.logMsg('SYS', 'MIDI', null, `Detected ${outputs.length} OUT (${outputs.map((p) => p.name).join(', ') || 'none'}), ${inputs.length} IN (${inputs.map((p) => p.name).join(', ') || 'none'})`);
+
+    const nonThroughOut = outputs.filter((p) => !isThrough(p.name));
+    const nonThroughIn = inputs.filter((p) => !isThrough(p.name));
+    const matchedOut = nonThroughOut.find((p) => isVizardPort(p.name)) || nonThroughOut[0] || null;
+    const matchedIns = nonThroughIn.filter((p) => isVizardPort(p.name));
+    const chosenIns = matchedIns.length ? matchedIns : (nonThroughIn[0] ? [nonThroughIn[0]] : []);
+    return this.bindMidiPorts(matchedOut ? [matchedOut] : [], chosenIns);
   }
 
   emitCtrlDedup(evt) {
@@ -389,46 +450,78 @@ export class Fm1Transport {
     this.onCtrlEvent(evt);
   }
 
-  handleMidiIn(data) {
+  handleMidiIn(data, portName = 'MIDI') {
     if (!data || !data.length) return;
+    this.rxCount++;
     if (data[0] === 0xf0) {
       const raw = sysexDecode(data);
       const ctrl = raw ? parseCtrlPacket(raw) : null;
+      let detail = 'SysEx (non-Vizard)';
+      if (ctrl) {
+        detail = `SysEx CTRL sub=${ctrl.subtype} id=${ctrl.id} val=${ctrl.val}`;
+      } else if (raw && raw.length >= 4 && raw[0] === 0x46 && raw[1] === 0x56) {
+        const t = raw[3];
+        if (t === PKT_TYPE.TELEMETRY || t === PKT_TYPE.PING || t === PKT_TYPE.REC_STATE) {
+          detail = `LOOPBACK (own TX pkt type=${t} echoed back!)`;
+        } else {
+          detail = `Vizard SysEx type=${t} (${raw.length}B)`;
+        }
+      } else if (raw) {
+        detail = `SysEx ${raw.length}B`;
+      }
+      this.logMsg('RX', portName, data, detail);
       if (ctrl) this.emitCtrlDedup(ctrl);
       return;
     }
     const status = data[0] & 0xf0;
     if (status === 0xb0) {
       const cc = data[1], val = data[2];
-      if (cc >= 16 && cc <= 23) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.KNOB, id: cc - 16, val: val << 1 });
-      else if (cc === 24) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.SCENE, id: 0, val });
-      else if (cc === 25) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.PALETTE, id: 0, val });
-      else if (cc === 26) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.FLAGS, id: 0, val });
-      else if (cc === 27) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.MASTER_GAIN, id: 0, val: val << 1 });
-      else if (cc === 28) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.GRAPHICS_ONLY, id: 0, val: 1 });
-      else if (cc === 29) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.TAP_TEMPO, id: 0, val });
+      let evt = null;
+      if (cc >= 16 && cc <= 23) evt = { subtype: CTRL_SUBTYPE.KNOB, id: cc - 16, val: val << 1 };
+      else if (cc === 24) evt = { subtype: CTRL_SUBTYPE.SCENE, id: 0, val };
+      else if (cc === 25) evt = { subtype: CTRL_SUBTYPE.PALETTE, id: 0, val };
+      else if (cc === 26) evt = { subtype: CTRL_SUBTYPE.FLAGS, id: 0, val };
+      else if (cc === 27) evt = { subtype: CTRL_SUBTYPE.MASTER_GAIN, id: 0, val: val << 1 };
+      else if (cc === 28) evt = { subtype: CTRL_SUBTYPE.GRAPHICS_ONLY, id: 0, val: 1 };
+      else if (cc === 29) evt = { subtype: CTRL_SUBTYPE.TAP_TEMPO, id: 0, val };
+      this.logMsg('RX', portName, data, evt ? `CC#${cc}=${val} -> sub=${evt.subtype}` : `CC#${cc}=${val} (unmapped)`);
+      if (evt) this.emitCtrlDedup(evt);
     } else if (status === 0x90 || status === 0x80) {
       const idx = data[1] - (53 + 12);
-      if (idx >= 0 && idx < 15) {
-        this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.STINGER, id: idx, val: (status === 0x90 && data[2] > 0) ? 1 : 0 });
-      }
+      const on = (status === 0x90 && data[2] > 0) ? 1 : 0;
+      const inRange = idx >= 0 && idx < 15;
+      this.logMsg('RX', portName, data, inRange ? `Note ${data[1]} -> STINGER#${idx} ${on ? 'ON' : 'OFF'}` : `Note ${data[1]} vel=${data[2]} (outside stinger range 65..79)`);
+      if (inRange) this.emitCtrlDedup({ subtype: CTRL_SUBTYPE.STINGER, id: idx, val: on });
+    } else {
+      this.logMsg('RX', portName, data, `MIDI status 0x${data[0].toString(16).toUpperCase()}`);
     }
   }
 
-  sendRaw(bytes) {
+  sendRaw(bytes, label = '') {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(bytes);
+      this.txCount++;
+      if (label || (this.txCount % 60 === 1)) this.logMsg('TX', 'WS', bytes, label || `telemetry #${this.txCount}`);
       return true;
     }
-    if (this.midiOut && this.sysexEnabled) {
+    if (this.midiOut && this.midiOut.state !== 'disconnected' && this.sysexEnabled) {
       try {
-        this.midiOut.send(sysexEncode(bytes));
+        const sx = sysexEncode(bytes);
+        this.midiOut.send(sx);
+        this.txCount++;
+        if (label || (this.txCount % 60 === 1)) this.logMsg('TX', this.midiOut.name || 'MIDI', sx, label || `telemetry #${this.txCount}`);
         return true;
-      } catch {
+      } catch (err) {
+        this.logMsg('ERR', this.midiOut.name || 'MIDI', null, `send failed: ${err?.message || err}`);
         return false;
       }
     }
     return false;
+  }
+
+  sendPing() {
+    const pkt = new Uint8Array([0x46, 0x56, 0x01, PKT_TYPE.PING]);
+    return this.sendRaw(pkt, 'PING');
   }
 
   sendTelemetry(state, recStateCode, audioDb, bpm, controlMask = 0) {
