@@ -35,6 +35,7 @@ typedef struct {
 static uint8_t    g_zn_spec[ZN_SPEC_ROWS][ZN_SPEC_COLS];
 static zn_sonar_t g_zn_sonar[ZN_MAX_SONAR];
 static uint32_t   g_zn_dist = 0;      /* Q8 vertical scrolling distance */
+static uint32_t   g_zn_warp = 0;      /* Q8 music-reactive warp corridor phase */
 static uint8_t    g_zn_sonar_cd = 0;
 static uint8_t    g_zn_act_t = 0;     /* >0 while hero special action plays */
 static uint8_t    g_zn_act_cd = 60;   /* ~1s initial trigger */
@@ -92,6 +93,7 @@ static void scene_zenith_init(void) {
     memset(g_zn_spec, 0, sizeof(g_zn_spec));
     memset(g_zn_sonar, 0, sizeof(g_zn_sonar));
     g_zn_dist = 0;
+    g_zn_warp = 0;
     g_zn_sonar_cd = 0;
     g_zn_act_t = 0;
     g_zn_act_cd = 60;
@@ -166,49 +168,72 @@ static void zn_draw_backdrop(uint16_t *fb, const zn_theme_t *th) {
  * 5=Army Vehicles, 6=Wavy Ocean, 7=Trippy Zig-Zags, 8=Matrix Text
  * ============================================================================ */
 static void zn_draw_ground(uint16_t *fb, uint8_t opt, uint32_t dist_px, uint32_t frame,
-                           uint8_t e_gnd, uint8_t opacity, uint16_t col, uint16_t dim) {
-    if (opt == 0u || opacity < 8u) return;
-    uint16_t c_hi = rgb565_scale(col, opacity);
-    uint16_t c_lo = rgb565_scale(dim, opacity);
-    uint16_t c_mid = rgb565_scale(col, (uint8_t)(((uint16_t)opacity * 170u) >> 8));
+                           uint8_t e_gnd, uint16_t col) {
+    if (opt == 0u) return;
+    /* Keep Ground bright & clearly legible on 240x240 TFT (K7 modulates Troposphere, matching BBS) */
+    uint16_t c_hi  = col;
+    uint16_t c_mid = rgb565_scale(col, 215u);
+    uint16_t c_lo  = rgb565_scale(col, 155u);
     int scroll = (int)(dist_px >> 1); /* Ground parallax = 0.5x */
 
     if (opt == 1u) {
-        /* 1. Cityscape: scrolling top-down grid of city blocks, rooftops, helipads */
-        int cell = 48;
-        int off = zn_wrap(scroll, cell);
-        int base_row = scroll / cell;
-        /* Avenue grid lines */
-        for (int gx = 0; gx < VIZ_DISP_WIDTH; gx += cell) {
-            gfx_vline(fb, gx, 0, VIZ_DISP_HEIGHT - 1, c_lo);
-        }
-        for (int gy = off - cell; gy < VIZ_DISP_HEIGHT + cell; gy += cell) {
-            gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, gy, c_lo);
-        }
-        for (int row = -1; row < 7; row++) {
-            int wy = row * cell + off - cell;
-            int id_row = base_row - row;
-            for (int cx = 0; cx < 5; cx++) {
-                uint32_t h = zn_hash((uint32_t)(id_row * 31 + cx * 17 + 7));
-                int bx = cx * cell + 5 + (int)(h & 3u);
-                int by = wy + 5 + (int)((h >> 2) & 3u);
-                int bw = 28 + (int)((h >> 4) & 7u);
-                int bh = 28 + (int)((h >> 7) & 7u);
-                gfx_draw_rect(fb, bx, by, bw, bh, c_mid);
-                /* Inner penthouse / rooftop detail */
-                if ((h & 0x300u) == 0u) {
-                    /* Helipad */
-                    int hcx = bx + bw / 2, hcy = by + bh / 2;
-                    gfx_draw_circle(fb, hcx, hcy, 8, c_hi, false);
-                    gfx_draw_char(fb, hcx - 2, hcy - 3, 'H', c_hi, 1);
+        /* 1. Cityscape: non-uniform urban blocks, stepped skyscrapers, courtyards, plazas (no 'H') */
+        static const int k_col_x[5] = { 0, 46, 102, 148, 198 };
+        static const int k_col_w[5] = { 46, 56, 46, 50, 42 };
+        static const int k_row_h[5] = { 44, 58, 48, 54, 46 };
+        for (int c = 0; c < 5; c++) {
+            int cx0 = k_col_x[c];
+            int cw  = k_col_w[c];
+            int rh  = k_row_h[c];
+            int cscroll = scroll + c * 17;
+            int off = zn_wrap(cscroll, rh);
+            int base_row = cscroll / rh;
+            gfx_vline(fb, cx0, 0, VIZ_DISP_HEIGHT - 1, rgb565_scale(c_lo, 145u));
+            for (int r = -1; r < 7; r++) {
+                int wy = r * rh + off - rh;
+                int id_row = base_row - r;
+                uint32_t h = zn_hash((uint32_t)(id_row * 37 + c * 23 + 11));
+                gfx_hline(fb, cx0, cx0 + cw - 1, wy, rgb565_scale(c_lo, 145u));
+                int bx = cx0 + 3 + (int)(h & 3u);
+                int by = wy + 3 + (int)((h >> 2) & 3u);
+                int bw = cw - 7 - (int)((h >> 4) & 3u);
+                int bh = rh - 7 - (int)((h >> 6) & 3u);
+                if (bw < 14 || bh < 14) continue;
+                int kind = (int)((h >> 8) % 5u);
+                if (kind == 0) {
+                    /* Stepped skyscraper with offset penthouse & mast */
+                    gfx_draw_rect(fb, bx, by, bw, bh, c_mid);
+                    gfx_draw_rect(fb, bx + 5, by + 4, bw - 12, bh - 10, c_hi);
+                    gfx_fill_rect(fb, bx + 9, by + 8, 5, 5, (e_gnd > 95u) ? c_hi : c_lo);
+                } else if (kind == 1) {
+                    /* L-shaped block around open courtyard */
+                    int cw2 = bw / 2, ch2 = bh / 2;
+                    gfx_hline(fb, bx, bx + bw, by, c_mid);
+                    gfx_vline(fb, bx, by, by + bh, c_mid);
+                    gfx_hline(fb, bx, bx + cw2, by + bh, c_mid);
+                    gfx_vline(fb, bx + cw2, by + ch2, by + bh, c_mid);
+                    gfx_hline(fb, bx + cw2, bx + bw, by + ch2, c_mid);
+                    gfx_vline(fb, bx + bw, by, by + ch2, c_mid);
+                    gfx_draw_circle(fb, bx + cw2 + (bw - cw2) / 2, by + ch2 + (bh - ch2) / 2, 4, c_hi, false);
+                } else if (kind == 2) {
+                    /* Cluster of 3 mismatched small urban buildings */
+                    int sx = bw / 2, sy = bh / 2;
+                    gfx_draw_rect(fb, bx, by, sx - 2, sy + 2, c_hi);
+                    gfx_draw_rect(fb, bx + sx + 1, by + 2, bw - sx - 1, bh - 4, c_mid);
+                    gfx_draw_rect(fb, bx + 1, by + sy + 4, sx - 3, bh - sy - 4, c_lo);
+                } else if (kind == 3) {
+                    /* Industrial warehouse + storage silos */
+                    int ww = (bw * 2) / 3;
+                    gfx_draw_rect(fb, bx, by, ww, bh, c_mid);
+                    gfx_draw_line(fb, bx + 2, by + bh / 3, bx + ww - 2, by + bh / 3 - 3, c_lo, false);
+                    gfx_draw_line(fb, bx + 2, by + (bh * 2) / 3, bx + ww - 2, by + (bh * 2) / 3 - 3, c_lo, false);
+                    gfx_draw_circle(fb, bx + ww + (bw - ww) / 2, by + bh / 3, 4, c_hi, false);
+                    gfx_draw_circle(fb, bx + ww + (bw - ww) / 2, by + (bh * 2) / 3, 4, c_mid, false);
                 } else {
-                    gfx_draw_rect(fb, bx + 5, by + 5, bw - 10, bh - 10, c_lo);
-                    if ((h >> 12) & 1u) {
-                        gfx_fill_rect(fb, bx + 8, by + 8, 5, 5, (e_gnd > 110u) ? c_hi : c_lo);
-                    }
-                    if ((h >> 13) & 1u) {
-                        gfx_fill_rect(fb, bx + bw - 13, by + bh - 13, 5, 5, c_lo);
-                    }
+                    /* Urban park / plaza with diagonal paths & fountain */
+                    gfx_draw_line(fb, bx, by, bx + bw, by + bh, c_lo, false);
+                    gfx_draw_line(fb, bx + bw, by, bx, by + bh, c_lo, false);
+                    gfx_draw_circle(fb, bx + bw / 2, by + bh / 2, 6 + (e_gnd >> 7), c_hi, false);
                 }
             }
         }
@@ -253,8 +278,8 @@ static void zn_draw_ground(uint16_t *fb, uint8_t opt, uint32_t dist_px, uint32_t
             }
         }
     } else if (opt == 3u) {
-        /* 3. Trees: scrolling top-down dense forest canopy */
-        int tile = 44;
+        /* 3. Trees: top-down broadleaf scalloped crowns + radial-bough pine trees */
+        int tile = 46;
         int off = zn_wrap(scroll, tile);
         int base_r = scroll / tile;
         int sway = (gfx_sin10((uint16_t)((frame * 8u) & 1023u)) * 2) >> 12;
@@ -263,56 +288,106 @@ static void zn_draw_ground(uint16_t *fb, uint8_t opt, uint32_t dist_px, uint32_t
             int id = base_r - r;
             for (int c = 0; c < 6; c++) {
                 uint32_t h = zn_hash((uint32_t)(id * 41 + c * 23 + 3));
-                int tx = c * 42 + 8 + (int)(h % 20u) + sway;
-                int ty = wy + (int)((h >> 5) % 24u);
+                if ((h % 6u) == 0u) continue; /* natural clearing */
+                int tx = c * 42 + 6 + (int)(h % 24u) + sway;
+                int ty = wy + (int)((h >> 5) % 26u);
                 int tr = 11 + (int)((h >> 10) & 7u);
-                /* Canopy outer ring + leaf cluster puffs + center crown */
-                gfx_draw_circle(fb, tx, ty, tr, c_mid, false);
-                gfx_draw_circle(fb, tx - tr / 3, ty - tr / 3, tr / 2, c_lo, false);
-                gfx_draw_circle(fb, tx + tr / 3, ty + tr / 4, tr / 2, c_lo, false);
-                gfx_fill_circle(fb, tx, ty, 2 + (e_gnd >> 7), c_hi);
+                if ((h & 0x4000u) != 0u) {
+                    /* Top-down Pine / Evergreen: 8 radial jagged bough sprays + center apex */
+                    for (int b = 0; b < 8; b++) {
+                        uint16_t a = (uint16_t)((b * 128u + (h & 63u)) & 1023u);
+                        int len = tr + ((b & 1) ? -2 : 2);
+                        int ex = tx + ((gfx_cos10(a) * len) >> 12);
+                        int ey = ty + ((gfx_sin10(a) * len) >> 12);
+                        gfx_draw_line(fb, tx, ty, ex, ey, (b & 1) ? c_mid : c_hi, false);
+                        /* Little side needle V-twigs */
+                        int mx = tx + ((gfx_cos10(a) * (len * 2 / 3)) >> 12);
+                        int my = ty + ((gfx_sin10(a) * (len * 2 / 3)) >> 12);
+                        uint16_t ap = (uint16_t)((a + 190u) & 1023u);
+                        gfx_draw_line(fb, mx, my, mx + ((gfx_cos10(ap) * 4) >> 12), my + ((gfx_sin10(ap) * 4) >> 12), c_lo, false);
+                    }
+                    gfx_fill_circle(fb, tx, ty, 2 + (e_gnd >> 7), c_hi);
+                } else {
+                    /* Top-down Broadleaf Oak: scalloped 5-lobe foliage rosette + inner branches */
+                    for (int l = 0; l < 5; l++) {
+                        uint16_t a = (uint16_t)((l * 204u + (h & 127u)) & 1023u);
+                        int lx = tx + ((gfx_cos10(a) * (tr / 2)) >> 12);
+                        int ly = ty + ((gfx_sin10(a) * (tr / 2)) >> 12);
+                        gfx_draw_circle(fb, lx, ly, (tr * 3) / 5, (l < 2) ? c_hi : c_mid, false);
+                    }
+                    /* Subtle interior branching limbs */
+                    for (int b = 0; b < 3; b++) {
+                        uint16_t a = (uint16_t)((b * 341u + (h & 95u)) & 1023u);
+                        gfx_draw_line(fb, tx, ty, tx + ((gfx_cos10(a) * (tr / 2)) >> 12),
+                                      ty + ((gfx_sin10(a) * (tr / 2)) >> 12), c_lo, false);
+                    }
+                    gfx_draw_circle(fb, tx - 2, ty - 2, tr / 3, c_hi, false);
+                }
             }
         }
     } else if (opt == 4u) {
-        /* 4. Giant Spaceship: scrolling top hull of a colossal dreadnought */
-        int seg = 60;
+        /* 4. Giant Spaceship: asymmetric, staggered megastructure dreadnought hull */
+        int seg = 64;
         int off = zn_wrap(scroll, seg);
         int base_r = scroll / seg;
-        /* Outer hull borders + central armored spine trench */
-        gfx_vline(fb, 18, 0, VIZ_DISP_HEIGHT - 1, c_hi);
-        gfx_vline(fb, 222, 0, VIZ_DISP_HEIGHT - 1, c_hi);
-        gfx_vline(fb, 94, 0, VIZ_DISP_HEIGHT - 1, c_mid);
-        gfx_vline(fb, 146, 0, VIZ_DISP_HEIGHT - 1, c_mid);
-        gfx_vline(fb, 110, 0, VIZ_DISP_HEIGHT - 1, c_lo);
-        gfx_vline(fb, 130, 0, VIZ_DISP_HEIGHT - 1, c_lo);
         for (int r = -1; r < 6; r++) {
             int wy = r * seg + off - seg;
             int id = base_r - r;
-            uint32_t h = zn_hash((uint32_t)(id * 67 + 19));
-            /* Hull cross-seams */
-            gfx_hline(fb, 18, 222, wy, c_lo);
-            gfx_draw_line(fb, 18, wy, 94, wy + 18, c_lo, false);
-            gfx_draw_line(fb, 222, wy, 146, wy + 18, c_lo, false);
-            /* Side armor plates & vents */
-            gfx_draw_rect(fb, 26, wy + 14, 58, 34, c_mid);
-            gfx_draw_rect(fb, 156, wy + 14, 58, 34, c_mid);
-            for (int v = 0; v < 3; v++) {
-                gfx_hline(fb, 34, 76, wy + 22 + v * 8, c_lo);
-                gfx_hline(fb, 164, 206, wy + 22 + v * 8, c_lo);
-            }
-            /* Glowing reactor core or defense turret on central spine */
-            int cy = wy + 30;
-            if ((h & 1u) == 0u) {
-                int rr = 9 + (e_gnd >> 6);
-                gfx_draw_circle(fb, 120, cy, rr, c_hi, true);
-                gfx_draw_circle(fb, 120, cy, rr / 2, c_mid, false);
-                gfx_fill_circle(fb, 120, cy, 2, c_hi);
-            } else {
-                /* Twin-barrel hull turret */
-                gfx_draw_circle(fb, 120, cy, 8, c_mid, false);
-                uint16_t ta = (uint16_t)(((frame * 5u) + h) & 1023u);
-                zn_rot_line(fb, 120, cy, -3, 0, -3, -15, ta, c_hi, false);
-                zn_rot_line(fb, 120, cy,  3, 0,  3, -15, ta, c_hi, false);
+            uint32_t h  = zn_hash((uint32_t)(id * 67 + 19));
+            uint32_t hn = zn_hash((uint32_t)((id - 1) * 67 + 19));
+            int lx  = 8  + (int)(h  % 28u);
+            int rx  = 232 - (int)((h  >> 6) % 28u);
+            int lxn = 8  + (int)(hn % 28u);
+            int rxn = 232 - (int)((hn >> 6) % 28u);
+            int spine = 88 + (int)((h >> 12) % 64u); /* Shifting asymmetric spine! */
+            /* Outer beveled armor flanks */
+            gfx_vline(fb, lx, wy, wy + seg - 14, c_hi);
+            gfx_draw_line(fb, lx, wy + seg - 14, lxn, wy + seg, c_hi, false);
+            gfx_vline(fb, rx, wy, wy + seg - 14, c_hi);
+            gfx_draw_line(fb, rx, wy + seg - 14, rxn, wy + seg, c_hi, false);
+            /* Staggered bulkhead seam + spine trench */
+            gfx_draw_line(fb, lx, wy, spine - 12, wy + 7, c_mid, false);
+            gfx_hline(fb, spine - 12, spine + 12, wy + 7, c_mid);
+            gfx_draw_line(fb, spine + 12, wy + 7, rx, wy, c_mid, false);
+            gfx_vline(fb, spine - 9, wy, wy + seg, c_lo);
+            gfx_vline(fb, spine + 9, wy, wy + seg, c_lo);
+
+            /* Asymmetric left & right deck modules (4 distinct archetypes) */
+            for (int side = 0; side < 2; side++) {
+                int mx = (side == 0) ? (lx + 6) : (spine + 13);
+                int mw = (side == 0) ? (spine - 13 - mx) : (rx - 6 - mx);
+                if (mw < 26) continue;
+                int mkind = (int)(((h >> (side ? 18 : 14)) + (uint32_t)side) % 4u);
+                if (mkind == 0) {
+                    /* Hangar bay with glowing runway strips */
+                    gfx_draw_rect(fb, mx + 2, wy + 12, mw - 4, seg - 22, c_mid);
+                    for (int d = 0; d < 3; d++) {
+                        gfx_hline(fb, mx + mw / 3, mx + (mw * 2) / 3, wy + 20 + d * 12, c_hi);
+                    }
+                } else if (mkind == 1) {
+                    /* Tiered command bridge island + radar dish */
+                    gfx_draw_rect(fb, mx + 4, wy + 14, (mw * 2) / 3, seg - 28, c_hi);
+                    gfx_draw_rect(fb, mx + 9, wy + 20, mw / 3, seg - 40, c_mid);
+                    gfx_draw_circle(fb, mx + mw - 10, wy + seg - 20, 6, c_hi, false);
+                } else if (mkind == 2) {
+                    /* Exposed reactor core pit + coolant pipes */
+                    int rcx = mx + mw / 2, rcy = wy + seg / 2;
+                    int rr = 8 + (e_gnd >> 6);
+                    gfx_draw_line(fb, mx + 2, wy + 14, rcx - rr, rcy - 4, c_lo, false);
+                    gfx_draw_line(fb, mx + mw - 2, wy + seg - 14, rcx + rr, rcy + 4, c_lo, false);
+                    gfx_draw_circle(fb, rcx, rcy, rr, c_hi, true);
+                    gfx_fill_circle(fb, rcx, rcy, 3, c_hi);
+                } else {
+                    /* Radiator cooling fins + defense turret */
+                    for (int f = 0; f < 4; f++) {
+                        gfx_hline(fb, mx + 3, mx + mw / 2, wy + 16 + f * 9, c_mid);
+                    }
+                    int tx = mx + (mw * 3) / 4, ty = wy + seg / 2;
+                    gfx_draw_circle(fb, tx, ty, 6, c_mid, false);
+                    uint16_t ta = (uint16_t)(((frame * 5u) + h + (uint32_t)side * 200u) & 1023u);
+                    zn_rot_line(fb, tx, ty, -2, 0, -2, -13, ta, c_hi, false);
+                    zn_rot_line(fb, tx, ty,  2, 0,  2, -13, ta, c_hi, false);
+                }
             }
         }
     } else if (opt == 5u) {
@@ -374,24 +449,39 @@ static void zn_draw_ground(uint16_t *fb, uint8_t opt, uint32_t dist_px, uint32_t
             }
         }
     } else if (opt == 7u) {
-        /* 7. Trippy Zig-Zags: scrolling crisp right-angled 90-degree stepped bands */
-        int period = 32;
-        int off = zn_wrap(scroll, period);
-        int step = 20;
-        int shift = (int)((frame >> 2) % 40u);
-        for (int row = -1; row < 9; row++) {
-            int by = row * period + off;
-            uint16_t lc = ((row & 1) == 0) ? c_hi : c_mid;
-            int dir = (row & 1) ? 1 : -1;
-            int jog = 10 + (e_gnd >> 5);
-            for (int seg = -1; seg < 14; seg++) {
-                int x0 = seg * step + (shift * dir) - 20;
-                int x1 = x0 + step;
-                int y0 = (seg & 1) ? (by + jog) : by;
-                int y1 = (seg & 1) ? by : (by + jog);
-                /* Strict 90-degree horizontal then vertical segments */
-                gfx_hline(fb, x0, x1, y0, lc);
-                gfx_vline(fb, x1, (y0 < y1) ? y0 : y1, (y0 < y1) ? y1 : y0, lc);
+        /* 7. Trippy Zig-Zags: non-uniform wandering 90-degree neon ribbons + parallel echoes */
+        int step_u = 24;
+        int off = zn_wrap(scroll, step_u);
+        int base_s = scroll / step_u;
+        int echo = 4 + (e_gnd >> 6);
+        for (int b = 0; b < 5; b++) {
+            int base_x = 24 + b * 48 + ((gfx_sin10((uint16_t)((frame * 5u + b * 190u) & 1023u)) * 6) >> 12);
+            int cur_x = base_x;
+            int cur_y = -step_u * 2 + off;
+            int dir = (b & 1) ? 1 : -1;
+            for (int s = -2; s <= 12; s++) {
+                int sid = base_s - s;
+                uint32_t h1 = zn_hash((uint32_t)(b * 53 + sid * 19 + 7));
+                uint32_t h2 = zn_hash((uint32_t)(b * 29 + sid * 67 + 13));
+                int dy = 12 + (int)(h1 % 22u);
+                int ny = cur_y + dy;
+                /* Strict 90-degree vertical segment + parallel echo */
+                gfx_vline(fb, cur_x, cur_y, ny, c_hi);
+                gfx_vline(fb, cur_x + echo, cur_y + echo, ny + echo, c_mid);
+                gfx_vline(fb, cur_x - echo, cur_y - echo, ny - echo, c_lo);
+                cur_y = ny;
+                /* Strict 90-degree horizontal jag of varied length */
+                if ((h2 & 7u) > 1u) dir = -dir;
+                int dx = dir * (10 + (int)((h2 >> 3) % 28u) + (e_gnd >> 5));
+                int nx = cur_x + dx;
+                if (nx - base_x > 34 || base_x - nx > 34) nx = cur_x - dx;
+                int x_lo = (cur_x < nx) ? cur_x : nx;
+                int x_hi = (cur_x < nx) ? nx : cur_x;
+                gfx_hline(fb, x_lo, x_hi, cur_y, c_hi);
+                gfx_hline(fb, x_lo + echo, x_hi + echo, cur_y + echo, c_mid);
+                gfx_hline(fb, x_lo - echo, x_hi - echo, cur_y - echo, c_lo);
+                if ((s & 3) == 0) gfx_fill_circle(fb, nx, cur_y, 2, c_hi);
+                cur_x = nx;
             }
         }
     } else {
@@ -527,19 +617,59 @@ static void zn_draw_visualizer(uint16_t *fb, uint8_t opt, uint32_t dist_px,
         }
         gfx_draw_circle(fb, 120, 120, 10 + (bass >> 5), col, false);
     } else if (opt == 6u) {
-        /* 6. Warp Corridor: vertical perspective speed-tunnel */
-        int cx = 120, cy = 112;
-        uint8_t e = effective_energy(f, ctx);
-        gfx_draw_line(fb, cx, cy, 0, 0, dim, false);
-        gfx_draw_line(fb, cx, cy, 239, 0, dim, false);
-        gfx_draw_line(fb, cx, cy, 0, 239, dim, false);
-        gfx_draw_line(fb, cx, cy, 239, 239, dim, false);
-        for (int i = 0; i < 7; i++) {
-            int phase = zn_wrap((int)(dist_px * 2u) + i * 34, 238);
-            int half = 6 + (phase * 116) / 238 + (e >> 6);
-            uint16_t rc = rgb565_scale(col, (uint8_t)zn_clamp(40 + phase, 40, 255));
-            gfx_draw_rect(fb, cx - half, cy - half, half * 2, half * 2, rc);
+        /* 6. Warp Corridor: strongly music-reactive perspective tunnel surging on beats & 16 bands */
+        int cx = 120, cy = 114;
+        uint8_t bass = zn_band_avg(f, ctx, 0, 2);
+        uint8_t mid  = zn_band_avg(f, ctx, 5, 9);
+        uint8_t high = zn_band_avg(f, ctx, 11, 15);
+        uint16_t wstep = (uint16_t)(48u + ((uint16_t)bass << 1) + ((uint16_t)f->beat_pulse * 3u));
+        g_zn_warp += wstep;
+        uint32_t wpx = g_zn_warp >> 8;
+
+        /* Perspective corner rails brightening on beat hits */
+        uint16_t rail_c = (f->beat_pulse > 120u) ? col : dim;
+        gfx_draw_line(fb, cx, cy, 0, 0, rail_c, false);
+        gfx_draw_line(fb, cx, cy, 239, 0, rail_c, false);
+        gfx_draw_line(fb, cx, cy, 0, 239, rail_c, false);
+        gfx_draw_line(fb, cx, cy, 239, 239, rail_c, false);
+
+        /* 4-wall radial FFT equalizer bars shooting inward from edges */
+        for (int i = 0; i < 16; i++) {
+            uint8_t v = apply_gain(f->bands[i], ctx->master_gain);
+            if (v < 24u) continue;
+            int side = i >> 2;
+            int pos = 30 + (i & 3) * 60;
+            int ex = (side == 0 || side == 2) ? pos : ((side == 1) ? 239 : 0);
+            int ey = (side == 1 || side == 3) ? pos : ((side == 2) ? 239 : 0);
+            int reach = 32 + ((int)v * 180) / 255; /* 0..256 fraction toward center */
+            int bx = ex + ((cx - ex) * reach) / 256;
+            int by = ey + ((cy - ey) * reach) / 256;
+            gfx_draw_line(fb, ex, ey, bx, by, (v > 120u) ? col : dim, v > 140u);
         }
+
+        /* 8 audio-warping octagonal corridor frames surging outward */
+        for (int i = 0; i < 8; i++) {
+            int phase = zn_wrap((int)wpx + i * 30, 240);
+            uint8_t b = apply_gain(f->bands[(i * 2) & 15], ctx->master_gain);
+            int base_h = 8 + (phase * phase * 116) / (240 * 240);
+            int half = base_h + ((base_h * ((int)b + (int)(f->beat_pulse >> 1))) >> 9);
+            int bx = (half * (20 + (int)(mid >> 2))) >> 8;
+            int by = (half * (20 + (int)(high >> 2))) >> 8;
+            uint16_t rc = rgb565_scale(col, (uint8_t)zn_clamp(55 + (phase >> 1) + (b >> 1), 55, 255));
+            bool glow = (b > 110u || f->beat_pulse > 130u);
+            /* 8-point breathing corridor ring (corners + audio-bulged wall midpoints) */
+            gfx_draw_line(fb, cx - half, cy - half, cx, cy - half - by, rc, glow);
+            gfx_draw_line(fb, cx, cy - half - by, cx + half, cy - half, rc, glow);
+            gfx_draw_line(fb, cx + half, cy - half, cx + half + bx, cy, rc, glow);
+            gfx_draw_line(fb, cx + half + bx, cy, cx + half, cy + half, rc, glow);
+            gfx_draw_line(fb, cx + half, cy + half, cx, cy + half + by, rc, glow);
+            gfx_draw_line(fb, cx, cy + half + by, cx - half, cy + half, rc, glow);
+            gfx_draw_line(fb, cx - half, cy + half, cx - half - bx, cy, rc, glow);
+            gfx_draw_line(fb, cx - half - bx, cy, cx - half, cy - half, rc, glow);
+        }
+        /* Pulsing central warp core */
+        int cr = 6 + (bass >> 4) + (f->beat_pulse >> 4);
+        gfx_draw_diamond(fb, cx, cy, cr, cr, col, true);
     } else if (opt == 7u) {
         /* 7. Spectrogram: scrolling top-down 16x16 waterfall history */
         if ((ctx->frame_num & 1u) == 0u) {
@@ -726,24 +856,24 @@ static void zn_draw_background(uint16_t *fb, uint8_t opt, uint32_t dist_px, uint
             }
         }
     } else if (opt == 6u) {
-        /* 6. Winged Sheep: lots of fluffy winged sheep flapping across the sky */
+        /* 6. Winged Sheep: lots of fluffy winged sheep pointing DOWN */
         for (int i = 0; i < 10; i++) {
             uint32_t h = zn_hash((uint32_t)(i * 89 + 41));
             int sx = zn_wrap(18 + (int)(h % 204u) + ((gfx_sin10((uint16_t)((frame * 6u + i * 95u) & 1023u)) * 10) >> 12), 240);
             int sy = zn_wrap((int)((h >> 5) % 264u) + sc, 264) - 12;
             int wf = (gfx_sin10((uint16_t)((frame * 30u + i * 110u) & 1023u)) * 4) >> 12;
-            /* Fluffy wool cloud body (3 overlapping circles) */
+            /* Fluffy wool cloud body (tail puff at top, wool puffs down middle) */
             gfx_draw_circle(fb, sx, sy, 5, col, false);
-            gfx_draw_circle(fb, sx - 3, sy + 2, 4, col, false);
-            gfx_draw_circle(fb, sx + 3, sy + 2, 4, col, false);
-            /* Head & little ears at top */
-            gfx_fill_circle(fb, sx, sy - 6, 2, dim);
-            gfx_hline(fb, sx - 4, sx + 4, sy - 6, dim);
-            /* Flapping angel wings on left & right */
-            gfx_draw_line(fb, sx - 5, sy, sx - 13, sy - 3 + wf, col, false);
-            gfx_draw_line(fb, sx - 13, sy - 3 + wf, sx - 9, sy + 4, dim, false);
-            gfx_draw_line(fb, sx + 5, sy, sx + 13, sy - 3 + wf, col, false);
-            gfx_draw_line(fb, sx + 13, sy - 3 + wf, sx + 9, sy + 4, dim, false);
+            gfx_draw_circle(fb, sx - 3, sy - 2, 4, col, false);
+            gfx_draw_circle(fb, sx + 3, sy - 2, 4, col, false);
+            /* Cute head & floppy ears pointing DOWN */
+            gfx_fill_circle(fb, sx, sy + 6, 2, dim);
+            gfx_hline(fb, sx - 4, sx + 4, sy + 6, dim);
+            /* Flapping angel wings swept upward/back */
+            gfx_draw_line(fb, sx - 5, sy, sx - 13, sy - 5 - wf, col, false);
+            gfx_draw_line(fb, sx - 13, sy - 5 - wf, sx - 9, sy + 2, dim, false);
+            gfx_draw_line(fb, sx + 5, sy, sx + 13, sy - 5 - wf, col, false);
+            gfx_draw_line(fb, sx + 13, sy - 5 - wf, sx + 9, sy + 2, dim, false);
         }
     } else if (opt == 7u) {
         /* 7. Flies: lots of buzzing flies darting erratically */
@@ -1219,7 +1349,7 @@ static void scene_zenith_render(uint16_t *fb, const viz_frame_t *f, const viz_sc
 
     /* Composite bottom-to-top: Backdrop -> Ground -> Visualizer -> Background -> Troposphere -> Main */
     zn_draw_backdrop(fb, th);
-    zn_draw_ground(fb, gnd_opt, dist_px, ctx->frame_num, e_gnd, opacity, gnd_col, rgb565_scale(gnd_col, 115));
+    zn_draw_ground(fb, gnd_opt, dist_px, ctx->frame_num, e_gnd, gnd_col);
     zn_draw_visualizer(fb, viz_opt, dist_px, f, ctx, viz_col, rgb565_scale(viz_col, 130));
     zn_draw_background(fb, bg_opt, dist_px, ctx->frame_num, e_bg, bg_col, rgb565_scale(bg_col, 125));
     zn_draw_troposphere(fb, tropo_opt, dist_px, ctx->frame_num, e_tropo, opacity, tropo_col, rgb565_scale(tropo_col, 120));

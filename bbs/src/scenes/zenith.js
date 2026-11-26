@@ -99,6 +99,7 @@ export class ZenithWorldEngine {
     this.specCols = 16;
     this.specHist = new Float32Array(this.specRows * this.specCols);
     this.specAcc = 0;
+    this.warpPhase = 0;
     this.ripples = [];
     this.ripTimer = 0;
     this.actionT = 0;
@@ -246,7 +247,7 @@ export class ZenithWorldEngine {
     this.drawWithFade(ctx, 'ground', opts.ground, (opt, fade) => this.drawGround(ctx, VW, opt, cols.ground, fade));
 
     // 2. Vertical / Top-Down Audio Visualizer
-    this.drawWithFade(ctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(ctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
+    this.drawWithFade(ctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(ctx, VW, opt, cols.viz, bands, beat, state.waveform, gain, dt, fade));
 
     // 3. Background Airborne Entities (mid-altitude)
     this.drawWithFade(ctx, 'bg', opts.bg, (opt, fade) => this.drawBackground(ctx, VW, opt, cols.bg, fade));
@@ -276,38 +277,89 @@ export class ZenithWorldEngine {
     ctx.save();
 
     if (opt === 1) {
-      // Cityscape: overhead avenues, city blocks, rooftop units & helipads
-      const tile = 160;
-      const offY = znWrap(scroll, tile);
-      const colsN = Math.ceil(VW / tile) + 2;
-      const rowsN = Math.ceil(900 / tile) + 2;
-      const firstRow = Math.floor(scroll / tile);
-      this.style(ctx, col, p, 0.25, false, fade);
-      for (let c = 0; c <= colsN; c++) this.poly(ctx, [[c * tile, 0], [c * tile, 900]]);
-      for (let r = -1; r <= rowsN; r++) {
-        const y = r * tile + offY;
-        this.poly(ctx, [[0, y], [VW, y]]);
-        for (let c = 0; c < colsN; c++) {
+      // Cityscape: organic non-uniform urban blocks, stepped skyscrapers, courtyards, plazas (no helipad H)
+      const colWidths = [132, 186, 148, 210, 158, 174, 140, 194, 162, 180, 144, 190];
+      let xCursor = 0;
+      for (let c = 0; xCursor < VW + 80; c++) {
+        const cw = colWidths[c % colWidths.length];
+        const rowStep = 136 + Math.floor(znNoise(c * 11.7) * 58);
+        const colScroll = scroll + znNoise(c * 5.3) * rowStep;
+        const offY = znWrap(colScroll, rowStep);
+        const firstRow = Math.floor(colScroll / rowStep);
+        // Subtle avenue edge
+        this.style(ctx, col, p, 0.22, false, fade);
+        this.poly(ctx, [[xCursor, 0], [xCursor, 900]]);
+        for (let r = -1; r <= Math.ceil(900 / rowStep) + 1; r++) {
           const rid = r - firstRow;
-          const h = znNoise(c * 31.7 + rid * 17.3);
-          const bx = c * tile + 14, by = y + 14, bw = tile - 28, bh = tile - 28;
-          this.style(ctx, col, p, 0.45 + p * 0.2, false, fade);
-          ctx.strokeRect(bx, by, bw, bh);
-          if (h > 0.65) {
-            // Helipad roof
-            this.oval(ctx, bx + bw * 0.5, by + bh * 0.5, 24 + p * 4);
-            this.poly(ctx, [[bx + bw * 0.5 - 8, by + bh * 0.5 - 10], [bx + bw * 0.5 - 8, by + bh * 0.5 + 10]]);
-            this.poly(ctx, [[bx + bw * 0.5 + 8, by + bh * 0.5 - 10], [bx + bw * 0.5 + 8, by + bh * 0.5 + 10]]);
-            this.poly(ctx, [[bx + bw * 0.5 - 8, by + bh * 0.5], [bx + bw * 0.5 + 8, by + bh * 0.5]]);
-          } else if (h > 0.3) {
-            // Twin rooftop towers + skylights
-            ctx.strokeRect(bx + 10, by + 10, bw * 0.42, bh * 0.45);
-            ctx.strokeRect(bx + bw * 0.54, by + bh * 0.42, bw * 0.36, bh * 0.45);
+          const y = r * rowStep + offY;
+          const h = znNoise(c * 37.1 + rid * 23.9);
+          const h2 = znNoise(c * 13.3 + rid * 59.7);
+          const padL = 8 + Math.floor(h2 * 12);
+          const padT = 8 + Math.floor(znNoise(c * 71 + rid * 19) * 12);
+          const bw = Math.max(44, cw - padL - 10 - Math.floor(h * 14));
+          const bh = Math.max(44, rowStep - padT - 10 - Math.floor(h2 * 14));
+          const bx = xCursor + padL, by = y + padT;
+          // Cross street segment
+          this.style(ctx, col, p, 0.2, false, fade);
+          this.poly(ctx, [[xCursor, y], [xCursor + cw, y]]);
+
+          const kind = Math.floor(h * 6);
+          this.style(ctx, col, p, 0.48 + p * 0.22, false, fade);
+          if (kind === 0) {
+            // Stepped skyscraper cluster with asymmetric setback & mast
+            ctx.strokeRect(bx, by, bw, bh);
+            const sx = bx + bw * (0.14 + h2 * 0.16), sy = by + bh * (0.12 + h2 * 0.18);
+            const sw = bw * 0.56, sh = bh * 0.54;
+            ctx.strokeRect(sx, sy, sw, sh);
+            this.style(ctx, col, p, 0.65, p > 0.45, fade);
+            ctx.strokeRect(sx + sw * 0.22, sy + sh * 0.22, sw * 0.48, sh * 0.48);
+            this.oval(ctx, sx + sw * 0.5, sy + sh * 0.5, 3 + p * 2, 3 + p * 2, true);
+          } else if (kind === 1) {
+            // L-shaped complex wrapping an inner courtyard
+            const cutW = bw * (0.42 + h2 * 0.15), cutH = bh * (0.42 + h2 * 0.15);
+            this.poly(ctx, [
+              [bx, by], [bx + bw, by], [bx + bw, by + bh - cutH],
+              [bx + bw - cutW, by + bh - cutH], [bx + bw - cutW, by + bh], [bx, by + bh],
+            ], true);
+            this.style(ctx, col, p, 0.34, false, fade);
+            this.oval(ctx, bx + bw - cutW * 0.5, by + bh - cutH * 0.5, 10);
+          } else if (kind === 2) {
+            // Cluster of 3-4 mismatched tight urban buildings
+            const splitX = bw * (0.42 + h2 * 0.22);
+            const splitY = bh * (0.45 + (1 - h2) * 0.2);
+            ctx.strokeRect(bx, by, splitX - 4, splitY - 4);
+            ctx.strokeRect(bx + splitX + 2, by + 4, bw - splitX - 2, bh * 0.64);
+            ctx.strokeRect(bx + 3, by + splitY + 3, splitX - 7, bh - splitY - 3);
+            if (h2 > 0.4) ctx.strokeRect(bx + splitX + 5, by + bh * 0.72, bw - splitX - 8, bh * 0.25);
+          } else if (kind === 3) {
+            // Industrial warehouse with sawtooth skylights + storage silos
+            ctx.strokeRect(bx, by, bw * 0.68, bh);
+            for (let k = 1; k <= 3; k++) {
+              const ly = by + (bh * k) / 4;
+              this.poly(ctx, [[bx + 4, ly], [bx + bw * 0.64, ly - 5]]);
+            }
+            this.oval(ctx, bx + bw * 0.85, by + bh * 0.3, Math.min(16, bw * 0.14));
+            this.oval(ctx, bx + bw * 0.85, by + bh * 0.72, Math.min(14, bw * 0.12));
+          } else if (kind === 4) {
+            // Urban plaza / park with diagonal paths & fountain
+            this.style(ctx, col, p, 0.32, false, fade);
+            this.poly(ctx, [[bx, by], [bx + bw, by + bh]]);
+            this.poly(ctx, [[bx + bw, by], [bx, by + bh]]);
+            this.style(ctx, col, p, 0.58, false, fade);
+            this.oval(ctx, bx + bw * 0.5, by + bh * 0.5, 15 + p * 4);
+            this.oval(ctx, bx + bw * 0.2, by + bh * 0.25, 8);
+            this.oval(ctx, bx + bw * 0.78, by + bh * 0.74, 9);
           } else {
-            // Plaza cross & courtyard
-            ctx.strokeRect(bx + 22, by + 22, bw - 44, bh - 44);
+            // Chamfered octagonal civic tower with setback roof
+            const ch = Math.min(bw, bh) * 0.22;
+            this.poly(ctx, [
+              [bx + ch, by], [bx + bw - ch, by], [bx + bw, by + ch], [bx + bw, by + bh - ch],
+              [bx + bw - ch, by + bh], [bx + ch, by + bh], [bx, by + bh - ch], [bx, by + ch],
+            ], true);
+            ctx.strokeRect(bx + ch, by + ch, bw - ch * 2, bh - ch * 2);
           }
         }
+        xCursor += cw;
       }
     } else if (opt === 2) {
       // Mountains, Rivers & Lakes: topographic contour peaks + winding river & lakes
@@ -354,76 +406,161 @@ export class ZenithWorldEngine {
       this.style(ctx, col, p, 0.35, false, fade);
       this.poly(ctx, riverPts.map(([x, y]) => [x + 34 + p * 8, y]));
     } else if (opt === 3) {
-      // Overhead Forest Canopy (dense varied tree crowns)
-      const sp = 95;
+      // Overhead Forest Canopy: lush scalloped broadleaf oaks, radial-bough pines & clustered groves
+      const sp = 104;
       const offY = znWrap(scroll, sp);
       const firstR = Math.floor(scroll / sp);
       const colsN = Math.ceil(VW / sp) + 1;
+      const windSway = Math.sin(this.time * 1.4) * 3;
       for (let r = -1; r <= Math.ceil(900 / sp) + 1; r++) {
         const rid = r - firstR;
         for (let c = 0; c <= colsN; c++) {
           const h = znNoise(c * 23.3 + rid * 51.1);
-          if (h < 0.16) continue; // natural forest clearing
-          const cx = c * sp + (znNoise(c * 7 + rid * 11) - 0.5) * 44;
-          const cy = r * sp + offY + (znNoise(c * 13 + rid * 5) - 0.5) * 36;
-          const rad = 18 + h * 22 + p * 4;
-          this.style(ctx, col, p, 0.42 + h * 0.25, false, fade);
-          if (h > 0.65) {
-            // Starry pine crown
+          if (h < 0.18) continue; // organic meadow clearing
+          const h2 = znNoise(c * 41.9 + rid * 17.7);
+          const cx = c * sp + (znNoise(c * 7 + rid * 11) - 0.5) * 64 + windSway * (0.5 + h2);
+          const cy = r * sp + offY + (znNoise(c * 13 + rid * 5) - 0.5) * 52;
+          const rad = 22 + h * 26 + p * 4;
+
+          if (h > 0.62) {
+            // Top-down Evergreen Pine: layered starburst needle boughs + center trunk apex
+            const boughs = 9 + Math.floor(h2 * 3);
+            this.style(ctx, col, p, 0.22, false, fade);
+            this.oval(ctx, cx + 6, cy + 7, rad * 0.72); // subtle ground shadow
+            this.style(ctx, col, p, 0.55 + h2 * 0.2, false, fade);
+            const outer = [];
+            for (let i = 0; i < boughs * 2; i++) {
+              const a = (i / (boughs * 2)) * Math.PI * 2 + h * 6;
+              const j = 0.85 + znNoise(i * 11 + rid + c) * 0.25;
+              const rr = (i & 1) ? rad * 0.44 : rad * j;
+              outer.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+            }
+            this.poly(ctx, outer, true);
+            // Radiating bough ribs + inner crown whorl
+            this.style(ctx, col, p, 0.38, false, fade);
+            for (let i = 0; i < boughs; i++) {
+              const a = (i / boughs) * Math.PI * 2 + h * 6;
+              this.poly(ctx, [[cx, cy], [cx + Math.cos(a) * rad * 0.82, cy + Math.sin(a) * rad * 0.82]]);
+            }
+            this.style(ctx, col, p, 0.78, false, fade);
+            this.oval(ctx, cx, cy, rad * 0.22);
+            this.oval(ctx, cx, cy, 3, 3, true);
+          } else {
+            // Top-down Broadleaf Oak / Deciduous Tree: scalloped multi-lobe cloud crown + interior branches
+            const lobes = 7 + Math.floor(h2 * 3);
+            this.style(ctx, col, p, 0.2, false, fade);
+            this.oval(ctx, cx + 7, cy + 8, rad * 0.88); // soft shadow
+            this.style(ctx, col, p, 0.54 + h2 * 0.2, false, fade);
+            // Scalloped leafy silhouette (arc puffs around perimeter)
             const pts = [];
-            for (let i = 0; i < 12; i++) {
-              const a = (i / 12) * Math.PI * 2 + h * 4;
-              const rr = (i & 1) ? rad * 0.58 : rad;
+            const segs = lobes * 4;
+            for (let i = 0; i < segs; i++) {
+              const a = (i / segs) * Math.PI * 2 + h * 5;
+              const puff = Math.abs(Math.sin((i / segs) * lobes * Math.PI));
+              const rr = rad * (0.74 + puff * 0.3) * (0.9 + znNoise(Math.floor(i / 4) * 7 + c + rid) * 0.18);
               pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
             }
             this.poly(ctx, pts, true);
-          } else {
-            // Broadleaf canopy cluster
-            this.oval(ctx, cx, cy, rad);
-            this.oval(ctx, cx + rad * 0.35, cy - rad * 0.25, rad * 0.55);
+            // Interior organic branches & sunlit leaf clusters
+            this.style(ctx, col, p, 0.36, false, fade);
+            for (let b = 0; b < 4; b++) {
+              const ba = h * 6 + b * 1.57 + znNoise(b * 9 + c) * 0.5;
+              const bx = cx + Math.cos(ba) * rad * 0.52;
+              const by = cy + Math.sin(ba) * rad * 0.52;
+              this.poly(ctx, [[cx, cy], [bx, by]]);
+            }
+            this.style(ctx, col, p, 0.65, false, fade);
+            this.oval(ctx, cx - rad * 0.26, cy - rad * 0.24, rad * 0.34);
+            this.oval(ctx, cx + rad * 0.22, cy - rad * 0.12, rad * 0.24);
           }
         }
       }
     } else if (opt === 4) {
-      // Top of a Gigantic Spaceship Hull scrolling underneath!
-      const hullW = Math.min(VW * 0.88, 1280);
-      const x0 = (VW - hullW) * 0.5, x1 = x0 + hullW;
-      const secH = 220;
-      const offY = znWrap(scroll * 0.75, secH);
-      const firstR = Math.floor((scroll * 0.75) / secH);
-      // Outer colossal armor flanks
-      this.style(ctx, col, p, 0.72, true, fade);
-      this.poly(ctx, [[x0, 0], [x0, 900]]);
-      this.poly(ctx, [[x1, 0], [x1, 900]]);
-      this.style(ctx, col, p, 0.45, false, fade);
-      this.poly(ctx, [[x0 + 44, 0], [x0 + 44, 900]]);
-      this.poly(ctx, [[x1 - 44, 0], [x1 - 44, 900]]);
-      // Central trench corridor
-      this.poly(ctx, [[VW * 0.5 - 38, 0], [VW * 0.5 - 38, 900]]);
-      this.poly(ctx, [[VW * 0.5 + 38, 0], [VW * 0.5 + 38, 900]]);
+      // Top of a Gigantic Spaceship Hull: asymmetric, staggered megastructure dreadnought
+      const secH = 210;
+      const offY = znWrap(scroll * 0.72, secH);
+      const firstR = Math.floor((scroll * 0.72) / secH);
+      const maxHull = Math.min(VW * 0.92, 1340);
+      const edgeL = (id) => (VW - maxHull) * 0.5 + znNoise(id * 17.3) * maxHull * 0.18;
+      const edgeR = (id) => (VW + maxHull) * 0.5 - znNoise(id * 29.1 + 7) * maxHull * 0.18;
+
+      // Stepped outer armor silhouette connecting section to section
       for (let r = -1; r <= 5; r++) {
         const rid = r - firstR;
-        const y = r * secH + offY;
-        const h = znNoise(rid * 29.7);
-        this.style(ctx, col, p, 0.52, false, fade);
-        this.poly(ctx, [[x0, y], [x1, y]]);
-        // Armor plates left & right
-        ctx.strokeRect(x0 + 62, y + 18, hullW * 0.36, secH - 36);
-        ctx.strokeRect(VW * 0.5 + 56, y + 18, hullW * 0.36, secH - 36);
-        if (h > 0.5) {
-          // Glowing reactor core dome in trench
-          this.style(ctx, col, p, 0.85, true, fade);
-          this.oval(ctx, VW * 0.5, y + secH * 0.5, 22 + p * 8);
-          this.oval(ctx, VW * 0.5, y + secH * 0.5, 9 + p * 4, 9 + p * 4, true);
-        } else {
-          // Twin heavy turret domes on flanks
-          for (const tx of [x0 + hullW * 0.24, x1 - hullW * 0.24]) {
-            const ty = y + secH * 0.5;
-            this.oval(ctx, tx, ty, 24);
-            const ang = Math.sin(this.time * 0.8 + rid) * 0.9 - Math.PI * 0.5;
-            this.poly(ctx, [[tx, ty], [tx + Math.cos(ang) * 40, ty + Math.sin(ang) * 40]]);
+        const y0 = r * secH + offY;
+        const y1 = y0 + secH;
+        const xL = edgeL(rid), xR = edgeR(rid);
+        const xLn = edgeL(rid + 1), xRn = edgeR(rid + 1);
+        const w = xR - xL;
+        const h = znNoise(rid * 31.7);
+        const h2 = znNoise(rid * 53.3 + 11);
+        const spineX = xL + w * (0.36 + h2 * 0.28); // Asymmetric shifting spine conduit!
+
+        // Outer beveled dreadnought hull flank walls
+        this.style(ctx, col, p, 0.76, true, fade);
+        this.poly(ctx, [[xL, y0], [xL, y1 - 36], [xLn, y1]]);
+        this.poly(ctx, [[xR, y0], [xR, y1 - 36], [xRn, y1]]);
+        // Irregular deck seam & spine conduit
+        this.style(ctx, col, p, 0.42, false, fade);
+        this.poly(ctx, [[xL, y0], [spineX - 26, y0 + 18], [spineX + 26, y0 + 18], [xR, y0]]);
+        this.poly(ctx, [[spineX - 20, y0], [spineX - 20, y1]]);
+        this.poly(ctx, [[spineX + 20, y0], [spineX + 20, y1]]);
+
+        const modL = Math.floor(h * 5);
+        const modR = Math.floor(h2 * 5);
+        const drawHullModule = (mx, my, mw, mh, mKind, seed) => {
+          if (mw < 70) return;
+          this.style(ctx, col, p, 0.52, false, fade);
+          if (mKind === 0) {
+            // Recessed Launch Hangar Bay with glowing runway approach dashes
+            ctx.strokeRect(mx + 14, my + 24, mw - 28, mh - 44);
+            this.style(ctx, col, p, 0.8, true, fade);
+            for (let d = 0; d < 4; d++) {
+              const dy = my + 40 + d * ((mh - 72) / 3);
+              this.poly(ctx, [[mx + mw * 0.34, dy], [mx + mw * 0.66, dy]]);
+            }
+          } else if (mKind === 1) {
+            // Tiered Asymmetric Command Bridge Island + Comms Dish
+            ctx.strokeRect(mx + 18, my + 28, mw * 0.72, mh * 0.62);
+            ctx.strokeRect(mx + 34, my + 44, mw * 0.44, mh * 0.34);
+            this.oval(ctx, mx + mw * 0.8, my + mh * 0.68, 18);
+            const da = this.time * 1.1 + seed;
+            this.poly(ctx, [[mx + mw * 0.8, my + mh * 0.68], [mx + mw * 0.8 + Math.cos(da) * 18, my + mh * 0.68 + Math.sin(da) * 18]]);
+          } else if (mKind === 2) {
+            // Exposed Hexagonal Reactor Core Pit + Diagonal Coolant Pipes
+            const rcx = mx + mw * 0.5, rcy = my + mh * 0.52;
+            const rr = Math.min(mw, mh) * 0.26;
+            const hex = [];
+            for (let k = 0; k < 6; k++) hex.push([rcx + Math.cos(k * Math.PI / 3) * rr, rcy + Math.sin(k * Math.PI / 3) * rr]);
+            this.poly(ctx, hex, true);
+            this.poly(ctx, [[mx + 10, my + 26], [rcx - rr * 0.7, rcy - rr * 0.5]]);
+            this.poly(ctx, [[mx + mw - 10, my + mh - 20], [rcx + rr * 0.7, rcy + rr * 0.5]]);
+            this.style(ctx, col, p, 0.88, true, fade);
+            this.oval(ctx, rcx, rcy, rr * 0.52 + p * 8);
+            this.oval(ctx, rcx, rcy, 7 + p * 4, 7 + p * 4, true);
+          } else if (mKind === 3) {
+            // Beveled Armor Plates + Twin Heavy Defense Turrets
+            this.poly(ctx, [[mx + 22, my + 24], [mx + mw - 12, my + 24], [mx + mw - 24, my + mh - 22], [mx + 12, my + mh - 22]], true);
+            for (let t = 0; t < 2; t++) {
+              const tx = mx + mw * (0.34 + t * 0.34), ty = my + mh * (0.4 + t * 0.22);
+              this.oval(ctx, tx, ty, 17);
+              const ang = Math.sin(this.time * 0.9 + seed + t * 2) * 0.9 - Math.PI * 0.5;
+              this.poly(ctx, [[tx - 4, ty], [tx - 4 + Math.cos(ang) * 32, ty + Math.sin(ang) * 32]]);
+              this.poly(ctx, [[tx + 4, ty], [tx + 4 + Math.cos(ang) * 32, ty + Math.sin(ang) * 32]]);
+            }
+          } else {
+            // Dense Radiator Cooling Fin Array + Greeble Clusters
+            const fins = 6;
+            for (let f = 0; f < fins; f++) {
+              const fy = my + 32 + f * ((mh - 60) / fins);
+              this.poly(ctx, [[mx + 16, fy], [mx + mw * 0.62, fy]]);
+            }
+            ctx.strokeRect(mx + mw * 0.68, my + 32, mw * 0.22, mh * 0.28);
+            ctx.strokeRect(mx + mw * 0.68, my + 32 + mh * 0.36, mw * 0.18, mh * 0.24);
           }
-        }
+        };
+        drawHullModule(xL + 8, y0, spineX - 28 - xL, secH, modL, rid * 2);
+        drawHullModule(spineX + 24, y0, xR - spineX - 32, secH, modR, rid * 2 + 1);
       }
     } else if (opt === 5) {
       // Various Tanks & Army Vehicles slowly rolling along convoy lanes
@@ -480,21 +617,47 @@ export class ZenithWorldEngine {
         this.poly(ctx, pts);
       }
     } else if (opt === 7) {
-      // Trippy Right-Angled Zig-Zags (90-degree geometric stepped bands scrolling vertically)
-      const bandH = 68;
-      const segW = 64;
-      const offY = znWrap(scroll * 1.1, bandH * 2);
-      for (let r = -2; r <= Math.ceil(900 / bandH) + 2; r++) {
-        const by = r * bandH + offY;
-        const flip = (r & 1) ? 1 : -1;
-        const amp = (24 + p * 18) * flip;
-        this.style(ctx, col, p, 0.45 + ((r & 1) ? 0.22 : 0), (r & 1) === 0, fade);
+      // Trippy Right-Angled Zig-Zags: non-uniform wandering 90-degree neon ribbons with parallel echoes!
+      const ribbons = Math.max(6, Math.round(VW / 195));
+      const stepUnit = 74;
+      const offY = znWrap(scroll * 1.15, stepUnit);
+      const firstS = Math.floor((scroll * 1.15) / stepUnit);
+      for (let b = 0; b < ribbons; b++) {
+        const baseX = ((b + 0.5) / ribbons) * VW + Math.sin(this.time * 0.7 + b * 1.9) * (18 + p * 22);
         const pts = [];
-        for (let x = -segW; x <= VW + segW; x += segW) {
-          const s = (Math.floor(x / segW) & 1) ? amp : -amp;
-          pts.push([x, by + s], [x + segW, by + s]);
+        let curX = baseX;
+        let curY = -stepUnit * 2 + offY;
+        let dir = (b & 1) ? 1 : -1;
+        pts.push([curX, curY]);
+        for (let s = -2; s <= 15; s++) {
+          const sid = s - firstS;
+          const h1 = znNoise(b * 47.3 + sid * 19.7);
+          const h2 = znNoise(b * 23.1 + sid * 61.3 + 5);
+          // Varied vertical run before next 90-degree turn
+          const dy = stepUnit * (0.48 + h1 * 0.95);
+          curY += dy;
+          pts.push([curX, curY]);
+          // Varied horizontal 90-degree jag (occasionally switchback or double-step)
+          if (h2 > 0.22) dir = -dir;
+          const dx = dir * (28 + h2 * (105 + p * 45));
+          // Keep meandering near its corridor without drifting offscreen forever
+          const nextX = curX + dx;
+          curX = Math.abs(nextX - baseX) > 155 ? (curX - dx * 0.7) : nextX;
+          pts.push([curX, curY]);
         }
+        // Main bright 90-degree ribbon + 2 nested parallel trippy echo traces
+        this.style(ctx, col, p, 0.78, true, fade);
         this.poly(ctx, pts);
+        const echoGap = 11 + p * 12;
+        this.style(ctx, col, p, 0.42, false, fade);
+        this.poly(ctx, pts.map(([x, y]) => [x + echoGap, y + echoGap * 0.7]));
+        this.style(ctx, col, p, 0.22, false, fade);
+        this.poly(ctx, pts.map(([x, y]) => [x - echoGap, y - echoGap * 0.7]));
+        // Glowing corner nodes at selected right-angle bends
+        this.style(ctx, col, p, 0.82, true, fade);
+        for (let k = 2; k < pts.length; k += 4) {
+          this.oval(ctx, pts[k][0], pts[k][1], 3.5 + p * 3.5, 3.5 + p * 3.5, true);
+        }
       }
     } else if (opt === 8) {
       // Subtle / Simple Matrix-Style Scrolling Text Columns
@@ -520,7 +683,7 @@ export class ZenithWorldEngine {
   }
 
   // ==================== 2. TOP-DOWN VERTICAL AUDIO VISUALIZER (8 Modes) ====================
-  drawVisualizer(ctx, VW, opt, col, bands, waveform, gain, dt, fade) {
+  drawVisualizer(ctx, VW, opt, col, bands, beat, waveform, gain, dt, fade) {
     ctx.save();
     const cx = VW * 0.5, cy = 450;
 
@@ -605,17 +768,61 @@ export class ZenithWorldEngine {
         this.oval(ctx, rp.x, rp.y, rp.r * 0.68);
       }
     } else if (opt === 6) {
-      // Warp Corridor: overhead vertical dive tunnel rushing straight downward
-      const rings = 10;
-      for (let r = 0; r < rings; r++) {
-        const z = znWrap(r / rings + this.time * 0.45, 1);
-        const s = 0.08 + z * z * 0.92;
-        const b = Math.min(1, bands[(r * 2) % 16] * gain);
-        const hw = (VW * 0.46) * s * (1 + b * 0.14);
-        const hh = 420 * s * (1 + b * 0.14);
-        this.style(ctx, col, b, Math.min(0.9, z * 0.9), b > 0.5, fade);
-        ctx.strokeRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      // Warp Corridor: strongly music-reactive dive tunnel surging on beats & flexing with all 16 bands!
+      const bass = Math.min(1, ((bands[0] + bands[1] + bands[2]) / 3) * gain);
+      const mid  = Math.min(1, ((bands[5] + bands[6] + bands[7] + bands[8]) / 4) * gain);
+      const high = Math.min(1, ((bands[11] + bands[12] + bands[13] + bands[14]) / 4) * gain);
+      this.warpPhase = (this.warpPhase + dt * (0.26 + bass * 1.55 + beat * 2.4)) % 1000;
+
+      // Pulsing 4 corner perspective rails + audio-driven wall equalizer spikes
+      this.style(ctx, col, bass, 0.34 + beat * 0.4, beat > 0.4, fade);
+      const corners = [[0, 0], [VW, 0], [VW, 900], [0, 900]];
+      for (const [ex, ey] of corners) this.poly(ctx, [[cx, cy], [ex, ey]]);
+
+      // Audio-reactive wall equalizer ribs shooting outward along top/bottom/left/right walls
+      for (let i = 0; i < 16; i++) {
+        const v = Math.min(1, bands[i] * gain);
+        if (v < 0.08) continue;
+        const t = ((i % 4) + 0.5) / 4; // position along wall
+        const side = Math.floor(i / 4);
+        const reach = 0.22 + v * 0.68;
+        this.style(ctx, col, v, 0.35 + v * 0.6, v > 0.5, fade);
+        let ax, ay, bx, by;
+        if (side === 0) { ax = VW * t; ay = 0;   bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
+        else if (side === 1) { ax = VW; ay = 900 * t; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
+        else if (side === 2) { ax = VW * t; ay = 900; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
+        else { ax = 0; ay = 900 * t; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
+        this.poly(ctx, [[ax, ay], [bx, by]]);
       }
+
+      // 12 audio-warping corridor rings (octagonal/breathing walls reacting per-band + beat twist!)
+      const rings = 12;
+      const twistBase = (beat * 0.22 + (mid - 0.3) * 0.14);
+      for (let r = 0; r < rings; r++) {
+        const z = znWrap(r / rings + this.warpPhase, 1);
+        const s = 0.06 + z * z * 0.96;
+        const b = Math.min(1, bands[(r * 2) % 16] * gain);
+        const hw = (VW * 0.49) * s * (0.85 + b * 0.45 + beat * 0.16);
+        const hh = 445 * s * (0.85 + b * 0.45 + beat * 0.16);
+        const bulgeX = hw * (0.06 + mid * 0.22 + b * 0.15);
+        const bulgeY = hh * (0.06 + high * 0.22 + b * 0.15);
+        const ang = (1 - z) * twistBase * Math.sin(this.time * 2.2);
+        const cs = Math.cos(ang), sn = Math.sin(ang);
+        const rot = (lx, ly) => [cx + lx * cs - ly * sn, cy + lx * sn + ly * cs];
+        // 8-point audio-breathing corridor frame (corners + bulging mid-walls)
+        const pts = [
+          rot(-hw, -hh), rot(0, -hh - bulgeY), rot(hw, -hh),
+          rot(hw + bulgeX, 0), rot(hw, hh), rot(0, hh + bulgeY),
+          rot(-hw, hh), rot(-hw - bulgeX, 0),
+        ];
+        this.style(ctx, col, b + beat * 0.6, Math.min(0.95, 0.2 + z * 0.65 + b * 0.3), b > 0.38 || beat > 0.45, fade);
+        ctx.lineWidth = 1.6 + z * 2.4 + b * 3.8 + beat * 2.5;
+        this.poly(ctx, pts, true);
+      }
+
+      // Pulsing central vanishing core
+      this.style(ctx, col, bass + beat, 0.65 + beat * 0.35, true, fade);
+      this.oval(ctx, cx, cy, 14 + bass * 34 + beat * 28);
     } else if (opt === 7) {
       // Scrolling Vertical Spectrogram flowing downward behind the craft
       this.specAcc += dt;
@@ -772,24 +979,24 @@ export class ZenithWorldEngine {
         }
       }
     } else if (opt === 6) {
-      // Lots of Winged Sheep drifting & flapping gently!
+      // Lots of Winged Sheep drifting & flapping gently — pointing DOWN!
       for (let i = 0; i < 16; i++) {
         const x = znWrap(znNoise(i * 37.3) * VW + Math.sin(this.time * 1.1 + i) * 40, VW);
         const y = znWrap(scroll * (0.72 + (i % 3) * 0.16) + i * 68, 1020) - 60;
         const fl = Math.sin(this.time * 8 + i * 2.1) * 8;
         this.style(ctx, col, p, 0.76, false, fade);
-        // Little angel wings
-        this.poly(ctx, [[x - 10, y - 2], [x - 24, y - 10 + fl], [x - 20, y + 4 + fl * 0.5], [x - 10, y + 4]]);
-        this.poly(ctx, [[x + 10, y - 2], [x + 24, y - 10 + fl], [x + 20, y + 4 + fl * 0.5], [x + 10, y + 4]]);
-        // Fluffy cloud-wool body (4 puffs)
+        // Little angel wings swept slightly upward/back as sheep flies downward
+        this.poly(ctx, [[x - 10, y + 2], [x - 24, y - 10 - fl], [x - 20, y + 4 - fl * 0.5], [x - 10, y - 4]]);
+        this.poly(ctx, [[x + 10, y + 2], [x + 24, y - 10 - fl], [x + 20, y + 4 - fl * 0.5], [x + 10, y - 4]]);
+        // Fluffy cloud-wool body (4 puffs + fluffy tail puff at top)
         this.oval(ctx, x, y, 12, 14);
-        this.oval(ctx, x - 6, y - 5, 7, 7);
-        this.oval(ctx, x + 6, y - 5, 7, 7);
-        this.oval(ctx, x, y + 8, 8, 7);
-        // Cute head & ears at top
-        this.oval(ctx, x, y - 15, 6, 7, true);
-        this.poly(ctx, [[x - 6, y - 16], [x - 11, y - 13]]);
-        this.poly(ctx, [[x + 6, y - 16], [x + 11, y - 13]]);
+        this.oval(ctx, x - 6, y + 5, 7, 7);
+        this.oval(ctx, x + 6, y + 5, 7, 7);
+        this.oval(ctx, x, y - 9, 7, 6);
+        // Cute head & floppy ears pointing DOWN
+        this.oval(ctx, x, y + 15, 6, 7, true);
+        this.poly(ctx, [[x - 6, y + 15], [x - 11, y + 12]]);
+        this.poly(ctx, [[x + 6, y + 15], [x + 11, y + 12]]);
       }
     } else if (opt === 7) {
       // Lots of buzzing Flies darting erratically
