@@ -28,6 +28,7 @@ MODULES = [
     "scenes/dx7.js",
     "scenes/horizon.js",
     "scenes/zenith.js",
+    "scenes/talking_head.js",
     "renderer.js",
     "io.js",
     "app.js",

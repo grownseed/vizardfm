@@ -36,7 +36,7 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 ### Encoders & Master Pot
 | Control | Action |
 | :--- | :--- |
-| **`PRESETS`** | Cycle active visual scene (`1–7` built-in + `8` BBS Custom Shader preview) |
+| **`PRESETS`** | Cycle active visual scene (`1–8` built-in + `9` BBS Custom Shader preview) |
 | **`ALGORITHM`** | Cycle global color palette (`28` built-in across all scenes — 12 classic + all 16 Phosphor/World themes — plus user palettes) |
 | **`SELECT`** | Toggle between Knob Page 1 (`K1–K4`) and Knob Page 2 (`K5–K8`) |
 | **`KNOB 1–4`** | Adjust the 4 parameters on the active knob page |
@@ -96,7 +96,8 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator wireframe waves | Ratio, Index, Tilt, Trails | Speed, Spread, Depth, Glow |
 | **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Zoom |
 | **7** | **Zenith World** | Composable 5-layer top-down vertical scrolling aerial world (`None` + 8 choices per layer) | Main, BG, Tropo, Ground | Visualizer, Speed, Opacity, Zoom |
-| **8** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
+| **8** | **Talking Head** | Composable 5-layer bold broadcast scene (`None` + 8 choices per layer, rendered Backdrop → Host → Desk → Ad Screen → Atmo) | Host, Desk, Ad Screen, Backdrop | Atmo, Speed, Opacity, Zoom |
+| **9** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
 
 ### Horizon World Layers, Themes & Factory Presets
 Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-resolution in BBS with smooth crossfade transitions) includes a **`None`** option at the bottom of its knob plus every choice:
@@ -118,6 +119,16 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **`K5` Vertical Visualizer:** `None` / Dual Side Bars / Vert Waveform / Radar Sweep / Topo Rings / Sonar Ripples / Warp Corridor / Spectrogram / Energy Grid
 * **`K6–K8`:** Scroll Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**).
 * **Factory Presets (Bank 2 `OCT+` keys `7–9` & BBS Preset panel):** *Starfighter*, *Piggy Clouds*, and *Matrix Life* (pre-seeded into empty flash slots 6–8).
+
+### Talking Head Layers & Factory Presets
+**Talking Head** (Scene 8) is a bold, simple-graphics 5-layer broadcast scene running natively on FM-1 standalone and in full resolution in BBS. Controls follow the familiar composable layout (`K1–K5`), while layers render strictly back-to-front (**Backdrop → Host → Desk → Ad Screen → Atmosphere**):
+* **`K1` Host *(broad audio-reactive features)*:** `None` / News Anchor / Charlie Chaplin / Monster / Robot / Clown / Frog / Giant Baby / Ghost
+* **`K2` Desk:** `None` / News Desk / DJ Booth / Synth Console / Podium / Bar Counter / Arcade Cabinet / Control Panel / Cauldron Altar
+* **`K3` Ad Screen *(chunky large pixels — over-the-shoulder CRT + lower ticker)*:** `None` / BUY NOW! / Breaking News / OBEY / Free Pizza / Call 555 / Test Pattern / Soda Pop / Vote Yes
+* **`K4` Backdrop:** `None` / Velvet Curtain / Fire / Crowd / City Skyline / Sunburst Rays / Starfield / Brick Wall / Audio Wall
+* **`K5` Atmosphere:** `None` / Smoke / Wind & Leaves / Rain / Confetti / CRT Glitch / Spotlights / Snow / Camera Flashes
+* **`K6–K8`:** Animation Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**).
+* **Factory Presets (FM-1 Bank 2 `OCT+` keys `10–12` & BBS Preset panel):** *Late Night*, *Clown Show*, and *Cyber Bot* (pre-seeded into empty flash slots 9–11).
 
 ---
 
@@ -142,7 +153,7 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 
 | Shortcut | FM-1 Control | Action |
 | :--- | :--- | :--- |
-| **`1`–`7`** | Lower Keys | Instant hot-select Scenes `1–7` |
+| **`1`–`9`** | Lower Keys | Instant hot-select Scenes `1–9` |
 | **`[` / `]`** | `PRESETS` | Previous / Next Scene |
 | **`,` / `.`** | `ALGORITHM` | Previous / Next Color Palette |
 | **`P`** | `SELECT` | Toggle Knob Page `1` (`K1–K4`) / Page `2` (`K5–K8`) |

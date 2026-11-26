@@ -10,6 +10,7 @@ static const viz_scene_t *const k_scenes[] = {
     &g_scene_dx7,
     &g_scene_horizon,
     &g_scene_zenith,
+    &g_scene_talking_head,
     &g_scene_preview
 };
 

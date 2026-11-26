@@ -9,6 +9,7 @@ import { drawLzx } from './scenes/lzx.js';
 import { drawDx7 } from './scenes/dx7.js';
 import { HorizonWorldEngine } from './scenes/horizon.js';
 import { ZenithWorldEngine } from './scenes/zenith.js';
+import { TalkingHeadEngine } from './scenes/talking_head.js';
 
 const PH_RGB = [
   [165, 241, 210], // 0: Mint phosphor
@@ -73,6 +74,7 @@ export const SCENE_NAMES = [
   'DX7 Wireframe',
   'Horizon World',
   'Zenith World',
+  'Talking Head',
   'Custom GLSL Shader',
 ];
 
@@ -84,6 +86,7 @@ export const SCENE_PARAM_LABELS = [
   ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Spread', 'Depth', 'Glow'],
   ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Zoom'],
   ['Main', 'BG', 'Tropo', 'Ground', 'Visualizer', 'Speed', 'Opacity', 'Zoom'],
+  ['Host', 'Desk', 'Ad Screen', 'Backdrop', 'Atmo', 'Speed', 'Opacity', 'Zoom'],
   ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
 ];
 
@@ -198,6 +201,7 @@ export class VizEngine {
     this.smearReady = false;
     this.horizon = new HorizonWorldEngine();
     this.zenith = new ZenithWorldEngine();
+    this.talkingHead = new TalkingHeadEngine();
     this.customGlsl = DEFAULT_CUSTOM_GLSL;
     if (this.gl) this.compileCustomShader(this.customGlsl);
     this.resize();
@@ -331,13 +335,15 @@ export class VizEngine {
     const trails = !!(state.flags & VIZ_FLAG.FX_TRAILS) || !!(state.stingers & (1 << 11));
 
     const palCss = (t, a = 1) => paletteToCss(pal, t, a);
-    if (state.sceneId === 7 && this.gl && this.glProg) {
+    if (state.sceneId === 8 && this.gl && this.glProg) {
       this.renderCustomGlsl(bands, rms, beat, params, timeSec);
       ctx.drawImage(this.glCanvas, 0, 0, W, H);
     } else if (state.sceneId === 5) {
       this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else if (state.sceneId === 6) {
       this.zenith.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
+    } else if (state.sceneId === 7) {
+      this.talkingHead.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else {
       // Background fade / trails
       if (trails) {

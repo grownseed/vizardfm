@@ -15,7 +15,10 @@ import {
 import {
   ZENITH_FACTORY_PRESETS, formatZenithParam, randomizeZenithParams,
 } from '../bbs/src/scenes/zenith.js';
-import { BUILTIN_PALETTES } from '../bbs/src/renderer.js';
+import {
+  TALKING_HEAD_FACTORY_PRESETS, formatTalkingHeadParam, randomizeTalkingHeadParams, TalkingHeadEngine,
+} from '../bbs/src/scenes/talking_head.js';
+import { BUILTIN_PALETTES, SCENE_NAMES } from '../bbs/src/renderer.js';
 import { Fm1Transport, AutoBpmTracker } from '../bbs/src/io.js';
 
 // 1. Telemetry packet exact layout & CRC16
@@ -188,6 +191,53 @@ const zrnd = randomizeZenithParams([42, 71, 156, 128, 99, 144, 216, 128], () => 
 assert.equal(zrnd.length, 8);
 assert.equal(zrnd[7], 128); // Rand Opts preserves Zoom knob
 
+// 8c. Verify Talking Head composable broadcast scene layer mapping, presets & runtime render across all 9 states
+assert.equal(SCENE_NAMES[7], 'Talking Head');
+assert.equal(SCENE_NAMES[8], 'Custom GLSL Shader');
+assert.equal(formatTalkingHeadParam(0, 0), 'None');
+assert.equal(formatTalkingHeadParam(0, 42), 'News Anchor');
+assert.equal(formatTalkingHeadParam(0, 71), 'Charlie Chaplin');
+assert.equal(formatTalkingHeadParam(0, 99), 'Monster');
+assert.equal(formatTalkingHeadParam(0, 128), 'Robot');
+assert.equal(formatTalkingHeadParam(0, 156), 'Clown');
+assert.equal(formatTalkingHeadParam(0, 185), 'Frog');
+assert.equal(formatTalkingHeadParam(0, 213), 'Giant Baby');
+assert.equal(formatTalkingHeadParam(0, 242), 'Ghost');
+assert.equal(formatTalkingHeadParam(1, 0), 'None');
+assert.equal(formatTalkingHeadParam(1, 42), 'News Desk');
+assert.equal(formatTalkingHeadParam(1, 242), 'Cauldron Altar');
+assert.equal(formatTalkingHeadParam(2, 0), 'None');
+assert.equal(formatTalkingHeadParam(2, 42), 'BUY NOW!');
+assert.equal(formatTalkingHeadParam(2, 242), 'Vote Yes');
+assert.equal(formatTalkingHeadParam(3, 0), 'None');
+assert.equal(formatTalkingHeadParam(3, 42), 'Velvet Curtain');
+assert.equal(formatTalkingHeadParam(3, 242), 'Audio Wall');
+assert.equal(formatTalkingHeadParam(4, 0), 'None');
+assert.equal(formatTalkingHeadParam(4, 42), 'Smoke');
+assert.equal(formatTalkingHeadParam(4, 242), 'Camera Flashes');
+assert.equal(formatTalkingHeadParam(7, 128), '100%');
+assert.equal(TALKING_HEAD_FACTORY_PRESETS.length, 3);
+const thrnd = randomizeTalkingHeadParams([42, 42, 71, 128, 42, 128, 200, 128], () => 0.42);
+assert.equal(thrnd.length, 8);
+assert.equal(thrnd[7], 128); // Rand Opts preserves Zoom knob
+{
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  const mockCtx = {
+    save: noop, restore: noop, translate: noop, scale: noop, rotate: noop,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop,
+    quadraticCurveTo: noop, arc: noop, ellipse: noop, fill: noop, stroke: noop,
+    fillRect: noop, strokeRect: noop,
+    createLinearGradient: () => grad, createRadialGradient: () => grad,
+  };
+  const th = new TalkingHeadEngine();
+  const fakeBands = Array.from({ length: 16 }, (_, i) => 0.5 + (i % 4) * 0.1);
+  for (let opt = 0; opt < 9; opt++) {
+    const v = Math.floor(((opt + 0.5) * 256) / 9);
+    th.render(mockCtx, 1280, 720, () => '#52f2c8', { flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH }, fakeBands, 0.8, [v, v, v, v, v, 128, 200, 128], 1 + opt * 0.1, null);
+  }
+}
+
 // 9. Verify WebMIDI control parsing (CC + SysEx + toggle dedup)
 const rxEvts = [];
 const tr = new Fm1Transport((e) => rxEvts.push(e), () => {});
@@ -238,7 +288,7 @@ assert.ok(gz.length > 2000 && gz.length < 96 * 1024, `Unexpected gzipped size: $
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
-assert.ok(html.includes('Horizon World') && html.includes('Zenith World') && html.includes('id="factory-presets-row"'), 'Missing Horizon/Zenith World scenes or factory presets in BBS');
+assert.ok(html.includes('Horizon World') && html.includes('Zenith World') && html.includes('Talking Head') && html.includes('id="factory-presets-row"'), 'Missing Horizon/Zenith/Talking Head scenes or factory presets in BBS');
 assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"') && html.includes('id="btn-rand-colors"'), 'Missing universal Randomize buttons in BBS');
 assert.ok(html.includes('id="sel-rand-mode"') && html.includes('Auto: Colors') && html.includes('Auto: All (P+O+C)') && html.includes('id="sel-rand-interval"'), 'Missing Auto-Randomize 8-mode timer controls in BBS');
 // Regression guard: state.bands is a Uint8Array; calling .map() on it truncates 0..1 floats to integer 0!

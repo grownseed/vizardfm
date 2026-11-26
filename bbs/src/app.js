@@ -8,7 +8,8 @@ import {
 } from './renderer.js';
 import { HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams } from './scenes/horizon.js';
 import { ZENITH_FACTORY_PRESETS, formatZenithParam, randomizeZenithParams } from './scenes/zenith.js';
-const ALL_FACTORY_PRESETS = [...HORIZON_FACTORY_PRESETS, ...ZENITH_FACTORY_PRESETS];
+import { TALKING_HEAD_FACTORY_PRESETS, formatTalkingHeadParam, randomizeTalkingHeadParams } from './scenes/talking_head.js';
+const ALL_FACTORY_PRESETS = [...HORIZON_FACTORY_PRESETS, ...ZENITH_FACTORY_PRESETS, ...TALKING_HEAD_FACTORY_PRESETS];
 import { AudioHub, Fm1Transport } from './io.js';
 import {
   Output, Mp4OutputFormat, CanvasSource, AudioSampleSource,
@@ -337,6 +338,7 @@ function buildPresetPayload() {
 function formatKnobVal(pidx, val) {
   if (state.sceneId === 5) return formatHorizonParam(pidx, val);
   if (state.sceneId === 6) return formatZenithParam(pidx, val);
+  if (state.sceneId === 7) return formatTalkingHeadParam(pidx, val);
   return String(val);
 }
 
@@ -362,6 +364,10 @@ function randomizeCurrentOptions(quiet = false) {
     state.params = randomizeZenithParams(state.params);
     controlDirtyMask |= 2;
     if (!quiet) showToast(`Zenith: ${formatZenithParam(0, state.params[0])} / ${formatZenithParam(3, state.params[3])}`, 1400);
+  } else if (state.sceneId === 7) {
+    state.params = randomizeTalkingHeadParams(state.params);
+    controlDirtyMask |= 2;
+    if (!quiet) showToast(`Talking Head: ${formatTalkingHeadParam(0, state.params[0])} / ${formatTalkingHeadParam(1, state.params[1])}`, 1400);
   } else {
     const n = 3 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
@@ -387,7 +393,7 @@ function randomizeColors(quiet = false) {
 
 function randomizePresetOrScene(quiet = false) {
   // Strictly switch ONLY the active scene/preset (never mutate knobs or palette here)
-  const builtin = 7; // Scenes 0..6
+  const builtin = 8; // Scenes 0..7
   let next = Math.floor(Math.random() * builtin);
   if (next === state.sceneId) next = (next + 1) % builtin;
   state.sceneId = next;
@@ -769,7 +775,7 @@ function initUi() {
   $('btn-shader-apply').onclick = () => {
     const ok = engine.compileCustomShader($('glsl-code').value);
     $('shader-err').textContent = ok ? 'Compiled OK — Streaming 60x60 preview to FM-1 (B)' : engine.glError;
-    if (ok) setScene(7);
+    if (ok) setScene(8);
   };
 
   $('btn-preset-open').onclick = () => $('modal-preset').classList.toggle('hidden');
@@ -1003,7 +1009,7 @@ function frameLoop(nowMs) {
   controlDirtyMask = 0;
 
   // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active
-  if (state.sceneId === 7 && (nowMs - lastPreviewSentMs) >= 66) {
+  if (state.sceneId === 8 && (nowMs - lastPreviewSentMs) >= 66) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }

@@ -84,6 +84,8 @@ static void test_flash_store(void) {
     assert(flash_store_load_preset(5, &loaded) && loaded.scene_id == VIZ_SCENE_HORIZON);
     assert(flash_store_load_preset(6, &loaded) && loaded.scene_id == VIZ_SCENE_ZENITH);
     assert(flash_store_load_preset(8, &loaded) && loaded.scene_id == VIZ_SCENE_ZENITH);
+    assert(flash_store_load_preset(9, &loaded) && loaded.scene_id == VIZ_SCENE_TALKING_HEAD);
+    assert(flash_store_load_preset(11, &loaded) && loaded.scene_id == VIZ_SCENE_TALKING_HEAD);
     assert(flash_store_load_preset(1, &loaded) && strcmp(loaded.name, "USER KEEP") == 0);
 }
 

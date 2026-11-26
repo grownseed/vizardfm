@@ -39,6 +39,7 @@ VIZARD_C_SRCS = [
     "src/viz/scenes/scene_dx7.c",
     "src/viz/scenes/scene_horizon.c",
     "src/viz/scenes/scene_zenith.c",
+    "src/viz/scenes/scene_talking_head.c",
     "src/viz/scenes/scene_preview.c",
     "src/viz/scenes.c",
     "src/viz/renderer.c",

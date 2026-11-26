@@ -27,6 +27,7 @@ extern const viz_scene_t g_scene_lzx;
 extern const viz_scene_t g_scene_dx7;
 extern const viz_scene_t g_scene_horizon;
 extern const viz_scene_t g_scene_zenith;
+extern const viz_scene_t g_scene_talking_head;
 extern const viz_scene_t g_scene_preview;
 
 #endif /* FM1_VIZ_SCENE_COMMON_H */

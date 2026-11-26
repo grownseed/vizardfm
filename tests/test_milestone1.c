@@ -172,6 +172,25 @@ static void test_renderer_and_all_scenes(void) {
         }
     }
 
+    /* Test Talking Head across all 9 layer choices, merged ALGO palettes, and K8 Zoom (50%..200%) */
+    f.scene_id = VIZ_SCENE_TALKING_HEAD;
+    for (uint8_t opt = 0; opt < 16u; opt++) {
+        f.palette_id = (uint8_t)((12u + opt) % VIZ_BUILTIN_PALETTES);
+        f.params[0] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[1] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[2] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[3] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[4] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u);
+        gfx_clear(r.framebuffer, 0);
+        viz_renderer_render_frame(&r, &f, 0, 160, 660 + opt * 16);
+        if ((opt % 9u) > 0u) {
+            uint32_t nz = 0;
+            for (int i = 0; i < VIZ_DISP_PIXELS; i++) if (r.framebuffer[i] != 0) nz++;
+            assert(nz > 500);
+        }
+    }
+
     /* Verify smooth color palette crossfade transitions gradually from old -> new palette */
     viz_palettes_init();
     viz_palettes_tick(1, true); /* Snap to P31 Green Phosphor */
