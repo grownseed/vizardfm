@@ -89,7 +89,7 @@ static void test_flash_store(void) {
 
 static void test_qr_code(void) {
     qr_matrix_t qr;
-    assert(qr_encode_text("http://vizard.local", &qr));
+    assert(qr_encode_text("http://vizardfm.local", &qr));
     assert(qr.size == 25);
     /* Verify top-left 7x7 finder pattern dark ring & center */
     assert(qr.modules[0][0] == 1 && qr.modules[3][3] == 1 && qr.modules[1][1] == 0);
@@ -132,7 +132,7 @@ static void test_wifi_manager_and_dns(void) {
     hs->sta_should_succeed = true;
     assert(wifi_manager_connect_auto(&wm, &cfg) == FM1_MODE_WIFI_STA);
     assert(wm.mdns_registered);
-    assert(strcmp(wm.url_str, "http://vizard.local") == 0);
+    assert(strcmp(wm.url_str, "http://vizardfm.local") == 0);
 
     /* Saved creds + STA timeout -> sequential fallback to SoftAP */
     hs->sta_should_succeed = false;
@@ -142,7 +142,7 @@ static void test_wifi_manager_and_dns(void) {
     /* mDNS A-record builder */
     uint8_t ip4[4] = {192, 168, 1, 42};
     uint8_t pkt[128];
-    size_t mlen = mdns_build_a_response("vizard", ip4, pkt, sizeof(pkt));
+    size_t mlen = mdns_build_a_response("vizardfm", ip4, pkt, sizeof(pkt));
     assert(mlen > 30);
     assert(memcmp(pkt + mlen - 4, ip4, 4) == 0);
 

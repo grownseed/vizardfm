@@ -208,7 +208,7 @@ async function stopMp4Recording(rearmed) {
       const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `vizard-${ts}.mp4`;
+      a.download = `vizardfm-${ts}.mp4`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
@@ -729,7 +729,7 @@ function initUi() {
   $('sel-silence').onchange = (e) => { autoRec.silenceStopSec = +e.target.value; };
   $('btn-stream-target').onclick = async () => {
     if (!window.showSaveFilePicker) { alert('StreamTarget requires desktop File System Access API'); return; }
-    pendingStreamHandle = await window.showSaveFilePicker({ suggestedName: 'vizard-set.mp4', types: [{ description: 'MP4 Video', accept: { 'video/mp4': ['.mp4'] } }] });
+    pendingStreamHandle = await window.showSaveFilePicker({ suggestedName: 'vizardfm-set.mp4', types: [{ description: 'MP4 Video', accept: { 'video/mp4': ['.mp4'] } }] });
     useStreamTarget = true;
     $('btn-stream-target').classList.add('active');
   };

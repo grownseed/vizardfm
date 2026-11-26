@@ -492,7 +492,9 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     gfx_clear(fb, bg);
     gfx_draw_rect(fb, 2, 2, 236, 236, acc);
     gfx_fill_rect(fb, 2, 2, 236, 22, rgb565(18, 48, 44));
-    gfx_draw_text(fb, 10, 9, "VIZARD SYSTEM", fg, 1);
+    gfx_draw_text(fb, 10, 9, "VIZARD", fg, 1);
+    gfx_draw_text(fb, 46, 9, "FM", rgb565(255, 184, 77), 1);
+    gfx_draw_text(fb, 64, 9, "SYSTEM", acc, 1);
 
     char bat[16];
     snprintf(bat, sizeof(bat), "BAT %u%%", hal_battery_percent());

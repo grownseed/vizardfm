@@ -1,14 +1,14 @@
-# Vizard — Tactile Audio-Reactive Visual Synth for the M-VAVE FM-1
+# VizardFM — Tactile Audio-Reactive Visual Synth for the M-VAVE FM-1
 
-**Vizard** turns an **M-VAVE FM-1** into a dedicated, hands-on **hardware visual synthesizer** and live VJ controller — paired with a self-hosted **Browser-Based "Sister" (BBS)** web app for full-screen 1080p/4K projection, live shader authoring, and automatic MP4 video recording.
+**VizardFM** turns an **M-VAVE FM-1** into a dedicated, hands-on **hardware visual synthesizer** and live VJ controller — paired with a self-hosted **Browser-Based "Sister" (BBS)** web app for full-screen 1080p/4K projection, live shader authoring, and automatic MP4 video recording.
 
-Plug a synth, groovebox, second FM-1, or computer audio into Vizard and every knob, button, and backlit key becomes an immediate, zero-menu-diving performance instrument for real-time visuals.
+Plug a synth, groovebox, second FM-1, or computer audio into VizardFM and every knob, button, and backlit key becomes an immediate, zero-menu-diving performance instrument for real-time visuals.
 
-![Vizard Bench — Virtual M-VAVE FM-1 hardware (C firmware) running side-by-side with the Browser-Based Sister (BBS) workspace](docs/screenshots/bench-workspace.png)
+![VizardFM Bench — Virtual M-VAVE FM-1 hardware (C firmware) running side-by-side with the Browser-Based Sister (BBS) workspace](docs/screenshots/bench-workspace.png)
 
 ---
 
-## What Vizard Does
+## What VizardFM Does
 
 ### 7 Built-in Visual Engines + Custom GLSL Shaders
 Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at full 1080p/4K resolution in the BBS web app:
@@ -41,9 +41,9 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 - **Zero-Menu-Diving Hardware Control:** The FM-1's screen stays full-frame visuals at all times (with clean 1.5 s translucent arc readouts only while turning a knob). All 7 encoders, the `MASTER` sensitivity pot, function buttons (`FX` trails, `ENV` beat punch, `LFO` drift, `ARP` 2-way/4-way kaleidoscope symmetry, `SEQ` auto-randomizer, `PLAY` freeze, `REC` tap tempo), and all **27 backlit keys** (12 instant scene/preset hot-selects + 15 momentary **VJ stingers & strobes** like invert, flash, glitch, spin, mosaic, RGB split, and beat drop) work immediately.
 - **Smart Auto-Randomize & Instant Randomizers:** Let visuals evolve automatically every N bars or seconds across any combination of **Presets**, **Options**, and **Colors** (`28` global palettes via `ALGO`), or trigger instant one-shot **Rand Opts** (`EDIT + SEQ` / `;`), **Rand Preset** (`EDIT + PLAY` / `'`), and **Rand Colors** (`EDIT + REC` / `\`) on hardware or in the browser.
 - **Three Ways to Play:**
-  - **Standalone Pocket Visualizer (USB-C Direct):** Plug a stock FM-1 (or synth) directly into a Vizard FM-1 over USB-C — Wi-Fi stays off for battery life while Vizard runs local fixed-point FFT visuals on its screen and passes audio to headphones.
-  - **Wi-Fi Companion (Studio LAN or Live Gig Hotspot):** Connect to your router (`http://vizard.local`) or join Vizard's built-in hotspot (`Vizard` / `http://192.168.4.1`, with an on-screen QR code under `GLO`) to open BBS with zero internet required.
-  - **Wired USB-C WebMIDI + Audio:** Plug Vizard into a computer for zero-latency bidirectional knob/key/audio sync with BBS.
+  - **Standalone Pocket Visualizer (USB-C Direct):** Plug a stock FM-1 (or synth) directly into a VizardFM unit over USB-C — Wi-Fi stays off for battery life while VizardFM runs local fixed-point FFT visuals on its screen and passes audio to headphones.
+  - **Wi-Fi Companion (Studio LAN or Live Gig Hotspot):** Connect to your router (`http://vizardfm.local`) or join VizardFM's built-in hotspot (`VizardFM` / `http://192.168.4.1`, with an on-screen QR code under `GLO`) to open BBS with zero internet required.
+  - **Wired USB-C WebMIDI + Audio:** Plug VizardFM into a computer for zero-latency bidirectional knob/key/audio sync with BBS.
 - **Clean Projection & Automatic MP4 Video Recording:** Press **`O`** (or `HOME` on hardware) for distraction-free **Graphics-Only Mode** on a projector or capture card, or record clean 60 fps H.264/AAC MP4 videos directly from the browser canvas (HUD overlays are never burned into the recording). **Auto-Record** automatically starts recording the moment your music crosses a draggable dBFS threshold on the live waveform monitor and stops/saves when you finish playing.
 - **Preset & Palette Designer:** Craft custom 3-stop RGB565 color palettes and save up to 24 presets directly into the FM-1's onboard flash.
 - **Audio-to-Visual Sync Delay:** Dial in `0–250 ms` of delay (`EDIT + KNOB 2`) so visuals stay locked to the beat even over Bluetooth speakers or large PA systems.
@@ -54,7 +54,7 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 
 ## Developer & Build Guide
 
-Vizard is a custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (**FM-1 B**, JieLi AC7911B / `wl82`) paired with the self-hosted **Browser-Based "Sister" (BBS)** web application served directly from SPI flash.
+VizardFM is a custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (**FM-1 B**, JieLi AC7911B / `wl82`) paired with the self-hosted **Browser-Based "Sister" (BBS)** web application served directly from SPI flash.
 
 ### Architecture Overview
 
@@ -64,7 +64,7 @@ src/
 ├── viz/        # RGB565 palettes, integer gfx primitives, 6 C scenes (scenes/) + BBS preview, QR generator
 ├── ui/         # Zero-menu-diving hardware UI, 1.5s HUD arc overlays, GLO system screen, LEDs
 ├── dsp/        # Q15 fixed-point 256-pt FFT, onset detector, 0-250ms sync delay ring buffer
-├── usb/        # USB Device ("Vizard" UAC1 + WebMIDI) & standalone USB Host (FM-1 A -> FM-1 B)
+├── usb/        # USB Device ("VizardFM" UAC1 + WebMIDI) & standalone USB Host (FM-1 A -> FM-1 B)
 ├── net/        # Sequential Wi-Fi STA/SoftAP manager, mDNS/DNS helpers, lwIP HTTP/WebSocket server
 ├── storage/    # CRC-protected SPI flash partitions (Wi-Fi/global config & 24x 128B user presets)
 ├── drivers/    # ST7789 240x240 RGB565 SPI TFT driver (line-swapped DMA)

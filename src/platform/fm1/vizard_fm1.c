@@ -21,8 +21,8 @@
 
 /* ---- felucca-bsp compile-time configuration ---- */
 #define HALF_FRAMES              128u
-#define FELUCCA_USB_MANUFACTURER "Vizard"
-#define FELUCCA_USB_PRODUCT      "Vizard"
+#define FELUCCA_USB_MANUFACTURER "VizardFM"
+#define FELUCCA_USB_PRODUCT      "VizardFM"
 #ifndef FELUCCA_ID
 #define FELUCCA_ID               "FM-1_950"
 #endif

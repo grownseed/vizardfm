@@ -343,7 +343,7 @@ static void test_hw_ui_and_usb_device(void) {
         .ctx = &r
     };
     assert(usb_device_viz_start(&udev, &ucb));
-    assert(strcmp(hs->usb_product, "Vizard") == 0);
+    assert(strcmp(hs->usb_product, "VizardFM") == 0);
 
     /* Feed SysEx telemetry packet */
     viz_telemetry_pkt_t tpkt;

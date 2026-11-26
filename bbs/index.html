@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vizard — Browser-Based Sister (BBS)</title>
+<title>VizardFM — Browser-Based Sister (BBS)</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#05080b;color:#dcebe6;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -15,6 +15,7 @@ body.hud-idle #hud .auto-hide,body.graphics-only #hud .hud-chrome{opacity:0;poin
 #topbar{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:rgba(6,11,15,.86);backdrop-filter:blur(8px);border-bottom:1px solid rgba(56,196,164,.32)}
 .brand{display:flex;align-items:baseline;gap:10px}
 .brand h1{font-size:17px;letter-spacing:.12em;text-transform:uppercase;color:#52f2c8;font-weight:800}
+.brand h1 .fm{color:#ffb84d;margin-left:1px}
 .brand .sub{font-size:11px;color:#7da19a;letter-spacing:.04em}
 .top-utils{display:flex;align-items:center;gap:6px}
 
@@ -120,7 +121,7 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
   <!-- Dedicated Brand Header -->
   <header id="topbar" class="hud-chrome auto-hide">
     <div class="brand">
-      <h1>Vizard</h1>
+      <h1>Vizard<span class="fm">FM</span></h1>
       <span class="sub">FM-1 Browser-Based Sister</span>
     </div>
     <div class="top-utils">
@@ -341,7 +342,7 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
     <pre id="midi-log-box" style="margin:0;height:210px;overflow:auto;background:#05080b;border:1px solid var(--border);border-radius:6px;padding:8px;font:11px/1.4 monospace;color:#bfece0;white-space:pre-wrap">Click "USB WebMIDI" or "Refresh Ports" to inspect live packets...</pre>
   </div>
 
-  <div id="modal-docs" class="modal-docs hud-chrome hidden" role="dialog" aria-label="Vizard User Guide">
+  <div id="modal-docs" class="modal-docs hud-chrome hidden" role="dialog" aria-label="VizardFM User Guide">
     <div class="docs-head">
       <strong>User Guide</strong>
       <input id="docs-search" type="text" placeholder="Filter guide (e.g. stinger, MP4, Wi-Fi)...">

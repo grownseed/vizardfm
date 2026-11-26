@@ -10,7 +10,7 @@
 
 static const char g_sim_bench_html[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
-"<title>Vizard Bench — Virtual FM-1 + BBS</title>"
+"<title>VizardFM Bench — Virtual FM-1 + BBS</title>"
 "<style>"
 "*{box-sizing:border-box}html,body{margin:0;height:100%;background:#060a0e;color:#d8efe8;font:12px/1.3 system-ui,sans-serif;overflow:hidden}"
 ".bar{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#0c1319;border-bottom:1px solid #1e3338}"
@@ -21,14 +21,14 @@ static const char g_sim_bench_html[] =
 "iframe:first-child{border-right:1px solid #1e3338}"
 "@media(max-width:960px){.split{grid-template-columns:1fr;grid-template-rows:52% 48%}}"
 "</style></head><body>"
-"<div class='bar'><div><strong>Vizard Bench</strong> <span style='opacity:.7;margin-left:8px'>Virtual M-VAVE FM-1 (C Firmware) &harr; Live BBS</span></div>"
+"<div class='bar'><div><strong>Vizard<span style='color:#ffb84d'>FM</span> Bench</strong> <span style='opacity:.7;margin-left:8px'>Virtual M-VAVE FM-1 (C Firmware) &harr; Live BBS</span></div>"
 "<div><a href='/sim' target='_blank'>Pop out Virtual FM-1</a><a href='/' target='_blank'>Pop out BBS</a></div></div>"
-"<div class='split'><iframe src='/sim' title='Virtual FM-1'></iframe><iframe src='/' title='Vizard BBS'></iframe></div>"
+"<div class='split'><iframe src='/sim' title='Virtual FM-1'></iframe><iframe src='/' title='VizardFM BBS'></iframe></div>"
 "</body></html>";
 
 static const char g_sim_page_html[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
-"<title>Vizard Virtual FM-1 Hardware</title>"
+"<title>VizardFM Virtual FM-1 Hardware</title>"
 "<style>"
 "*{box-sizing:border-box;user-select:none}"
 "body{margin:0;padding:12px;background:#070b0f;color:#dcf2ec;font:11px/1.3 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px}"
@@ -73,7 +73,7 @@ static const char g_sim_page_html[] =
 "</style></head><body>"
 "<div class='chassis'>"
 "  <div class='head'>"
-"    <span class='brand'>M-VAVE FM-1 &middot; VIZARD</span>"
+"    <span class='brand'>M-VAVE FM-1 &middot; VIZARD<span style='color:#ffb84d'>FM</span></span>"
 "    <div class='meta'><span id='fps'>-- fps</span><a href='/bench' target='_top'>Split Bench</a><a href='/' target='_blank'>BBS</a></div>"
 "  </div>"
 "  <div class='top-grid'>"

@@ -1,12 +1,12 @@
-# Vizard User Guide
+# VizardFM User Guide
 
-Welcome to **Vizard** — a tactile visual synthesizer firmware for the **M-VAVE FM-1** (**FM-1 B**) paired with the self-hosted **Browser-Based "Sister" (BBS)** web app for 1080p/4K rendering, preset design, custom GLSL shaders, and automatic MP4 recording.
+Welcome to **VizardFM** — a tactile visual synthesizer firmware for the **M-VAVE FM-1** (**FM-1 B**) paired with the self-hosted **Browser-Based "Sister" (BBS)** web app for 1080p/4K rendering, preset design, custom GLSL shaders, and automatic MP4 recording.
 
 ---
 
 ## 1. Quick Start & Operating Modes
 
-FM-1 (B) running Vizard automatically chooses its operating mode at power-on and lets you switch modes anytime from the **GLO System Screen** (hold `GLO` for 0.6s, then press `OCT−` / `OCT+`).
+FM-1 (B) running VizardFM automatically chooses its operating mode at power-on and lets you switch modes anytime from the **GLO System Screen** (hold `GLO` for 0.6s, then press `OCT−` / `OCT+`).
 
 ### Mode 1: Direct Standalone USB-C (`FM-1 A → FM-1 B`)
 * **Best for:** Cable-only live jams without a computer, phone, or Wi-Fi.
@@ -16,15 +16,15 @@ FM-1 (B) running Vizard automatically chooses its operating mode at power-on and
 ### Mode 2: Studio / Home Wi-Fi (`STA` Mode)
 * **Best for:** Using BBS on a laptop, tablet, or phone connected to your studio router.
 * **How to enter:** Boot connected to USB power/PC or hold `GLO` at boot for wireless override. If Wi-Fi credentials are saved in flash, FM-1 (B) connects to your 2.4 GHz router (5-second timeout).
-* **How to open BBS:** Visit `http://vizard.local` or scan the QR code on the `GLO` System screen.
+* **How to open BBS:** Visit `http://vizardfm.local` or scan the QR code on the `GLO` System screen.
 
 ### Mode 3: Live Gig Hotspot (`SoftAP` Fallback)
 * **Best for:** Venues without Wi-Fi or first-time Wi-Fi setup.
 * **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 5 seconds.
-* **How to open BBS:** Join Wi-Fi network **`Vizard`** and open `http://192.168.4.1` (or scan the QR code on FM-1 B's screen). Use the **Wi-Fi** panel inside BBS to save your studio router's 2.4 GHz SSID and password to flash.
+* **How to open BBS:** Join Wi-Fi network **`VizardFM`** and open `http://192.168.4.1` (or scan the QR code on FM-1 B's screen). Use the **Wi-Fi** panel inside BBS to save your studio router's 2.4 GHz SSID and password to flash.
 
 ### Wired USB-C to BBS (Zero Wireless Latency)
-* In Modes 2 or 3, plug FM-1 (B) into your computer via USB-C. It appears as **`Vizard`** (USB MIDI + UAC1 Audio).
+* In Modes 2 or 3, plug FM-1 (B) into your computer via USB-C. It appears as **`VizardFM`** (USB MIDI + UAC1 Audio).
 * Click **USB WebMIDI** in BBS to stream 60 Hz telemetry and knob/key sync directly over USB-C without Wi-Fi.
 
 ---
@@ -159,7 +159,7 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 
 ### Recording MP4 Video & Auto-Record (`IDLE → ARMED → RECORDING`)
 BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel dimensions) at **60 fps / 12 Mbps H.264 + 192 kbps AAC** using built-in WebCodecs MP4 muxing — HUD overlays and the corner waveform are never burned into your recording.
-1. **Manual Recording:** Click **REC MP4** to start and click again to stop & download `vizard-<timestamp>.mp4`.
+1. **Manual Recording:** Click **REC MP4** to start and click again to stop & download `vizardfm-<timestamp>.mp4`.
 2. **Audio-Triggered Auto-Record:**
    * Click **ARM AUTO-REC** (`IDLE → ARMED`).
    * On the exact frame incoming audio crosses your threshold (default `-45 dBFS`), BBS automatically starts recording (`RECORDING`) and turns FM-1 (B)'s `REC` LED **solid red**.
@@ -185,7 +185,7 @@ BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel di
 
 ## 5. Troubleshooting
 
-* **Can't reach `http://vizard.local`?** Hold `GLO` on FM-1 (B) to view the numeric IP address and scannable QR code. If your router is unavailable, FM-1 (B) automatically falls back to Wi-Fi hotspot **`Vizard`** at `http://192.168.4.1`.
+* **Can't reach `http://vizardfm.local`?** Hold `GLO` on FM-1 (B) to view the numeric IP address and scannable QR code. If your router is unavailable, FM-1 (B) automatically falls back to Wi-Fi hotspot **`VizardFM`** at `http://192.168.4.1`.
 * **WebMIDI or WebCodecs unavailable?** Use a Chromium-based browser (Chrome, Edge, Brave) for full WebMIDI SysEx + WebCodecs H.264/AAC MP4 recording. Safari/Firefox still support Wi-Fi WebSocket visuals and HUD control.
 * **Visuals feel slightly ahead or behind the speakers?** Hold **`EDIT` + turn `KNOB 2`** to dial in `0–250 ms` of Audio-to-Visual Sync Delay.
 * **No audio movement in Standalone Mode 1?** Check that FM-1 (A) is powered on and sending USB audio, and turn up the **`MASTER`** knob on FM-1 (B) above `50%`.

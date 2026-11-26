@@ -15,7 +15,7 @@
 int fm1_viz_main(void) {
     static fm1_viz_app_t s_app;
     if (!fm1_viz_app_init(&s_app, FM1_VIZ_HTTP_PORT, true)) {
-        hal_log("MAIN", "Failed to initialize Vizard firmware");
+        hal_log("MAIN", "Failed to initialize VizardFM firmware");
         return -1;
     }
     while (1) {
@@ -46,10 +46,10 @@ int main(int argc, char **argv) {
     hal_host_state()->next_input.master_pot = 128;
     static fm1_viz_app_t s_app;
     if (!fm1_viz_app_init(&s_app, port, true)) {
-        fprintf(stderr, "Failed to start Vizard host emulator on port %u\n", port);
+        fprintf(stderr, "Failed to start VizardFM host emulator on port %u\n", port);
         return 1;
     }
-    printf("Vizard Host Emulator running (mode=%d) — Ctrl-C to quit\n"
+    printf("VizardFM Host Emulator running (mode=%d) — Ctrl-C to quit\n"
            "  Split Bench (FM-1 + BBS): http://127.0.0.1:%u/bench\n"
            "  Virtual FM-1 Hardware:    http://127.0.0.1:%u/sim\n"
            "  BBS Web App:              http://127.0.0.1:%u/\n",
