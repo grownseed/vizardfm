@@ -54,8 +54,6 @@ def main() -> int:
     ap.add_argument("--out", default=str(OUT_DIR))
     ap.add_argument("--downloads-dir", default="", help="Directory containing built .fwsc/.bin/fm1_install.py")
     ap.add_argument("--version", default=os.environ.get("VIZARD_VERSION", ""), help="Firmware version tag (e.g. v1.0.0)")
-    ap.add_argument("--cf-analytics-token", default=os.environ.get("CF_ANALYTICS_TOKEN", ""),
-                    help="Optional Cloudflare Web Analytics beacon token")
     ap.add_argument("--preserve-from-url", default=os.environ.get("CF_SITE_URL", ""),
                     help="Preserve existing live downloads/ from deployed site if no local .fwsc is built")
     args = ap.parse_args()
@@ -71,18 +69,8 @@ def main() -> int:
     dl_dir = out / "downloads"
     dl_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. index.html (+ optional Cloudflare Web Analytics beacon) & flasher.js
-    index_html = (SITE_SRC / "index.html").read_text(encoding="utf-8")
-    token = args.cf_analytics_token.strip()
-    if token:
-        beacon = (
-            '<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
-            f'data-cf-beacon=\'{{"token": "{token}"}}\'></script>'
-        )
-    else:
-        beacon = ""
-    index_html = index_html.replace("<!--CF_ANALYTICS_SCRIPT-->", beacon)
-    (out / "index.html").write_text(index_html, encoding="utf-8")
+    # 1. index.html & flasher.js
+    shutil.copy2(SITE_SRC / "index.html", out / "index.html")
     shutil.copy2(SITE_SRC / "flasher.js", out / "flasher.js")
 
     # 2. Screenshots
@@ -183,7 +171,7 @@ def main() -> int:
 
     print(
         f"Built static site in {out}: {shot_count} screenshots, playground BBS, "
-        f"fwsc={'YES' if copied_fwsc else 'pending'}, analytics={'token' if token else 'dashboard/off'}"
+        f"fwsc={'YES' if copied_fwsc else 'pending'}"
     )
     return 0
 

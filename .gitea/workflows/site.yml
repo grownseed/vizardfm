@@ -24,7 +24,6 @@ jobs:
 
       - name: Build BBS & static website
         env:
-          CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
           CF_SITE_URL: ${{ vars.CF_SITE_URL }}
         run: |
           python3 scripts/pack_bbs.py
