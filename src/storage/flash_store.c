@@ -120,21 +120,26 @@ bool flash_store_snapshot_frame(uint8_t slot, const viz_frame_t *frame, const ch
     return flash_store_save_preset(&p);
 }
 
-/* Pre-populate empty flash slots 0..5 with curated Horizon World factory presets */
+/* Pre-populate empty flash slots 0..8 with curated Horizon World & Zenith World factory presets */
 void flash_store_seed_factory_presets(void) {
     static const struct {
         const char *name;
+        uint8_t scene_id;
         uint8_t palette_id;
         uint8_t params[8];
         uint8_t flags;
     } k_factory[VIZ_FACTORY_PRESETS] = {
-        /* K1:Main(0-9) K2:BG(0-9) K3:Land(0-8) K4:Sky(0-8) K5:Viz(0-8) K6:Speed K7:Opac K8:Theme(0-15) */
-        { "OUTRUN CRUISE",  0, {  38,  38,  42,  42, 100, 128, 216, 136 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "RAINY GROOVE",   0, {  64,  64,  71,  71,  42, 112, 216,  24 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "DIRTBIKE SNOW",  0, { 141, 141,  42, 156, 185, 144, 200,  40 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "NEON MOTORBIKE", 0, { 115, 115,  71, 128, 156, 168, 200, 200 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "CLOUD & DROPS",  0, { 192, 166, 156, 242, 242, 112, 208, 152 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "ALIEN BREAKBOT", 0, { 243, 218, 185, 185, 242, 128, 192, 232 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_LFO_DRIFT  },
+        /* Horizon World (0..5): K1:Main K2:BG K3:Land K4:Sky K5:Viz K6:Speed K7:Opac K8:Theme */
+        { "OUTRUN CRUISE",  VIZ_SCENE_HORIZON, 0, {  38,  38,  42,  42, 100, 128, 216, 136 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "RAINY GROOVE",   VIZ_SCENE_HORIZON, 0, {  64,  64,  71,  71,  42, 112, 216,  24 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "DIRTBIKE SNOW",  VIZ_SCENE_HORIZON, 0, { 141, 141,  42, 156, 185, 144, 200,  40 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "NEON MOTORBIKE", VIZ_SCENE_HORIZON, 0, { 115, 115,  71, 128, 156, 168, 200, 200 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "CLOUD & DROPS",  VIZ_SCENE_HORIZON, 0, { 192, 166, 156, 242, 242, 112, 208, 152 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "ALIEN BREAKBOT", VIZ_SCENE_HORIZON, 0, { 243, 218, 185, 185, 242, 128, 192, 232 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_LFO_DRIFT  },
+        /* Zenith World (6..8): K1:Main K2:BG K3:Tropo K4:Ground K5:Viz K6:Speed K7:Opac K8:Theme */
+        { "STARFIGHTER",    VIZ_SCENE_ZENITH,  0, {  42,  71, 156, 128,  99, 144, 216, 136 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "PIGGY CLOUDS",   VIZ_SCENE_ZENITH,  0, { 185, 185,  71,  71, 156, 112, 208, 152 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "MATRIX LIFE",    VIZ_SCENE_ZENITH,  0, { 213, 242, 128, 242, 242, 128, 200,   8 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
     };
 
     for (uint8_t i = 0; i < VIZ_FACTORY_PRESETS; i++) {
@@ -143,7 +148,7 @@ void flash_store_seed_factory_presets(void) {
         viz_user_preset_t p;
         memset(&p, 0, sizeof(p));
         p.slot_id    = i;
-        p.scene_id   = VIZ_SCENE_HORIZON;
+        p.scene_id   = k_factory[i].scene_id;
         p.palette_id = k_factory[i].palette_id;
         memcpy(p.params, k_factory[i].params, sizeof(p.params));
         p.flags      = k_factory[i].flags;

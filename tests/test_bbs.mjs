@@ -12,6 +12,9 @@ import {
 import {
   HORIZON_FACTORY_PRESETS, HORIZON_THEMES, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/scenes/horizon.js';
+import {
+  ZENITH_FACTORY_PRESETS, formatZenithParam, randomizeZenithParams,
+} from '../bbs/src/scenes/zenith.js';
 import { BUILTIN_PALETTES } from '../bbs/src/renderer.js';
 import { Fm1Transport, AutoBpmTracker } from '../bbs/src/io.js';
 
@@ -144,6 +147,41 @@ assert.equal(HORIZON_FACTORY_PRESETS.length, 6);
 const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 136], () => 0.42);
 assert.equal(rnd.length, 8);
 
+// 8b. Verify Zenith World top-down vertical scene layer mapping & presets
+assert.equal(formatZenithParam(0, 0), 'None');
+assert.equal(formatZenithParam(0, 42), 'Plane');
+assert.equal(formatZenithParam(0, 71), 'Helicopter');
+assert.equal(formatZenithParam(0, 99), 'UFO');
+assert.equal(formatZenithParam(0, 128), 'Phoenix');
+assert.equal(formatZenithParam(0, 156), 'Big Bee');
+assert.equal(formatZenithParam(0, 185), 'Flying Pig');
+assert.equal(formatZenithParam(0, 213), '3 Circles');
+assert.equal(formatZenithParam(0, 242), 'Groover');
+assert.equal(formatZenithParam(1, 0), 'None');
+assert.equal(formatZenithParam(1, 42), 'Monsters');
+assert.equal(formatZenithParam(1, 71), 'Alien Invaders');
+assert.equal(formatZenithParam(1, 185), 'Winged Sheep');
+assert.equal(formatZenithParam(1, 213), 'Flies');
+assert.equal(formatZenithParam(1, 242), 'Game of Life');
+assert.equal(formatZenithParam(2, 0), 'None');
+assert.equal(formatZenithParam(2, 42), 'Sparse Clouds');
+assert.equal(formatZenithParam(2, 156), 'Lasers');
+assert.equal(formatZenithParam(2, 185), 'Explosions');
+assert.equal(formatZenithParam(2, 242), 'Flying Leaves');
+assert.equal(formatZenithParam(3, 0), 'None');
+assert.equal(formatZenithParam(3, 42), 'Cityscape');
+assert.equal(formatZenithParam(3, 128), 'Giant Spaceship');
+assert.equal(formatZenithParam(3, 156), 'Army Vehicles');
+assert.equal(formatZenithParam(3, 213), 'Trippy Zig-Zags');
+assert.equal(formatZenithParam(3, 242), 'Matrix Text');
+assert.equal(formatZenithParam(4, 0), 'None');
+assert.equal(formatZenithParam(4, 99), 'Radar Sweep');
+assert.equal(formatZenithParam(4, 242), 'Energy Grid');
+assert.equal(formatZenithParam(7, 8), 'Phosphor Classic');
+assert.equal(ZENITH_FACTORY_PRESETS.length, 3);
+const zrnd = randomizeZenithParams([42, 71, 156, 128, 99, 144, 216, 136], () => 0.42);
+assert.equal(zrnd.length, 8);
+
 // 9. Verify WebMIDI control parsing (CC + SysEx + toggle dedup)
 const rxEvts = [];
 const tr = new Fm1Transport((e) => rxEvts.push(e), () => {});
@@ -194,7 +232,7 @@ assert.ok(gz.length > 2000 && gz.length < 96 * 1024, `Unexpected gzipped size: $
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
-assert.ok(html.includes('Horizon World') && html.includes('id="factory-presets-row"'), 'Missing Horizon World scene or factory presets in BBS');
+assert.ok(html.includes('Horizon World') && html.includes('Zenith World') && html.includes('id="factory-presets-row"'), 'Missing Horizon/Zenith World scenes or factory presets in BBS');
 assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"'), 'Missing universal Randomize buttons in BBS');
 assert.ok(html.includes('id="sel-rand-mode"') && html.includes('id="sel-rand-interval"'), 'Missing Auto-Randomize timer controls in BBS');
 // Regression guard: state.bands is a Uint8Array; calling .map() on it truncates 0..1 floats to integer 0!

@@ -19,6 +19,7 @@ SCENE_SRCS := \
 	src/viz/scenes/scene_lzx.c \
 	src/viz/scenes/scene_dx7.c \
 	src/viz/scenes/scene_horizon.c \
+	src/viz/scenes/scene_zenith.c \
 	src/viz/scenes/scene_preview.c
 
 COMMON_SRCS := \

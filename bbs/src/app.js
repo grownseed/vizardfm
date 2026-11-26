@@ -7,6 +7,8 @@ import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
 import { HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams } from './scenes/horizon.js';
+import { ZENITH_FACTORY_PRESETS, formatZenithParam, randomizeZenithParams } from './scenes/zenith.js';
+const ALL_FACTORY_PRESETS = [...HORIZON_FACTORY_PRESETS, ...ZENITH_FACTORY_PRESETS];
 import { AudioHub, Fm1Transport } from './io.js';
 import {
   Output, Mp4OutputFormat, CanvasSource, AudioSampleSource,
@@ -319,7 +321,9 @@ function buildPresetPayload() {
 }
 
 function formatKnobVal(pidx, val) {
-  return state.sceneId === 5 ? formatHorizonParam(pidx, val) : String(val);
+  if (state.sceneId === 5) return formatHorizonParam(pidx, val);
+  if (state.sceneId === 6) return formatZenithParam(pidx, val);
+  return String(val);
 }
 
 function loadFactoryPreset(preset, quiet = false) {
@@ -340,6 +344,10 @@ function randomizeCurrentOptions(quiet = false) {
     state.params = randomizeHorizonParams(state.params);
     controlDirtyMask |= 2;
     if (!quiet) showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(7, state.params[7])}`, 1400);
+  } else if (state.sceneId === 6) {
+    state.params = randomizeZenithParams(state.params);
+    controlDirtyMask |= 2;
+    if (!quiet) showToast(`Zenith: ${formatZenithParam(0, state.params[0])} / ${formatZenithParam(7, state.params[7])}`, 1400);
   } else {
     const n = 3 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
@@ -355,7 +363,7 @@ function randomizeCurrentOptions(quiet = false) {
 
 function randomizePresetOrScene(quiet = false) {
   // Strictly switch ONLY the active scene/preset (never mutate knobs or palette here)
-  const builtin = 6; // Scenes 0..5
+  const builtin = 7; // Scenes 0..6
   let next = Math.floor(Math.random() * builtin);
   if (next === state.sceneId) next = (next + 1) % builtin;
   state.sceneId = next;
@@ -451,8 +459,8 @@ function syncUiFromState() {
   for (let i = 0; i < SCENE_NAMES.length; i++) {
     const sk = $(`scene-key-${i}`);
     if (!sk) continue;
-    if (state.sceneBank === 1 && i < HORIZON_FACTORY_PRESETS.length) {
-      const fp = HORIZON_FACTORY_PRESETS[i];
+    if (state.sceneBank === 1 && i < ALL_FACTORY_PRESETS.length) {
+      const fp = ALL_FACTORY_PRESETS[i];
       sk.innerHTML = `${i + 1} ${fp.name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
       sk.title = `Bank 2 Preset ${i + 1}: ${fp.name} [${i + 1}]`;
       sk.classList.toggle('active', state.sceneId === fp.sceneId && state.params[0] === fp.params[0] && state.params[2] === fp.params[2] && state.params[3] === fp.params[3]);
@@ -530,16 +538,16 @@ function initUi() {
     b.title = `Scene ${i + 1}: ${name} [${i + 1}]`;
     b.innerHTML = `${i + 1} ${name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
     b.onclick = () => {
-      if (state.sceneBank === 1 && i < HORIZON_FACTORY_PRESETS.length) loadFactoryPreset(HORIZON_FACTORY_PRESETS[i]);
+      if (state.sceneBank === 1 && i < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[i]);
       else setScene(i);
     };
     sceneKeysRow.appendChild(b);
   });
 
-  // Horizon World Factory Presets quick buttons inside Preset Designer modal
+  // Horizon World & Zenith World Factory Presets quick buttons inside Preset Designer modal
   const fpRow = $('factory-presets-row');
   if (fpRow) {
-    HORIZON_FACTORY_PRESETS.forEach((fp) => {
+    ALL_FACTORY_PRESETS.forEach((fp) => {
       const b = document.createElement('button');
       b.className = 'step-btn';
       b.textContent = `${fp.slot + 1}. ${fp.name}`;
@@ -728,7 +736,7 @@ function initUi() {
   $('btn-shader-apply').onclick = () => {
     const ok = engine.compileCustomShader($('glsl-code').value);
     $('shader-err').textContent = ok ? 'Compiled OK — Streaming 60x60 preview to FM-1 (B)' : engine.glError;
-    if (ok) setScene(6);
+    if (ok) setScene(7);
   };
 
   $('btn-preset-open').onclick = () => $('modal-preset').classList.toggle('hidden');
@@ -826,7 +834,7 @@ function initUi() {
 
     if (k >= '1' && k <= String(SCENE_NAMES.length)) {
       const idx = Number(k) - 1;
-      if (state.sceneBank === 1 && idx < HORIZON_FACTORY_PRESETS.length) loadFactoryPreset(HORIZON_FACTORY_PRESETS[idx]);
+      if (state.sceneBank === 1 && idx < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[idx]);
       else setScene(idx);
     }
     else if (e.key === '[') { setScene(state.sceneId - 1); }
@@ -951,7 +959,7 @@ function frameLoop(nowMs) {
   controlDirtyMask = 0;
 
   // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active
-  if (state.sceneId === 6 && (nowMs - lastPreviewSentMs) >= 66) {
+  if (state.sceneId === 7 && (nowMs - lastPreviewSentMs) >= 66) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }

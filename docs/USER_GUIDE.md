@@ -36,7 +36,7 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 ### Encoders & Master Pot
 | Control | Action |
 | :--- | :--- |
-| **`PRESETS`** | Cycle active visual scene (`1–6` built-in + `7` BBS Custom Shader preview) |
+| **`PRESETS`** | Cycle active visual scene (`1–7` built-in + `8` BBS Custom Shader preview) |
 | **`ALGORITHM`** | Cycle color palette (`12` built-in including *Miami Sunset, Acid Rainbow, Electric Citrus, Vaporwave, Solar Flare, Bioluminescent, Sakura Pop* + user palettes) |
 | **`SELECT`** | Toggle between Knob Page 1 (`K1–K4`) and Knob Page 2 (`K5–K8`) |
 | **`KNOB 1–4`** | Adjust the 4 parameters on the active knob page |
@@ -95,7 +95,8 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **4** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
 | **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator wireframe waves | Ratio, Index, Tilt, Trails | Speed, Spread, Depth, Glow |
 | **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Theme |
-| **7** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
+| **7** | **Zenith World** | Composable 5-layer top-down vertical scrolling aerial world (`None` + 8 choices per layer) | Main, BG, Tropo, Ground | Visualizer, Speed, Opacity, Theme |
+| **8** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
 
 ### Horizon World Layers, Themes & Factory Presets
 Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-resolution in BBS with smooth crossfade transitions) includes a **`None`** option at the bottom of its knob plus every choice:
@@ -107,6 +108,16 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **16 Overall Color Themes** (*Phosphor Classic, Midnight Neon, Blue Hour, Afterglow, Arcade Dusk, Aurora, Deep Teal, Paper CRT, Miami Vice, Tropical Neon, Acid Candy, Synthwave Gold, Prism Pop, Cyber Citrus, Ultraviolet, Coral Reef*; `FX` toggles CRT scanlines).
 * **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle **`Off → Presets → Options → Both`**, or use the **Auto** mode and **Timer** (`2–16 bars` or `3s–30s`) dropdowns right in the BBS deck header. For instant one-shot randomization, press **`;`** (`EDIT + SEQ` / `Shift+B`) for **Rand Opts** or **`'`** (`EDIT + PLAY` / `Shift+Space`) for **Rand Preset**.
 * **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
+
+### Zenith World Layers, Special Actions & Factory Presets
+**Zenith World** (Scene 7) brings the same 5-layer composable retro-phosphor architecture to a **top-down vertical scrolling** perspective, running natively on FM-1 standalone and in full resolution in BBS:
+* **`K1` Main Character *(all with animated special actions)*:** `None` / **Plane** *(360° barrel roll + twin plasma lasers)* / **Helicopter** *(360° hover spin + rotor shockwaves)* / **UFO** *(concentric warp pulse + rim strobe)* / **Phoenix** *(solar wing-flare sunburst)* / **Big Bee** *(figure-8 waggle dance + pollen stars)* / **Flying Pig** *(winged pig turbo-flap spin + sparkles)* / **3 Circles** *(revolving orbs supernova slingshot + energy triangle)* / **Groover** *(flying arms-wide star-dive twist)*
+* **`K2` Background:** `None` / Monsters / Alien Invaders *(2-frame pixelated sprites)* / Birds / Planes / Small UFOs / Winged Sheep / Flies / Game of Life *(multi-phase Gliders, LWSS, Blinkers & Toads)*
+* **`K3` Troposphere:** `None` / Sparse Clouds / Dense Clouds / Bubbles / Speed Streaks *(vertical)* / Lasers *(multi-directional)* / Explosions / Wind Gusts / Flying Leaves
+* **`K4` Ground:** `None` / Cityscape / Mountains & Rivers / Trees / Giant Spaceship *(dreadnought top hull)* / Army Vehicles *(slowly moving tanks & APCs)* / Wavy Ocean / Trippy Zig-Zags *(90° right-angled)* / Matrix Text
+* **`K5` Vertical Visualizer:** `None` / Dual Side Bars / Vert Waveform / Radar Sweep / Topo Rings / Sonar Ripples / Warp Corridor / Spectrogram / Energy Grid
+* **`K6–K8`:** Scroll Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and the **16 Overall Color Themes**.
+* **Factory Presets (Bank 2 `OCT+` keys `7–9` & BBS Preset panel):** *Starfighter*, *Piggy Clouds*, and *Matrix Life* (pre-seeded into empty flash slots 6–8).
 
 ---
 
@@ -131,7 +142,7 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 
 | Shortcut | FM-1 Control | Action |
 | :--- | :--- | :--- |
-| **`1`–`6`** | Lower Keys | Instant hot-select Scenes `1–6` |
+| **`1`–`7`** | Lower Keys | Instant hot-select Scenes `1–7` |
 | **`[` / `]`** | `PRESETS` | Previous / Next Scene |
 | **`,` / `.`** | `ALGORITHM` | Previous / Next Color Palette |
 | **`P`** | `SELECT` | Toggle Knob Page `1` (`K1–K4`) / Page `2` (`K5–K8`) |
@@ -168,7 +179,7 @@ BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel di
   * `uniform float u_beat;` — onset pulse (`0.0–1.0`)
   * `uniform float u_bands[16];` — 16 frequency bands (`0.0–1.0`)
   * `uniform float u_knob1 .. u_knob8;` — live FM-1 (B) knobs (`0.0–1.0`)
-* While Scene 6 (`Custom GLSL Shader`) is active, BBS automatically downsamples your shader to a 60×60 16-color indexed preview and streams it onto FM-1 (B)'s 240×240 TFT.
+* While Scene 8 (`Custom GLSL Shader`) is active, BBS automatically downsamples your shader to a 60×60 16-color indexed preview and streams it onto FM-1 (B)'s 240×240 TFT.
 
 ---
 

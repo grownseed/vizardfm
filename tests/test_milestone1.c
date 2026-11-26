@@ -152,6 +152,24 @@ static void test_renderer_and_all_scenes(void) {
         }
     }
 
+    /* Test Zenith World across all layer choices (None + all 9 Main / BG / Tropo / Ground / Viz / 16 Themes) */
+    f.scene_id = VIZ_SCENE_ZENITH;
+    for (uint8_t opt = 0; opt < 16u; opt++) {
+        f.params[0] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[1] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[2] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[3] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[4] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
+        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u + 8u);
+        gfx_clear(r.framebuffer, 0);
+        viz_renderer_render_frame(&r, &f, 0, 160, 400 + opt * 16);
+        if (opt > 0u) {
+            uint32_t nz = 0;
+            for (int i = 0; i < VIZ_DISP_PIXELS; i++) if (r.framebuffer[i] != 0) nz++;
+            assert(nz > 500);
+        }
+    }
+
     /* Verify 4-way kaleidoscope symmetry */
     viz_frame_set_symmetry(&f, VIZ_SYM_4WAY);
     f.scene_id = 0;

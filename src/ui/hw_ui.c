@@ -36,8 +36,10 @@ static uint8_t hw_pick_bucket(hw_ui_t *ui, uint8_t count) {
 }
 
 static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
-    if (frame->scene_id == VIZ_SCENE_HORIZON) {
-        static const uint8_t k_counts[5] = { 10, 10, 9, 9, 9 };
+    if (frame->scene_id == VIZ_SCENE_HORIZON || frame->scene_id == VIZ_SCENE_ZENITH) {
+        static const uint8_t k_hor_counts[5] = { 10, 10, 9, 9, 9 };
+        static const uint8_t k_zen_counts[5] = {  9,  9, 9, 9, 9 };
+        const uint8_t *k_counts = (frame->scene_id == VIZ_SCENE_ZENITH) ? k_zen_counts : k_hor_counts;
         uint8_t n = (uint8_t)(1u + (hw_rand32(ui) % 4u));
         for (uint8_t i = 0; i < n; i++) {
             uint8_t k = (uint8_t)(hw_rand32(ui) % 5u);

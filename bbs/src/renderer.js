@@ -8,6 +8,7 @@ import { drawAtari } from './scenes/atari.js';
 import { drawLzx } from './scenes/lzx.js';
 import { drawDx7 } from './scenes/dx7.js';
 import { HorizonWorldEngine } from './scenes/horizon.js';
+import { ZenithWorldEngine } from './scenes/zenith.js';
 
 export const BUILTIN_PALETTES = [
   { name: 'DX7 Teal/Olive', stops: [[10, 14, 12], [22, 52, 46], [36, 128, 114], [134, 166, 92], [230, 240, 195]] },
@@ -31,6 +32,7 @@ export const SCENE_NAMES = [
   'LZX Rasterizer',
   'DX7 Wireframe',
   'Horizon World',
+  'Zenith World',
   'Custom GLSL Shader',
 ];
 
@@ -41,6 +43,7 @@ export const SCENE_PARAM_LABELS = [
   ['Warp', 'Lines', 'Poster', 'Key', 'Feedback', 'Scroll', 'Freq', 'Sync'],
   ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Spread', 'Depth', 'Glow'],
   ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Theme'],
+  ['Main', 'BG', 'Tropo', 'Ground', 'Visualizer', 'Speed', 'Opacity', 'Theme'],
   ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
 ];
 
@@ -121,6 +124,7 @@ export class VizEngine {
     this.lfoPhase = 0;
     this.smearReady = false;
     this.horizon = new HorizonWorldEngine();
+    this.zenith = new ZenithWorldEngine();
     this.customGlsl = DEFAULT_CUSTOM_GLSL;
     if (this.gl) this.compileCustomShader(this.customGlsl);
     this.resize();
@@ -209,11 +213,13 @@ export class VizEngine {
     const trails = !!(state.flags & VIZ_FLAG.FX_TRAILS) || !!(state.stingers & (1 << 11));
 
     const palCss = (t, a = 1) => paletteToCss(pal, t, a);
-    if (state.sceneId === 6 && this.gl && this.glProg) {
+    if (state.sceneId === 7 && this.gl && this.glProg) {
       this.renderCustomGlsl(bands, rms, beat, params, timeSec);
       ctx.drawImage(this.glCanvas, 0, 0, W, H);
     } else if (state.sceneId === 5) {
       this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec);
+    } else if (state.sceneId === 6) {
+      this.zenith.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec);
     } else {
       // Background fade / trails
       if (trails) {

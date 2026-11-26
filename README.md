@@ -10,10 +10,11 @@ Plug a synth, groovebox, second FM-1, or computer audio into Vizard and every kn
 
 ## What Vizard Does
 
-### 6 Built-in Visual Engines + Custom GLSL Shaders
+### 7 Built-in Visual Engines + Custom GLSL Shaders
 Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at full 1080p/4K resolution in the BBS web app:
 
 - **Horizon World** — A composable 5-layer retro-phosphor parallax world where each knob picks an independent layer (including `None`) across **Main Characters** with signature animated special actions *(Muscle Car, Groover, Cowboy, Motorbike, Dirt Bike wheelies, Penny-Farthing tumbles, Cloud Rider lightning, Capybara belly rubs, Breakdancing Robot)*, **Backgrounds** *(Trees, Street Life, Wild Animals, Morphing Shapes, Singing Choir, Bird Flocks, Bunnies, Traffic, Ball Toss)*, **Landscapes** *(Mountains, Midnight City, Beach & Ocean, Psychedelic Terrain, Cloud Sea, Giant Robots, Giant Faces, Morphing Blobs)*, **Skies** *(Sun & Clouds, Rainy Night, Deep Space, Fireworks, Snow, Alien Mothership, Tornado Eye, Bubbles)*, and **Audio Visualizers** *(Spectrum Bars, Waveform, 3D Mesh, Vectorscope, Radial Halo, Frequency Tunnel, Waterfall, Liquid Mesh)* — plus **16 color themes** and **6 factory presets**.
+- **Zenith World** — A composable 5-layer **top-down vertical scrolling** aerial world (`None` + 8 choices per layer) featuring **Main Characters** with animated special actions *(Plane barrel-roll lasers, Helicopter spin shockwaves, UFO warp rings, Phoenix solar flare, Big Bee waggle dance, Flying Pig turbo-flap, Revolving 3 Circles slingshot, arms-wide Groover star-dive)*, **Backgrounds** *(Monsters, pixelated Alien Invaders, Birds, Planes, Small UFOs, Winged Sheep, Flies, Conway's Game of Life creatures)*, **Troposphere** *(Sparse/Dense Clouds, Bubbles, vertical Speed Streaks, multi-directional Lasers, Explosions, Wind Gusts, Flying Leaves)*, **Ground** *(Cityscape, Mountains/Rivers/Lakes, Trees, Giant Spaceship top hull, Army Vehicles, Wavy Ocean, right-angled Trippy Zig-Zags, Matrix Text)*, and **8 vertical/top-down Audio Visualizers** — plus **16 color themes** and **3 factory presets**.
 - **EYESY Orbit** — Procedural audio-reactive geometric orbits with zoom-feedback trails.
 - **Tek P31 Scope** — Phosphor Lissajous X–Y oscilloscope with persistence, FM modulation, and graticule.
 - **Atari C240** — Symmetrical pulsing concentric diamonds and orbiting satellites inspired by vintage video music hardware.
