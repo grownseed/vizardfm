@@ -7,10 +7,32 @@ import { drawScope } from './scenes/scope.js';
 import { drawAtari } from './scenes/atari.js';
 import { drawLzx } from './scenes/lzx.js';
 import { drawDx7 } from './scenes/dx7.js';
-import { HorizonWorldEngine, HORIZON_PHOSPHOR, HORIZON_THEMES } from './scenes/horizon.js';
+import { HorizonWorldEngine } from './scenes/horizon.js';
 import { ZenithWorldEngine } from './scenes/zenith.js';
 
-const hexToRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const PH_RGB = [
+  [165, 241, 210], // 0: Mint phosphor
+  [129, 201, 207], // 1: Ice blue
+  [255, 101, 149], // 2: Hot pink
+  [246, 201, 120], // 3: Amber terminal
+  [179, 160, 238], // 4: Violet haze
+  [224, 229, 221], // 5: Paper white
+  [255,  61, 127], // 6: Neon coral
+  [  0, 240, 255], // 7: Electric cyan
+  [200, 255,  46], // 8: Acid lime
+  [255, 138,  43], // 9: Tangerine flare
+  [255, 216,  59], // 10: Solar yellow
+  [217, 102, 255], // 11: Hyper magenta
+];
+const mkWorldPal = (name, bd, main, bg, mid, viz, far) => {
+  const b0 = bd[0], b2 = bd[bd.length - 1];
+  const b1 = bd.length >= 3 ? bd[1] : (bd.length === 2 ? [(b0[0] + b2[0]) >> 1, (b0[1] + b2[1]) >> 1, (b0[2] + b2[2]) >> 1] : b0);
+  return {
+    name,
+    stops: [b0, PH_RGB[far], PH_RGB[mid], PH_RGB[bg], PH_RGB[main]],
+    world: { bd: [b0, b1, b2], far: PH_RGB[far], mid: PH_RGB[mid], bg: PH_RGB[bg], viz: PH_RGB[viz], main: PH_RGB[main] },
+  };
+};
 
 export const BUILTIN_PALETTES = [
   { name: 'DX7 Teal/Olive', stops: [[10, 14, 12], [22, 52, 46], [36, 128, 114], [134, 166, 92], [230, 240, 195]] },
@@ -25,17 +47,22 @@ export const BUILTIN_PALETTES = [
   { name: 'Solar Flare', stops: [[16, 4, 8], [150, 18, 28], [255, 86, 16], [255, 212, 48], [255, 252, 224]] },
   { name: 'Bioluminescent', stops: [[4, 10, 24], [18, 74, 178], [18, 214, 220], [122, 255, 156], [238, 255, 250]] },
   { name: 'Sakura Pop', stops: [[24, 8, 28], [204, 48, 128], [255, 138, 188], [146, 242, 216], [255, 246, 250]] },
-  ...HORIZON_THEMES.map((th) => ({
-    name: th.name,
-    worldTheme: th,
-    stops: [
-      hexToRgb(th.bd[0]),
-      hexToRgb(HORIZON_PHOSPHOR[th.c.sky]),
-      hexToRgb(HORIZON_PHOSPHOR[th.c.land]),
-      hexToRgb(HORIZON_PHOSPHOR[th.c.bg]),
-      hexToRgb(HORIZON_PHOSPHOR[th.c.main]),
-    ],
-  })),
+  mkWorldPal('Phosphor Classic', [[0, 0, 0]],                           0,  3,  1,  5,  2),
+  mkWorldPal('Midnight Neon',    [[8, 11, 18]],                         2,  4,  1,  0,  3),
+  mkWorldPal('Blue Hour',        [[16, 44, 70], [23, 61, 72], [8, 11, 18]],   1,  5,  0,  1,  3),
+  mkWorldPal('Afterglow',        [[53, 20, 36], [105, 46, 40], [22, 16, 26]], 3,  2,  4,  5,  3),
+  mkWorldPal('Arcade Dusk',      [[39, 27, 60], [32, 57, 76], [11, 21, 24]],  2,  1,  4,  3,  2),
+  mkWorldPal('Aurora',           [[7, 48, 44], [21, 76, 73], [16, 30, 43]],   0,  1,  0,  5,  4),
+  mkWorldPal('Deep Teal',        [[9, 35, 41]],                         0,  5,  1,  0,  3),
+  mkWorldPal('Paper CRT',        [[0, 0, 0]],                           5,  5,  1,  5,  5),
+  mkWorldPal('Miami Vice',       [[44, 11, 58], [110, 22, 80], [18, 26, 48]], 6,  7, 11, 10,  9),
+  mkWorldPal('Tropical Neon',    [[7, 46, 58], [16, 84, 86], [10, 28, 42]],   8,  6,  7, 10,  9),
+  mkWorldPal('Acid Candy',       [[34, 8, 54], [74, 18, 82], [16, 20, 42]],   8, 11,  7,  6, 10),
+  mkWorldPal('Synthwave Gold',   [[42, 10, 36], [110, 32, 40], [20, 12, 30]], 10, 9,  6,  7, 11),
+  mkWorldPal('Prism Pop',        [[20, 16, 56], [36, 44, 92], [14, 20, 36]],  7, 10,  6,  8, 11),
+  mkWorldPal('Cyber Citrus',     [[10, 36, 28], [24, 66, 40], [9, 20, 24]],   8, 10,  9,  7,  6),
+  mkWorldPal('Ultraviolet',      [[24, 6, 56], [62, 18, 104], [12, 8, 32]],  11,  7,  6,  8, 10),
+  mkWorldPal('Coral Reef',       [[10, 44, 68], [22, 82, 96], [28, 24, 48]],  9,  6,  7,  8, 10),
 ];
 
 export const SCENE_NAMES = [
@@ -128,26 +155,13 @@ const lerpRgb = (a, b, t) => [
 ];
 
 function buildWorldRgb(pal) {
-  const th = pal.worldTheme;
-  if (th) {
-    const bd0 = hexToRgb(th.bd[0]);
-    const bd1 = th.bd.length >= 3 ? hexToRgb(th.bd[1]) : (th.bd.length === 2 ? lerpRgb(bd0, hexToRgb(th.bd[1]), 0.5) : bd0);
-    const bd2 = hexToRgb(th.bd[th.bd.length - 1]);
-    return {
-      bd: [bd0, bd1, bd2],
-      far:  hexToRgb(HORIZON_PHOSPHOR[th.c.sky]),
-      mid:  hexToRgb(HORIZON_PHOSPHOR[th.c.land]),
-      bg:   hexToRgb(HORIZON_PHOSPHOR[th.c.bg]),
-      viz:  hexToRgb(HORIZON_PHOSPHOR[th.c.viz]),
-      main: hexToRgb(HORIZON_PHOSPHOR[th.c.main]),
-    };
-  }
+  if (pal.world) return pal.world;
   return {
     bd: [samplePaletteRGB(pal, 0.08), samplePaletteRGB(pal, 0.04), samplePaletteRGB(pal, 0.0)],
-    far:  samplePaletteRGB(pal, 0.45),
-    mid:  samplePaletteRGB(pal, 0.68),
-    bg:   samplePaletteRGB(pal, 0.80),
-    viz:  samplePaletteRGB(pal, 0.87),
+    far: samplePaletteRGB(pal, 0.45),
+    mid: samplePaletteRGB(pal, 0.68),
+    bg: samplePaletteRGB(pal, 0.80),
+    viz: samplePaletteRGB(pal, 0.87),
     main: samplePaletteRGB(pal, 0.98),
   };
 }
@@ -171,7 +185,7 @@ export class VizEngine {
     this.pvCanvas.width = 60;
     this.pvCanvas.height = 60;
     this.pvCtx = this.pvCanvas.getContext('2d', { willReadFrequently: true });
-    this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, worldTheme: p.worldTheme || null, stops: p.stops.map((c) => [...c]) }));
+    this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, world: p.world || null, stops: p.stops.map((c) => [...c]) }));
     this.palTargetIdx = -1;
     this.palFadeT = 1;
     this.palLastSec = 0;
@@ -277,11 +291,11 @@ export class VizEngine {
       const s = this.palFadeT * this.palFadeT * (3 - 2 * this.palFadeT);
       this.palCurStops = targetPal.stops.map((c, i) => lerpRgb(this.palFromStops[i] || c, c, s));
       this.palCurWorld = {
-        bd:   targetWorld.bd.map((c, i) => lerpRgb(this.palFromWorld.bd[i], c, s)),
-        far:  lerpRgb(this.palFromWorld.far,  targetWorld.far,  s),
-        mid:  lerpRgb(this.palFromWorld.mid,  targetWorld.mid,  s),
-        bg:   lerpRgb(this.palFromWorld.bg,   targetWorld.bg,   s),
-        viz:  lerpRgb(this.palFromWorld.viz,  targetWorld.viz,  s),
+        bd: targetWorld.bd.map((c, i) => lerpRgb(this.palFromWorld.bd[i], c, s)),
+        far: lerpRgb(this.palFromWorld.far, targetWorld.far, s),
+        mid: lerpRgb(this.palFromWorld.mid, targetWorld.mid, s),
+        bg: lerpRgb(this.palFromWorld.bg, targetWorld.bg, s),
+        viz: lerpRgb(this.palFromWorld.viz, targetWorld.viz, s),
         main: lerpRgb(this.palFromWorld.main, targetWorld.main, s),
       };
     } else {
@@ -290,14 +304,13 @@ export class VizEngine {
     }
     const pal = {
       name: targetPal.name,
-      worldTheme: targetPal.worldTheme,
       stops: this.palCurStops,
       worldCss: {
-        bd:   this.palCurWorld.bd.map(rgbCss),
-        far:  rgbCss(this.palCurWorld.far),
-        mid:  rgbCss(this.palCurWorld.mid),
-        bg:   rgbCss(this.palCurWorld.bg),
-        viz:  rgbCss(this.palCurWorld.viz),
+        bd: this.palCurWorld.bd.map(rgbCss),
+        far: rgbCss(this.palCurWorld.far),
+        mid: rgbCss(this.palCurWorld.mid),
+        bg: rgbCss(this.palCurWorld.bg),
+        viz: rgbCss(this.palCurWorld.viz),
         main: rgbCss(this.palCurWorld.main),
       },
     };

@@ -1,43 +1,8 @@
 // Composable 5-Layer Retro-Phosphor Parallax World ("Horizon World")
-// Synced with updated ../fmviz: left-balanced framing (character 0.42W, celestial 0.28W),
-// diversified & densified sky/landscape/background layers, 16 cohesive + colorful themes,
-// 7 visualizers + None (using real waveform/FFT), smooth layer crossfades, zero dependencies.
+// Left-balanced framing (character 0.42W, celestial 0.28W), diversified sky/landscape/background
+// layers, 8 audio visualizers + None, Camera Zoom (50%..200%), smooth layer & palette crossfades.
 
 import { VIZ_FLAG } from '../protocol.js';
-
-export const HORIZON_PHOSPHOR = [
-  '#a5f1d2', // 0: Mint phosphor
-  '#81c9cf', // 1: Ice blue
-  '#ff6595', // 2: Hot pink
-  '#f6c978', // 3: Amber terminal
-  '#b3a0ee', // 4: Violet haze
-  '#e0e5dd', // 5: Paper white
-  '#ff3d7f', // 6: Neon coral
-  '#00f0ff', // 7: Electric cyan
-  '#c8ff2e', // 8: Acid lime
-  '#ff8a2b', // 9: Tangerine flare
-  '#ffd83b', // 10: Solar yellow
-  '#d966ff', // 11: Hyper magenta
-];
-
-export const HORIZON_THEMES = [
-  { name: 'Phosphor Classic', bd: ['#000000'],                        c: { main: 0,  bg: 3,  land: 1,  viz: 5,  sky: 2 } },
-  { name: 'Midnight Neon',    bd: ['#080b12'],                        c: { main: 2,  bg: 4,  land: 1,  viz: 0,  sky: 3 } },
-  { name: 'Blue Hour',        bd: ['#102c46', '#173d48', '#080b12'],  c: { main: 1,  bg: 5,  land: 0,  viz: 1,  sky: 3 } },
-  { name: 'Afterglow',        bd: ['#351424', '#692e28', '#16101a'],  c: { main: 3,  bg: 2,  land: 4,  viz: 5,  sky: 3 } },
-  { name: 'Arcade Dusk',      bd: ['#271b3c', '#20394c', '#0b1518'],  c: { main: 2,  bg: 1,  land: 4,  viz: 3,  sky: 2 } },
-  { name: 'Aurora',           bd: ['#07302c', '#154c49', '#101e2b'],  c: { main: 0,  bg: 1,  land: 0,  viz: 5,  sky: 4 } },
-  { name: 'Deep Teal',        bd: ['#092329'],                        c: { main: 0,  bg: 5,  land: 1,  viz: 0,  sky: 3 } },
-  { name: 'Paper CRT',        bd: ['#000000'],                        c: { main: 5,  bg: 5,  land: 1,  viz: 5,  sky: 5 } },
-  { name: 'Miami Vice',       bd: ['#2c0b3a', '#6e1650', '#121a30'],  c: { main: 6,  bg: 7,  land: 11, viz: 10, sky: 9 } },
-  { name: 'Tropical Neon',    bd: ['#072e3a', '#105456', '#0a1c2a'],  c: { main: 8,  bg: 6,  land: 7,  viz: 10, sky: 9 } },
-  { name: 'Acid Candy',       bd: ['#220836', '#4a1252', '#10142a'],  c: { main: 8,  bg: 11, land: 7,  viz: 6,  sky: 10 } },
-  { name: 'Synthwave Gold',   bd: ['#2a0a24', '#6e2028', '#140c1e'],  c: { main: 10, bg: 9,  land: 6,  viz: 7,  sky: 11 } },
-  { name: 'Prism Pop',        bd: ['#141038', '#242c5c', '#0e1424'],  c: { main: 7,  bg: 10, land: 6,  viz: 8,  sky: 11 } },
-  { name: 'Cyber Citrus',     bd: ['#0a241c', '#184228', '#091418'],  c: { main: 8,  bg: 10, land: 9,  viz: 7,  sky: 6 } },
-  { name: 'Ultraviolet',      bd: ['#180638', '#3e1268', '#0c0820'],  c: { main: 11, bg: 7,  land: 6,  viz: 8,  sky: 10 } },
-  { name: 'Coral Reef',       bd: ['#0a2c44', '#165260', '#1c1830'],  c: { main: 9,  bg: 6,  land: 7,  viz: 8,  sky: 10 } },
-];
 
 export const HORIZON_MAIN_NAMES = ['None', 'Muscle Car', 'Groover', 'Cowboy', 'Motorbike', 'Dirt Bike', 'Penny-Farthing', 'Cloud Rider', 'Capybara', 'Robot'];
 export const HORIZON_BG_NAMES   = ['None', 'Trees', 'Street Life', 'Animals', 'Shapes', 'Singing Choir', 'Bird Flocks', 'Bunnies', 'Traffic', 'Ball Toss'];
@@ -157,7 +122,6 @@ export class HorizonWorldEngine {
     const speedPct = 25 + (rawParams[5] / 255) * 175;
     const landOpacity = Math.round((rawParams[6] / 255) * 100);
     const zoom = worldZoomPct(rawParams[7] ?? 128) / 100;
-    const theme = pal?.worldTheme || null;
     const bpm = state.bpm || 120;
     const gain = (state.masterGain ?? 128) / 128;
 
@@ -206,19 +170,13 @@ export class HorizonWorldEngine {
       land: wcss.mid,
       bg:   wcss.bg,
       main: wcss.main,
-    } : (theme ? {
-      sky:  HORIZON_PHOSPHOR[theme.c.sky],
-      viz:  HORIZON_PHOSPHOR[theme.c.viz],
-      land: HORIZON_PHOSPHOR[theme.c.land],
-      bg:   HORIZON_PHOSPHOR[theme.c.bg],
-      main: HORIZON_PHOSPHOR[theme.c.main],
     } : {
       sky:  palCss(0.45),
       viz:  palCss(0.88),
       land: palCss(0.68),
       bg:   palCss(0.80),
       main: palCss(0.98),
-    });
+    };
 
     const baseScale = H / 900;
     const zScale = baseScale * zoom;
@@ -232,8 +190,8 @@ export class HorizonWorldEngine {
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
-    // 0. Full-Viewport Palette/Theme Backdrop (always edge-to-edge & smoothly crossfaded)
-    const bdStops = wcss ? wcss.bd : (theme ? theme.bd : [palCss(0.08), palCss(0.0)]);
+    // 0. Full-Viewport Palette Backdrop (always edge-to-edge & smoothly crossfaded)
+    const bdStops = wcss ? wcss.bd : [palCss(0.08), palCss(0.0)];
     if (bdStops.length === 1) {
       ctx.fillStyle = bdStops[0];
     } else {

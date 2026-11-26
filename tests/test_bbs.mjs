@@ -10,7 +10,7 @@ import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
 } from '../bbs/src/mediabunny.js';
 import {
-  HORIZON_FACTORY_PRESETS, HORIZON_THEMES, formatHorizonParam, randomizeHorizonParams,
+  HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/scenes/horizon.js';
 import {
   ZENITH_FACTORY_PRESETS, formatZenithParam, randomizeZenithParams,
@@ -141,7 +141,6 @@ assert.equal(formatHorizonParam(4, 242), 'Liquid Mesh');
 assert.equal(formatHorizonParam(7, 0), '50%');
 assert.equal(formatHorizonParam(7, 128), '100%');
 assert.equal(formatHorizonParam(7, 255), '200%');
-assert.equal(HORIZON_THEMES.length, 16);
 assert.equal(BUILTIN_PALETTES.length, 28);
 assert.equal(BUILTIN_PALETTES[12].name, 'Phosphor Classic');
 assert.equal(BUILTIN_PALETTES[20].name, 'Miami Vice');

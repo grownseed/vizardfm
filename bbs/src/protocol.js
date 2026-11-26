@@ -56,10 +56,6 @@ export function packRgb565(r, g, b) {
   return ((r & 0xf8) << 8) | ((g & 0xfc) << 3) | ((b & 0xf8) >> 3);
 }
 
-export function unpackRgb565(c) {
-  return [((c >> 11) & 0x1f) * 255 / 31 | 0, ((c >> 5) & 0x3f) * 255 / 63 | 0, (c & 0x1f) * 255 / 31 | 0];
-}
-
 // Pack 48-byte viz_telemetry_pkt_t matching C struct layout byte-for-byte
 export function packTelemetry(seq, state, recState, audioDb, bpm, controlMask = 0) {
   const buf = new Uint8Array(48);

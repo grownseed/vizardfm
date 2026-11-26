@@ -73,7 +73,7 @@ typedef enum {
     VIZ_AUTO_OFF             = 0, /* Manual control */
     VIZ_AUTO_PRESETS         = 1, /* Bit 0: Randomly switch scenes / presets */
     VIZ_AUTO_OPTIONS         = 2, /* Bit 1: Randomly mutate options within active scene */
-    VIZ_AUTO_BOTH            = 3, /* Presets + Options */
+    VIZ_AUTO_PRESETS_OPTIONS = 3, /* Presets + Options */
     VIZ_AUTO_COLORS          = 4, /* Bit 2: Randomly switch color palette (ALGO) */
     VIZ_AUTO_PRESETS_COLORS  = 5, /* Presets + Colors */
     VIZ_AUTO_OPTIONS_COLORS  = 6, /* Options + Colors */
@@ -88,7 +88,7 @@ typedef struct {
     uint8_t auto_cycle_bars;    /* 1..32 bars */
     uint8_t master_gain;        /* 0..255 maps to 0%..200% */
     uint8_t preferred_mode;     /* 0=Auto, 1=USB Host, 2=STA, 3=SoftAP */
-    uint8_t auto_rand_mode;     /* viz_auto_rand_mode_t: 0=Off, 1=Presets, 2=Options, 3=Both */
+    uint8_t auto_rand_mode;     /* viz_auto_rand_mode_t: 0..7 bitmask (Presets|Options|Colors) */
 } viz_global_cfg_t;
 
 /* Indexed-color preview buffer for custom browser shaders (60x60 or 80x80) */

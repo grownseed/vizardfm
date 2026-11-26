@@ -1,9 +1,9 @@
 // Scene 6: Zenith World — Composable 5-Layer Top-Down Vertical Scrolling Aerial World
-// Mirrors src/viz/scenes/scene_zenith.c with full 1080p/4K crisp phosphor vector art,
-// smooth layer crossfades, per-character special actions, and 16 cohesive color themes.
+// Mirrors src/viz/scenes/scene_zenith.c with 1080p/4K phosphor vector art, Camera Zoom,
+// smooth layer & palette crossfades, and per-character special actions.
 
 import { VIZ_FLAG } from '../protocol.js';
-import { HORIZON_PHOSPHOR, worldZoomPct } from './horizon.js';
+import { worldZoomPct } from './horizon.js';
 
 export const ZENITH_MAIN_NAMES = [
   'None', 'Plane', 'Helicopter', 'UFO', 'Phoenix', 'Big Bee', 'Flying Pig', '3 Circles', 'Groover',
@@ -22,9 +22,9 @@ export const ZENITH_VIZ_NAMES = [
 ];
 
 export const ZENITH_FACTORY_PRESETS = [
-  { slot: 6, name: 'Starfighter',  sceneId: 6, paletteId: 20, params: [42,  71, 156, 128,  99, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 7, name: 'Piggy Clouds', sceneId: 6, paletteId: 21, params: [185, 185, 71,  71, 156, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 8, name: 'Matrix Life',  sceneId: 6, paletteId: 12, params: [213, 242, 128, 242, 242, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 6, name: 'Starfighter', sceneId: 6, paletteId: 20, params: [42, 71, 156, 128, 99, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 7, name: 'Piggy Clouds', sceneId: 6, paletteId: 21, params: [185, 185, 71, 71, 156, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 8, name: 'Matrix Life', sceneId: 6, paletteId: 12, params: [213, 242, 128, 242, 242, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
 ];
 
 export function formatZenithParam(idx, rawVal) {
@@ -76,13 +76,13 @@ const INVADER_SPRITES = [
 // Classic Conway's Game of Life patterns (multi-phase)
 const GOL_PATTERNS = [
   // Glider (4 phases)
-  [[[1,0],[2,1],[0,2],[1,2],[2,2]], [[0,1],[2,1],[1,2],[2,2],[1,3]], [[2,1],[0,2],[2,2],[1,3],[2,3]], [[1,1],[2,2],[3,2],[1,3],[2,3]]],
+  [[[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]], [[0, 1], [2, 1], [1, 2], [2, 2], [1, 3]], [[2, 1], [0, 2], [2, 2], [1, 3], [2, 3]], [[1, 1], [2, 2], [3, 2], [1, 3], [2, 3]]],
   // LWSS spaceship (2 phases)
-  [[[1,0],[4,0],[0,1],[0,2],[4,2],[0,3],[1,3],[2,3],[3,3]], [[0,0],[1,0],[2,0],[3,0],[0,1],[4,1],[0,2],[1,3],[4,3]]],
+  [[[1, 0], [4, 0], [0, 1], [0, 2], [4, 2], [0, 3], [1, 3], [2, 3], [3, 3]], [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [4, 1], [0, 2], [1, 3], [4, 3]]],
   // Blinker / Cross oscillator (2 phases)
-  [[[1,0],[1,1],[1,2]], [[0,1],[1,1],[2,1]]],
+  [[[1, 0], [1, 1], [1, 2]], [[0, 1], [1, 1], [2, 1]]],
   // Toad oscillator (2 phases)
-  [[[1,1],[2,1],[3,1],[0,2],[1,2],[2,2]], [[2,0],[0,1],[3,1],[0,2],[3,2],[1,3]]],
+  [[[1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2]], [[2, 0], [0, 1], [3, 1], [0, 2], [3, 2], [1, 3]]],
 ];
 
 const MATRIX_GLYPHS = '0123456789ABCDEFZVX<>+=-:*';
@@ -166,16 +166,15 @@ export class ZenithWorldEngine {
     this.lastTimeSec = timeSec;
 
     const opts = {
-      main:   Math.min(ZENITH_MAIN_NAMES.length - 1,   (rawParams[0] * ZENITH_MAIN_NAMES.length) >> 8),
-      bg:     Math.min(ZENITH_BG_NAMES.length - 1,     (rawParams[1] * ZENITH_BG_NAMES.length) >> 8),
-      tropo:  Math.min(ZENITH_TROPO_NAMES.length - 1,  (rawParams[2] * ZENITH_TROPO_NAMES.length) >> 8),
+      main: Math.min(ZENITH_MAIN_NAMES.length - 1, (rawParams[0] * ZENITH_MAIN_NAMES.length) >> 8),
+      bg: Math.min(ZENITH_BG_NAMES.length - 1, (rawParams[1] * ZENITH_BG_NAMES.length) >> 8),
+      tropo: Math.min(ZENITH_TROPO_NAMES.length - 1, (rawParams[2] * ZENITH_TROPO_NAMES.length) >> 8),
       ground: Math.min(ZENITH_GROUND_NAMES.length - 1, (rawParams[3] * ZENITH_GROUND_NAMES.length) >> 8),
-      viz:    Math.min(ZENITH_VIZ_NAMES.length - 1,    (rawParams[4] * ZENITH_VIZ_NAMES.length) >> 8),
+      viz: Math.min(ZENITH_VIZ_NAMES.length - 1, (rawParams[4] * ZENITH_VIZ_NAMES.length) >> 8),
     };
     const speedPct = 25 + (rawParams[5] / 255) * 175;
     const atmoOpacity = rawParams[6] / 255;
     const zoom = worldZoomPct(rawParams[7] ?? 128) / 100;
-    const theme = pal?.worldTheme || null;
     const bpm = state.bpm || 120;
     const gain = (state.masterGain ?? 128) / 128;
 
@@ -206,9 +205,9 @@ export class ZenithWorldEngine {
     const avg = (a, b) => { let s = 0; for (let i = a; i <= b; i++) s += bands[i]; return s / (b - a + 1); };
     const targets = {
       ground: avg(0, 2),
-      tropo:  avg(3, 5),
-      bg:     avg(6, 9),
-      main:   Math.min(1, avg(10, 15) + ((state.flags & VIZ_FLAG.BEAT_PUNCH) ? beat * 0.35 : 0)),
+      tropo: avg(3, 5),
+      bg: avg(6, 9),
+      main: Math.min(1, avg(10, 15) + ((state.flags & VIZ_FLAG.BEAT_PUNCH) ? beat * 0.35 : 0)),
     };
     const k = Math.min(1, dt * 15);
     for (const key of ['ground', 'tropo', 'bg', 'main']) {
@@ -218,23 +217,17 @@ export class ZenithWorldEngine {
     const wcss = pal?.worldCss || null;
     const cols = wcss ? {
       ground: wcss.far,
-      viz:    wcss.viz,
-      tropo:  wcss.mid,
-      bg:     wcss.bg,
-      main:   wcss.main,
-    } : (theme ? {
-      ground: HORIZON_PHOSPHOR[theme.c.sky],
-      viz:    HORIZON_PHOSPHOR[theme.c.viz],
-      tropo:  HORIZON_PHOSPHOR[theme.c.land],
-      bg:     HORIZON_PHOSPHOR[theme.c.bg],
-      main:   HORIZON_PHOSPHOR[theme.c.main],
+      viz: wcss.viz,
+      tropo: wcss.mid,
+      bg: wcss.bg,
+      main: wcss.main,
     } : {
       ground: palCss(0.45),
-      viz:    palCss(0.86),
-      tropo:  palCss(0.68),
-      bg:     palCss(0.80),
-      main:   palCss(0.98),
-    });
+      viz: palCss(0.86),
+      tropo: palCss(0.68),
+      bg: palCss(0.80),
+      main: palCss(0.98),
+    };
 
     const baseScale = H / 900;
     const zScale = baseScale * zoom;
@@ -247,8 +240,8 @@ export class ZenithWorldEngine {
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
-    // 0. Full-Viewport Palette/Theme Backdrop (smoothly crossfaded)
-    const bdStops = wcss ? wcss.bd : (theme ? theme.bd : [palCss(0.08), palCss(0.0)]);
+    // 0. Full-Viewport Palette Backdrop (smoothly crossfaded)
+    const bdStops = wcss ? wcss.bd : [palCss(0.08), palCss(0.0)];
     if (bdStops.length === 1) {
       ctx.fillStyle = bdStops[0];
     } else {
@@ -791,7 +784,7 @@ export class ZenithWorldEngine {
     } else if (opt === 6) {
       // Warp Corridor: strongly music-reactive dive tunnel surging on beats & flexing with all 16 bands!
       const bass = Math.min(1, ((bands[0] + bands[1] + bands[2]) / 3) * gain);
-      const mid  = Math.min(1, ((bands[5] + bands[6] + bands[7] + bands[8]) / 4) * gain);
+      const mid = Math.min(1, ((bands[5] + bands[6] + bands[7] + bands[8]) / 4) * gain);
       const high = Math.min(1, ((bands[11] + bands[12] + bands[13] + bands[14]) / 4) * gain);
       this.warpPhase = (this.warpPhase + dt * (0.26 + bass * 1.55 + beat * 2.4)) % 1000;
 
@@ -809,7 +802,7 @@ export class ZenithWorldEngine {
         const reach = 0.22 + v * 0.68;
         this.style(ctx, col, v, 0.35 + v * 0.6, v > 0.5, fade);
         let ax, ay, bx, by;
-        if (side === 0) { ax = VW * t; ay = 0;   bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
+        if (side === 0) { ax = VW * t; ay = 0; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
         else if (side === 1) { ax = VW; ay = 900 * t; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
         else if (side === 2) { ax = VW * t; ay = 900; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
         else { ax = 0; ay = 900 * t; bx = cx + (ax - cx) * (1 - reach); by = cy + (ay - cy) * (1 - reach); }
@@ -1190,7 +1183,7 @@ export class ZenithWorldEngine {
       }
       ctx.save();
       ctx.scale(sx, 1);
-      const hull = [[0,-82],[14,-44],[20,-12],[86,28],[86,44],[20,30],[16,60],[38,76],[38,86],[10,76],[0,84],[-10,76],[-38,86],[-38,76],[-16,60],[-20,30],[-86,44],[-86,28],[-20,-12],[-14,-44]];
+      const hull = [[0, -82], [14, -44], [20, -12], [86, 28], [86, 44], [20, 30], [16, 60], [38, 76], [38, 86], [10, 76], [0, 84], [-10, 76], [-38, 86], [-38, 76], [-16, 60], [-20, 30], [-86, 44], [-86, 28], [-20, -12], [-14, -44]];
       ctx.fillStyle = '#080f14'; ctx.globalAlpha = fade; this.poly(ctx, hull, true, true);
       this.style(ctx, col, p, 0.98, true, fade); this.poly(ctx, hull, true);
       this.oval(ctx, 0, -28, 8, 22);
@@ -1215,7 +1208,7 @@ export class ZenithWorldEngine {
       this.poly(ctx, [[-28, -14], [28, -14]]);
       this.poly(ctx, [[-28, 16], [28, 16]]);
       // Fuselage + tail boom
-      const body = [[0,-56],[20,-34],[22,12],[8,34],[5,88],[16,92],[16,98],[-16,98],[-16,92],[-5,88],[-8,34],[-22,12],[-20,-34]];
+      const body = [[0, -56], [20, -34], [22, 12], [8, 34], [5, 88], [16, 92], [16, 98], [-16, 98], [-16, 92], [-5, 88], [-8, 34], [-22, 12], [-20, -34]];
       ctx.fillStyle = '#080f14'; ctx.globalAlpha = fade; this.poly(ctx, body, true, true);
       this.style(ctx, col, p, 0.96, true, fade); this.poly(ctx, body, true);
       // Fast spinning 4-blade main rotor
@@ -1275,7 +1268,7 @@ export class ZenithWorldEngine {
         this.style(ctx, col, p, 0.96, true, fade); this.poly(ctx, wing, true);
       }
       // Sleek body, crest & 3 undulating fire tail plumes
-      this.poly(ctx, [[0,-66],[10,-40],[12,18],[0,34],[-12,18],[-10,-40]], true);
+      this.poly(ctx, [[0, -66], [10, -40], [12, 18], [0, 34], [-12, 18], [-10, -40]], true);
       for (const tx of [-14, 0, 14]) {
         const w = Math.sin(this.time * 9 + tx) * 14;
         const tlen = 86 + p * 24 + act * 36;
