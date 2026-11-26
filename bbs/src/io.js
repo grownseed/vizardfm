@@ -450,7 +450,7 @@ export class Fm1Transport {
     this.sysexEnabled = false;
     this.rxCount = 0;
     this.txCount = 0;
-    this.lastToggleMs = { [CTRL_SUBTYPE.GRAPHICS_ONLY]: 0, [CTRL_SUBTYPE.TAP_TEMPO]: 0 };
+    this.lastToggleMs = {};
     this.seq = 0;
     this.mode = 'DISCONNECTED';
   }
