@@ -138,14 +138,18 @@ assert.equal(formatHorizonParam(3, 213), 'Tornado Eye');
 assert.equal(formatHorizonParam(3, 242), 'Bubbles');
 assert.equal(formatHorizonParam(4, 0), 'None');
 assert.equal(formatHorizonParam(4, 242), 'Liquid Mesh');
-assert.equal(formatHorizonParam(7, 8), 'Phosphor Classic');
-assert.equal(formatHorizonParam(7, 136), 'Miami Vice');
-assert.equal(formatHorizonParam(7, 248), 'Coral Reef');
+assert.equal(formatHorizonParam(7, 0), '50%');
+assert.equal(formatHorizonParam(7, 128), '100%');
+assert.equal(formatHorizonParam(7, 255), '200%');
 assert.equal(HORIZON_THEMES.length, 16);
-assert.equal(BUILTIN_PALETTES.length, 12);
+assert.equal(BUILTIN_PALETTES.length, 28);
+assert.equal(BUILTIN_PALETTES[12].name, 'Phosphor Classic');
+assert.equal(BUILTIN_PALETTES[20].name, 'Miami Vice');
+assert.equal(BUILTIN_PALETTES[27].name, 'Coral Reef');
 assert.equal(HORIZON_FACTORY_PRESETS.length, 6);
-const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 136], () => 0.42);
+const rnd = randomizeHorizonParams([64, 64, 76, 64, 112, 128, 216, 128], () => 0.42);
 assert.equal(rnd.length, 8);
+assert.equal(rnd[7], 128); // Rand Opts preserves Zoom knob
 
 // 8b. Verify Zenith World top-down vertical scene layer mapping & presets
 assert.equal(formatZenithParam(0, 0), 'None');
@@ -177,10 +181,13 @@ assert.equal(formatZenithParam(3, 242), 'Matrix Text');
 assert.equal(formatZenithParam(4, 0), 'None');
 assert.equal(formatZenithParam(4, 99), 'Radar Sweep');
 assert.equal(formatZenithParam(4, 242), 'Energy Grid');
-assert.equal(formatZenithParam(7, 8), 'Phosphor Classic');
+assert.equal(formatZenithParam(7, 0), '50%');
+assert.equal(formatZenithParam(7, 128), '100%');
+assert.equal(formatZenithParam(7, 255), '200%');
 assert.equal(ZENITH_FACTORY_PRESETS.length, 3);
-const zrnd = randomizeZenithParams([42, 71, 156, 128, 99, 144, 216, 136], () => 0.42);
+const zrnd = randomizeZenithParams([42, 71, 156, 128, 99, 144, 216, 128], () => 0.42);
 assert.equal(zrnd.length, 8);
+assert.equal(zrnd[7], 128); // Rand Opts preserves Zoom knob
 
 // 9. Verify WebMIDI control parsing (CC + SysEx + toggle dedup)
 const rxEvts = [];
@@ -233,8 +240,8 @@ const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
 assert.ok(html.includes('Horizon World') && html.includes('Zenith World') && html.includes('id="factory-presets-row"'), 'Missing Horizon/Zenith World scenes or factory presets in BBS');
-assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"'), 'Missing universal Randomize buttons in BBS');
-assert.ok(html.includes('id="sel-rand-mode"') && html.includes('id="sel-rand-interval"'), 'Missing Auto-Randomize timer controls in BBS');
+assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"') && html.includes('id="btn-rand-colors"'), 'Missing universal Randomize buttons in BBS');
+assert.ok(html.includes('id="sel-rand-mode"') && html.includes('Auto: Colors') && html.includes('Auto: All (P+O+C)') && html.includes('id="sel-rand-interval"'), 'Missing Auto-Randomize 8-mode timer controls in BBS');
 // Regression guard: state.bands is a Uint8Array; calling .map() on it truncates 0..1 floats to integer 0!
 assert.ok(!html.includes('state.bands.map('), 'Regression: state.bands.map() truncates normalized floats to 0 on Uint8Array');
 for (const id of ['btn-fx', 'btn-env', 'btn-lfo', 'btn-arp', 'btn-seq', 'btn-play', 'btn-tap', 'btn-edit', 'btn-save', 'btn-home', 'btn-glo', 'btn-oct-minus', 'btn-oct-plus', 'btn-select-page', 'master-gain']) {

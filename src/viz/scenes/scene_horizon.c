@@ -83,65 +83,14 @@ static void scene_horizon_init(void) {
     g_hw_last_main = 0xFFu;
 }
 
-/* 6 phosphor accent colors + 8 cohesive overall themes matching fmviz */
-typedef struct {
-    uint16_t bd_top;
-    uint16_t bd_bot;
-    uint8_t  c_main;
-    uint8_t  c_bg;
-    uint8_t  c_land;
-    uint8_t  c_viz;
-    uint8_t  c_sky;
-} hw_theme_t;
-
-static uint16_t hw_phosphor_rgb565(uint8_t idx) {
-    static const uint16_t k_pal[12] = {
-        0xA79Au, /* 0: Mint phosphor    #a5f1d2 */
-        0x8659u, /* 1: Ice blue         #81c9cf */
-        0xFB32u, /* 2: Hot pink         #ff6595 */
-        0xF64Fu, /* 3: Amber terminal   #f6c978 */
-        0xB51Du, /* 4: Violet haze      #b3a0ee */
-        0xE73Bu, /* 5: Paper white      #e0e5dd */
-        0xF9EFu, /* 6: Neon coral       #ff3d7f */
-        0x079Fu, /* 7: Electric cyan    #00f0ff */
-        0xCFE5u, /* 8: Acid lime        #c8ff2e */
-        0xFC45u, /* 9: Tangerine flare  #ff8a2b */
-        0xFEC7u, /* 10: Solar yellow    #ffd83b */
-        0xDB3Fu  /* 11: Hyper magenta   #d966ff */
-    };
-    return k_pal[idx % 12u];
-}
-
-static const hw_theme_t *hw_get_theme(uint8_t k8) {
-    static const hw_theme_t k_themes[16] = {
-        { 0x0000u, 0x0000u,  0,  3,  1,  5,  2 }, /* 0: Phosphor classic */
-        { 0x0842u, 0x0842u,  2,  4,  1,  0,  3 }, /* 1: Midnight neon */
-        { 0x1168u, 0x0842u,  1,  5,  0,  1,  3 }, /* 2: Blue hour */
-        { 0x30A4u, 0x1883u,  3,  2,  4,  5,  3 }, /* 3: Afterglow */
-        { 0x20E7u, 0x08A3u,  2,  1,  4,  3,  2 }, /* 4: Arcade dusk */
-        { 0x0185u, 0x10E5u,  0,  1,  0,  5,  4 }, /* 5: Aurora */
-        { 0x0905u, 0x0905u,  0,  5,  1,  0,  3 }, /* 6: Deep teal */
-        { 0x0000u, 0x0000u,  5,  5,  1,  5,  5 }, /* 7: Paper CRT */
-        { 0x2847u, 0x10C6u,  6,  7, 11, 10,  9 }, /* 8: Miami Vice */
-        { 0x0167u, 0x08E5u,  8,  6,  7, 10,  9 }, /* 9: Tropical Neon */
-        { 0x2046u, 0x10A5u,  8, 11,  7,  6, 10 }, /* 10: Acid Candy */
-        { 0x2844u, 0x1063u, 10,  9,  6,  7, 11 }, /* 11: Synthwave Gold */
-        { 0x1087u, 0x08A4u,  7, 10,  6,  8, 11 }, /* 12: Prism Pop */
-        { 0x0923u, 0x08A3u,  8, 10,  9,  7,  6 }, /* 13: Cyber Citrus */
-        { 0x1827u, 0x0844u, 11,  7,  6,  8, 10 }, /* 14: Ultraviolet */
-        { 0x0968u, 0x18C6u,  9,  6,  7,  8, 10 }, /* 15: Coral Reef */
-    };
-    return &k_themes[(k8 >> 4) & 15u];
-}
-
-static void hw_draw_backdrop(uint16_t *fb, const hw_theme_t *th) {
-    if (th->bd_top == th->bd_bot) {
-        gfx_clear(fb, th->bd_top);
+static void hw_draw_backdrop(uint16_t *fb, uint16_t bd_top, uint16_t bd_bot) {
+    if (bd_top == bd_bot) {
+        gfx_clear(fb, bd_top);
         return;
     }
     for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
         uint8_t t = (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1));
-        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(th->bd_top, th->bd_bot, t));
+        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(bd_top, bd_bot, t));
     }
 }
 
@@ -1295,7 +1244,9 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
     uint8_t viz_opt  = (uint8_t)(((uint16_t)f->params[4] * 9u) >> 8);  /* 0=None, 1..8 */
     uint16_t speed   = (uint16_t)(32u + (((uint16_t)f->params[5] * 160u) >> 8)); /* 25%..175%, smooth per-frame scroll */
     uint8_t opacity  = f->params[6];
-    const hw_theme_t *th = hw_get_theme(f->params[7]);
+    uint8_t zoom_p   = f->params[7];
+    viz_world_colors_t wc;
+    viz_palette_world_colors(f->palette_id, &wc);
 
     if (f->flags & VIZ_FLAG_LFO_DRIFT) {
         speed = (uint16_t)(speed + ((ctx->lfo_phase * 20u) >> 8));
@@ -1313,12 +1264,11 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
         e_main = (e_main + boost > 255u) ? 255u : (uint8_t)(e_main + boost);
     }
 
-    /* Blend theme phosphor colors with active Vizard palette so BOTH K8 Theme and ALGORITHM work */
-    uint16_t sky_col  = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_sky)  : viz_palette_sample(f->palette_id, 148);
-    uint16_t viz_col  = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_viz)  : viz_palette_sample(f->palette_id, 232);
-    uint16_t land_col = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_land) : viz_palette_sample(f->palette_id, 184);
-    uint16_t bg_col   = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_bg)   : viz_palette_sample(f->palette_id, 212);
-    uint16_t main_col = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_main) : viz_palette_sample(f->palette_id, 250);
+    uint16_t sky_col  = wc.c_far;
+    uint16_t viz_col  = wc.c_viz;
+    uint16_t land_col = wc.c_mid;
+    uint16_t bg_col   = wc.c_bg;
+    uint16_t main_col = wc.c_main;
 
     /* Special action scheduler: fires ~1s after picking a character, every ~4s, or on big beat drops */
     if (main_opt != g_hw_last_main) {
@@ -1336,7 +1286,7 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
         }
     }
 
-    hw_draw_backdrop(fb, th);
+    hw_draw_backdrop(fb, wc.bd_top, wc.bd_bot);
     hw_draw_sky(fb, sky_opt, dist_px, ctx->frame_num, e_sky, sky_col, rgb565_scale(sky_col, 115));
     hw_draw_visualizer(fb, viz_opt, f, ctx, viz_col, rgb565_scale(viz_col, 130));
     hw_draw_landscape(fb, land_opt, dist_px, ctx->frame_num, e_land, opacity, land_col, rgb565_scale(land_col, 120));
@@ -1346,6 +1296,9 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
     hw_draw_background(fb, bg_opt, dist_px, ctx->frame_num, e_bg, bg_col, rgb565_scale(bg_col, 125));
     hw_draw_main_char(fb, main_opt, dist_px, ctx->frame_num, e_main, g_hw_act_t > 0u, main_col, rgb565_scale(main_col, 135));
     hw_draw_precipitation(fb, sky_opt, ctx->frame_num, sky_col, rgb565_scale(sky_col, 125));
+
+    /* K8: Camera Zoom (50%..200%, 128=100%; zoom-out anchors road to bottom, zoom-in focuses on hero) */
+    gfx_camera_zoom(fb, (zoom_p < 128u) ? 120 : 104, (zoom_p < 128u) ? 239 : 168, zoom_p, wc.bd_top, wc.bd_bot);
 
     if (f->flags & VIZ_FLAG_FX_TRAILS) {
         for (int y = 1; y < VIZ_DISP_HEIGHT; y += 3) {
@@ -1357,7 +1310,7 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
 
 const viz_scene_t g_scene_horizon = {
     .name = "HORIZON WORLD",
-    .param_labels = { "MAIN", "BG", "LAND", "SKY", "VIZ", "SPEED", "OPAC", "THEME" },
+    .param_labels = { "MAIN", "BG", "LAND", "SKY", "VIZ", "SPEED", "OPAC", "ZOOM" },
     .init = scene_horizon_init,
     .render = scene_horizon_render
 };

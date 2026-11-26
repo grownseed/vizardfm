@@ -71,7 +71,8 @@ let autoRandTimerUnit = 'bars'; // 'bars' | 'sec'
 let autoRandIntervalSec = 5;
 let lastAutoRandMs = 0;
 let autoBpmEnabled = true;
-const AUTO_RAND_LABELS = ['OFF', 'PRESETS', 'OPTIONS', 'BOTH'];
+const AUTO_RAND_LABELS = ['OFF', 'PRESETS', 'OPTIONS', 'P+O', 'COLORS', 'P+C', 'O+C', 'ALL'];
+const AUTO_RAND_FULL_LABELS = ['Off', 'Presets', 'Options', 'Presets + Options', 'Colors', 'Presets + Colors', 'Options + Colors', 'All (Presets + Options + Colors)'];
 
 function recCode(s) { return s === 'RECORDING' ? 2 : (s === 'ARMED' ? 1 : 0); }
 function isEditActive() { return state.editLatch || state.shiftHeld; }
@@ -131,7 +132,7 @@ const transport = new Fm1Transport((evt) => {
       else if (evt.id === 1) state.globals.syncDelayMs = Math.round((evt.val * 250) / 255);
       else if (evt.id === 2) { state.globals.fftSmoothing = evt.val; applyFftSmoothing(); }
       else if (evt.id === 3) state.globals.cycleBars = Math.max(1, Math.round((evt.val * 32) / 255));
-      else if (evt.id === 4) state.autoRandMode = evt.val & 3;
+      else if (evt.id === 4) state.autoRandMode = evt.val & 7;
       syncUiFromState();
       break;
   }
@@ -343,21 +344,31 @@ function randomizeCurrentOptions(quiet = false) {
   if (state.sceneId === 5) {
     state.params = randomizeHorizonParams(state.params);
     controlDirtyMask |= 2;
-    if (!quiet) showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(7, state.params[7])}`, 1400);
+    if (!quiet) showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(2, state.params[2])}`, 1400);
   } else if (state.sceneId === 6) {
     state.params = randomizeZenithParams(state.params);
     controlDirtyMask |= 2;
-    if (!quiet) showToast(`Zenith: ${formatZenithParam(0, state.params[0])} / ${formatZenithParam(7, state.params[7])}`, 1400);
+    if (!quiet) showToast(`Zenith: ${formatZenithParam(0, state.params[0])} / ${formatZenithParam(3, state.params[3])}`, 1400);
   } else {
     const n = 3 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
       const k = Math.floor(Math.random() * 8);
       state.params[k] = Math.floor(Math.random() * 256);
     }
-    state.paletteId = Math.floor(Math.random() * engine.palettes.length);
-    controlDirtyMask |= 3;
-    if (!quiet) showToast(`Randomized ${SCENE_NAMES[state.sceneId]} (${engine.palettes[state.paletteId].name})`, 1400);
+    controlDirtyMask |= 2;
+    if (!quiet) showToast(`Randomized ${SCENE_NAMES[state.sceneId]} options`, 1400);
   }
+  syncUiFromState();
+}
+
+function randomizeColors(quiet = false) {
+  const n = engine.palettes.length;
+  if (n <= 1) return;
+  let next = Math.floor(Math.random() * n);
+  if (next === state.paletteId) next = (next + 1) % n;
+  state.paletteId = next;
+  controlDirtyMask |= 1;
+  if (!quiet) showToast(`Colors: ${engine.palettes[state.paletteId].name}`, 1300);
   syncUiFromState();
 }
 
@@ -437,7 +448,7 @@ function syncUiFromState() {
   seqBtn.innerHTML = `<span class="led"></span>SEQ: ${AUTO_RAND_LABELS[autoMode]} <kbd>B</kbd>`;
   seqBtn.classList.toggle('active', autoMode > 0);
   seqBtn.classList.toggle('green', autoMode === 1);
-  seqBtn.classList.toggle('amber', autoMode === 2);
+  seqBtn.classList.toggle('amber', autoMode === 2 || autoMode === 4);
   const selMode = $('sel-rand-mode');
   if (selMode) selMode.value = String(autoMode);
   const selInt = $('sel-rand-interval');
@@ -598,18 +609,18 @@ function initUi() {
     controlDirtyMask |= 4; syncUiFromState();
   };
   const setAutoRandMode = (mode) => {
-    state.autoRandMode = mode & 3;
+    state.autoRandMode = mode & 7;
     if (state.autoRandMode === 0) state.flags &= ~VIZ_FLAG.SEQ_AUTO;
     else state.flags |= VIZ_FLAG.SEQ_AUTO;
     lastAutoRandMs = performance.now();
     controlDirtyMask |= 4;
     const when = autoRandTimerUnit === 'sec' ? `${autoRandIntervalSec}s` : `${state.globals.cycleBars} bars`;
-    showToast(`Auto-Randomize: ${AUTO_RAND_LABELS[state.autoRandMode]}${state.autoRandMode ? ` (every ${when})` : ''}`, 1500);
+    showToast(`Auto-Randomize: ${AUTO_RAND_FULL_LABELS[state.autoRandMode]}${state.autoRandMode ? ` (every ${when})` : ''}`, 1500);
     syncUiFromState();
   };
   $('btn-seq').onclick = () => {
     if (isEditActive()) { randomizeCurrentOptions(); return; }
-    setAutoRandMode((state.autoRandMode + 1) % 4);
+    setAutoRandMode((state.autoRandMode + 1) % 8);
   };
   $('btn-play').onclick = () => {
     if (isEditActive()) { randomizePresetOrScene(); return; }
@@ -630,7 +641,10 @@ function initUi() {
     syncUiFromState();
     e.target.blur();
   };
-  $('btn-tap').onclick = () => handleTapTempo();
+  $('btn-tap').onclick = () => {
+    if (isEditActive()) { randomizeColors(); return; }
+    handleTapTempo();
+  };
   $('bpm-pill').onclick = () => {
     autoBpmEnabled = !autoBpmEnabled;
     showToast(`Auto-BPM: ${autoBpmEnabled ? 'ON (listening to audio)' : 'OFF (Manual Tap Tempo)'}`, 1400);
@@ -652,6 +666,7 @@ function initUi() {
   };
   $('btn-rand-opts').onclick = () => randomizeCurrentOptions();
   $('btn-rand-preset').onclick = () => randomizePresetOrScene();
+  $('btn-rand-colors').onclick = () => randomizeColors();
 
   // Audio Input section (clicking Test Synth again stops it cleanly)
   $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
@@ -850,13 +865,14 @@ function initUi() {
     else if (k === 'v') { $('btn-arp').click(); }
     else if (k === 'b') { $('btn-seq').click(); }
     else if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); }
-    else if (k === 'n') { handleTapTempo(); }
+    else if (k === 'n') { $('btn-tap').click(); }
     else if (k === 'm') { $('btn-edit').click(); }
     else if (k === 'k') { $('btn-save').click(); }
     else if (k === 'o') { toggleGraphicsOnly(); }
     else if (k === 'l') { $('btn-glo').click(); }
     else if (e.key === ';') { $('btn-rand-opts').click(); }
     else if (e.key === "'") { $('btn-rand-preset').click(); }
+    else if (e.key === '\\') { $('btn-rand-colors').click(); }
     else if (e.key === 'PageUp') { e.preventDefault(); $('btn-oct-minus').click(); }
     else if (e.key === 'PageDown') { e.preventDefault(); $('btn-oct-plus').click(); }
     else if (e.key === '?') { toggleDocs(); }
@@ -915,12 +931,12 @@ function frameLoop(nowMs) {
     $('audio-status').textContent = `${activeAudioMode.toUpperCase()} ${audio.rmsDb.toFixed(0)}dB`;
   }
 
-  // Beat clock for REC/TAP LED pulse & SEQ auto-randomize (OFF / PRESETS / OPTIONS / BOTH)
+  // Beat clock for REC/TAP LED pulse & SEQ auto-randomize (3-bit bitmask: Presets | Options | Colors)
   const triggerAutoRand = () => {
     const mode = state.autoRandMode || 1;
-    if (mode === 1) randomizePresetOrScene(true);
-    else if (mode === 2) randomizeCurrentOptions(true);
-    else if (mode === 3) { randomizePresetOrScene(true); randomizeCurrentOptions(true); }
+    if (mode & 1) randomizePresetOrScene(true);
+    if (mode & 2) randomizeCurrentOptions(true);
+    if (mode & 4) randomizeColors(true);
   };
   const beatMs = 60000 / Math.max(40, state.bpm);
   if ((nowMs - lastBeatMs) >= beatMs) {

@@ -100,65 +100,14 @@ static void scene_zenith_init(void) {
     g_zn_last_main = 0xFFu;
 }
 
-/* Shared 12 phosphor colors + 16 cohesive themes matching Horizon World */
-typedef struct {
-    uint16_t bd_top;
-    uint16_t bd_bot;
-    uint8_t  c_main;
-    uint8_t  c_bg;
-    uint8_t  c_tropo;
-    uint8_t  c_viz;
-    uint8_t  c_ground;
-} zn_theme_t;
-
-static uint16_t zn_phosphor_rgb565(uint8_t idx) {
-    static const uint16_t k_pal[12] = {
-        0xA79Au, /* 0: Mint phosphor */
-        0x8659u, /* 1: Ice blue */
-        0xFB32u, /* 2: Hot pink */
-        0xF64Fu, /* 3: Amber terminal */
-        0xB51Du, /* 4: Violet haze */
-        0xE73Bu, /* 5: Paper white */
-        0xF9EFu, /* 6: Neon coral */
-        0x079Fu, /* 7: Electric cyan */
-        0xCFE5u, /* 8: Acid lime */
-        0xFC45u, /* 9: Tangerine flare */
-        0xFEC7u, /* 10: Solar yellow */
-        0xDB3Fu  /* 11: Hyper magenta */
-    };
-    return k_pal[idx % 12u];
-}
-
-static const zn_theme_t *zn_get_theme(uint8_t k8) {
-    static const zn_theme_t k_themes[16] = {
-        { 0x0000u, 0x0000u,  0,  3,  1,  5,  2 }, /* 0: Phosphor classic */
-        { 0x0842u, 0x0842u,  2,  4,  1,  0,  3 }, /* 1: Midnight neon */
-        { 0x1168u, 0x0842u,  1,  5,  0,  1,  3 }, /* 2: Blue hour */
-        { 0x30A4u, 0x1883u,  3,  2,  4,  5,  3 }, /* 3: Afterglow */
-        { 0x20E7u, 0x08A3u,  2,  1,  4,  3,  2 }, /* 4: Arcade dusk */
-        { 0x0185u, 0x10E5u,  0,  1,  0,  5,  4 }, /* 5: Aurora */
-        { 0x0905u, 0x0905u,  0,  5,  1,  0,  3 }, /* 6: Deep teal */
-        { 0x0000u, 0x0000u,  5,  5,  1,  5,  5 }, /* 7: Paper CRT */
-        { 0x2847u, 0x10C6u,  6,  7, 11, 10,  9 }, /* 8: Miami Vice */
-        { 0x0167u, 0x08E5u,  8,  6,  7, 10,  9 }, /* 9: Tropical Neon */
-        { 0x2046u, 0x10A5u,  8, 11,  7,  6, 10 }, /* 10: Acid Candy */
-        { 0x2844u, 0x1063u, 10,  9,  6,  7, 11 }, /* 11: Synthwave Gold */
-        { 0x1087u, 0x08A4u,  7, 10,  6,  8, 11 }, /* 12: Prism Pop */
-        { 0x0923u, 0x08A3u,  8, 10,  9,  7,  6 }, /* 13: Cyber Citrus */
-        { 0x1827u, 0x0844u, 11,  7,  6,  8, 10 }, /* 14: Ultraviolet */
-        { 0x0968u, 0x18C6u,  9,  6,  7,  8, 10 }, /* 15: Coral Reef */
-    };
-    return &k_themes[(k8 >> 4) & 15u];
-}
-
-static void zn_draw_backdrop(uint16_t *fb, const zn_theme_t *th) {
-    if (th->bd_top == th->bd_bot) {
-        gfx_clear(fb, th->bd_top);
+static void zn_draw_backdrop(uint16_t *fb, uint16_t bd_top, uint16_t bd_bot) {
+    if (bd_top == bd_bot) {
+        gfx_clear(fb, bd_top);
         return;
     }
     for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
         uint8_t t = (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1));
-        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(th->bd_top, th->bd_bot, t));
+        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(bd_top, bd_bot, t));
     }
 }
 
@@ -1310,7 +1259,9 @@ static void scene_zenith_render(uint16_t *fb, const viz_frame_t *f, const viz_sc
     uint8_t viz_opt   = (uint8_t)(((uint16_t)f->params[4] * 9u) >> 8); /* 0=None, 1..8 */
     uint16_t speed    = (uint16_t)(32u + (((uint16_t)f->params[5] * 160u) >> 8)); /* 25%..175% smooth scroll */
     uint8_t opacity   = f->params[6];
-    const zn_theme_t *th = zn_get_theme(f->params[7]);
+    uint8_t zoom_p    = f->params[7];
+    viz_world_colors_t wc;
+    viz_palette_world_colors(f->palette_id, &wc);
 
     if (f->flags & VIZ_FLAG_LFO_DRIFT) {
         speed = (uint16_t)(speed + ((ctx->lfo_phase * 20u) >> 8));
@@ -1328,12 +1279,11 @@ static void scene_zenith_render(uint16_t *fb, const viz_frame_t *f, const viz_sc
         e_main = (e_main + boost > 255u) ? 255u : (uint8_t)(e_main + boost);
     }
 
-    /* Theme colors (K8) or active Vizard palette override */
-    uint16_t gnd_col   = (f->palette_id == 0u) ? zn_phosphor_rgb565(th->c_ground) : viz_palette_sample(f->palette_id, 148);
-    uint16_t viz_col   = (f->palette_id == 0u) ? zn_phosphor_rgb565(th->c_viz)    : viz_palette_sample(f->palette_id, 232);
-    uint16_t tropo_col = (f->palette_id == 0u) ? zn_phosphor_rgb565(th->c_tropo)  : viz_palette_sample(f->palette_id, 184);
-    uint16_t bg_col    = (f->palette_id == 0u) ? zn_phosphor_rgb565(th->c_bg)     : viz_palette_sample(f->palette_id, 212);
-    uint16_t main_col  = (f->palette_id == 0u) ? zn_phosphor_rgb565(th->c_main)   : viz_palette_sample(f->palette_id, 250);
+    uint16_t gnd_col   = wc.c_far;
+    uint16_t viz_col   = wc.c_viz;
+    uint16_t tropo_col = wc.c_mid;
+    uint16_t bg_col    = wc.c_bg;
+    uint16_t main_col  = wc.c_main;
 
     /* Special action scheduler: fires ~1s after selecting a character, every ~3s, or on beat drops */
     if (main_opt != g_zn_last_main) {
@@ -1352,12 +1302,15 @@ static void scene_zenith_render(uint16_t *fb, const viz_frame_t *f, const viz_sc
     }
 
     /* Composite bottom-to-top: Backdrop -> Ground -> Visualizer -> Background -> Troposphere -> Main */
-    zn_draw_backdrop(fb, th);
+    zn_draw_backdrop(fb, wc.bd_top, wc.bd_bot);
     zn_draw_ground(fb, gnd_opt, dist_px, ctx->frame_num, e_gnd, gnd_col);
     zn_draw_visualizer(fb, viz_opt, dist_px, f, ctx, viz_col, rgb565_scale(viz_col, 130));
     zn_draw_background(fb, bg_opt, dist_px, ctx->frame_num, e_bg, bg_col, rgb565_scale(bg_col, 125));
     zn_draw_troposphere(fb, tropo_opt, dist_px, ctx->frame_num, e_tropo, opacity, tropo_col, rgb565_scale(tropo_col, 120));
     zn_draw_main_char(fb, main_opt, ctx->frame_num, e_main, g_zn_act_t, main_col, rgb565_scale(main_col, 135));
+
+    /* K8: Camera Zoom (50%..200%, 128=100%) centered on aerial hero corridor */
+    gfx_camera_zoom(fb, 120, (zoom_p < 128u) ? 120 : 140, zoom_p, wc.bd_top, wc.bd_bot);
 
     if (f->flags & VIZ_FLAG_FX_TRAILS) {
         for (int y = 1; y < VIZ_DISP_HEIGHT; y += 3) {
@@ -1369,7 +1322,7 @@ static void scene_zenith_render(uint16_t *fb, const viz_frame_t *f, const viz_sc
 
 const viz_scene_t g_scene_zenith = {
     .name = "ZENITH WORLD",
-    .param_labels = { "MAIN", "BG", "TROPO", "GRND", "VIZ", "SPEED", "OPAC", "THEME" },
+    .param_labels = { "MAIN", "BG", "TROPO", "GRND", "VIZ", "SPEED", "OPAC", "ZOOM" },
     .init = scene_zenith_init,
     .render = scene_zenith_render
 };

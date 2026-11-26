@@ -16,6 +16,7 @@ int16_t  gfx_cos10(uint16_t angle10);
 void     gfx_clear(uint16_t *fb, uint16_t color);
 void     gfx_fade(uint16_t *fb, uint8_t retain_0_255);
 void     gfx_zoom_feedback(uint16_t *fb, uint16_t *scratch_row, uint8_t zoom_strength, uint8_t decay);
+void     gfx_camera_zoom(uint16_t *fb, int cx, int cy, uint8_t zoom_param, uint16_t edge_top, uint16_t edge_bot);
 
 static inline void gfx_put_pixel(uint16_t *fb, int x, int y, uint16_t color) {
     if ((unsigned)x < VIZ_DISP_WIDTH && (unsigned)y < VIZ_DISP_HEIGHT) {

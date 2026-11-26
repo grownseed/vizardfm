@@ -47,10 +47,10 @@
 #define VIZ_SCENE_ZENITH        6   /* Composable 5-layer top-down vertical scrolling aerial world */
 #define VIZ_SCENE_BBS_PREVIEW   7   /* Dedicated slot for browser custom shader preview */
 #define VIZ_MAX_SCENES          24  /* 2 banks of 12 scenes */
-#define VIZ_BUILTIN_PALETTES    12
+#define VIZ_BUILTIN_PALETTES    28
 #define VIZ_MAX_USER_PRESETS    24
 #define VIZ_FACTORY_PRESETS     9
-#define VIZ_MAX_PALETTES        24
+#define VIZ_MAX_PALETTES        40
 
 /* Audio / DSP constants */
 #define VIZ_AUDIO_SAMPLE_RATE   48000

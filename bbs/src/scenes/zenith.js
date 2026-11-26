@@ -3,7 +3,7 @@
 // smooth layer crossfades, per-character special actions, and 16 cohesive color themes.
 
 import { VIZ_FLAG } from '../protocol.js';
-import { HORIZON_PHOSPHOR, HORIZON_THEMES } from './horizon.js';
+import { HORIZON_PHOSPHOR, worldZoomPct } from './horizon.js';
 
 export const ZENITH_MAIN_NAMES = [
   'None', 'Plane', 'Helicopter', 'UFO', 'Phoenix', 'Big Bee', 'Flying Pig', '3 Circles', 'Groover',
@@ -22,9 +22,9 @@ export const ZENITH_VIZ_NAMES = [
 ];
 
 export const ZENITH_FACTORY_PRESETS = [
-  { slot: 6, name: 'Starfighter',  sceneId: 6, paletteId: 0, params: [42,  71, 156, 128,  99, 144, 216, 136], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 7, name: 'Piggy Clouds', sceneId: 6, paletteId: 0, params: [185, 185, 71,  71, 156, 112, 208, 152], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 8, name: 'Matrix Life',  sceneId: 6, paletteId: 0, params: [213, 242, 128, 242, 242, 128, 200,   8], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 6, name: 'Starfighter',  sceneId: 6, paletteId: 20, params: [42,  71, 156, 128,  99, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 7, name: 'Piggy Clouds', sceneId: 6, paletteId: 21, params: [185, 185, 71,  71, 156, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 8, name: 'Matrix Life',  sceneId: 6, paletteId: 12, params: [213, 242, 128, 242, 242, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
 ];
 
 export function formatZenithParam(idx, rawVal) {
@@ -35,7 +35,7 @@ export function formatZenithParam(idx, rawVal) {
   if (idx === 4) return ZENITH_VIZ_NAMES[Math.min(ZENITH_VIZ_NAMES.length - 1, (rawVal * ZENITH_VIZ_NAMES.length) >> 8)];
   if (idx === 5) return `${Math.round(25 + (rawVal / 255) * 175)}%`;
   if (idx === 6) return `${Math.round((rawVal / 255) * 100)}%`;
-  return HORIZON_THEMES[(rawVal >> 4) & 15].name;
+  return `${worldZoomPct(rawVal)}%`;
 }
 
 export function randomizeZenithParams(curParams, rand = Math.random) {
@@ -51,7 +51,6 @@ export function randomizeZenithParams(curParams, rand = Math.random) {
     const k = indices[i];
     next[k] = pickVal(counts[k]);
   }
-  next[7] = pickVal(HORIZON_THEMES.length);
   return next;
 }
 
@@ -162,7 +161,7 @@ export class ZenithWorldEngine {
     if (fill) ctx.fill(); else ctx.stroke();
   }
 
-  render(ctx, W, H, palCss, state, bands, beat, rawParams, timeSec) {
+  render(ctx, W, H, palCss, state, bands, beat, rawParams, timeSec, pal = null) {
     const dt = this.lastTimeSec ? Math.min(0.05, Math.max(0.001, timeSec - this.lastTimeSec)) : 0.016;
     this.lastTimeSec = timeSec;
 
@@ -175,7 +174,8 @@ export class ZenithWorldEngine {
     };
     const speedPct = 25 + (rawParams[5] / 255) * 175;
     const atmoOpacity = rawParams[6] / 255;
-    const theme = HORIZON_THEMES[(rawParams[7] >> 4) & 15];
+    const zoom = worldZoomPct(rawParams[7] ?? 128) / 100;
+    const theme = pal?.worldTheme || null;
     const bpm = state.bpm || 120;
     const gain = (state.masterGain ?? 128) / 128;
 
@@ -215,33 +215,51 @@ export class ZenithWorldEngine {
       this.pulses[key] += (targets[key] - this.pulses[key]) * k;
     }
 
-    const useTheme = state.paletteId === 0;
-    const cols = {
-      ground: useTheme ? HORIZON_PHOSPHOR[theme.c.sky]  : palCss(0.45),
-      viz:    useTheme ? HORIZON_PHOSPHOR[theme.c.viz]  : palCss(0.86),
-      tropo:  useTheme ? HORIZON_PHOSPHOR[theme.c.land] : palCss(0.68),
-      bg:     useTheme ? HORIZON_PHOSPHOR[theme.c.bg]   : palCss(0.80),
-      main:   useTheme ? HORIZON_PHOSPHOR[theme.c.main] : palCss(0.98),
+    const cols = theme ? {
+      ground: HORIZON_PHOSPHOR[theme.c.sky],
+      viz:    HORIZON_PHOSPHOR[theme.c.viz],
+      tropo:  HORIZON_PHOSPHOR[theme.c.land],
+      bg:     HORIZON_PHOSPHOR[theme.c.bg],
+      main:   HORIZON_PHOSPHOR[theme.c.main],
+    } : {
+      ground: palCss(0.45),
+      viz:    palCss(0.86),
+      tropo:  palCss(0.68),
+      bg:     palCss(0.80),
+      main:   palCss(0.98),
     };
 
-    const scale = H / 900;
-    const VW = W / scale;
+    const baseScale = H / 900;
+    const zScale = baseScale * zoom;
+    const VW = zoom < 1 ? (W / zScale) : (W / baseScale);
+    const tx = zoom < 1 ? 0 : (W * 0.5 * (1 - zoom));
+    const ty = zoom < 1 ? ((H - 900 * zScale) * 0.5) : (H * 0.56 * (1 - zoom));
+
     ctx.save();
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
-    // 0. Theme Backdrop
-    if (theme.bd.length === 1) {
-      ctx.fillStyle = theme.bd[0];
+    // 0. Full-Viewport Palette/Theme Backdrop
+    if (theme) {
+      if (theme.bd.length === 1) {
+        ctx.fillStyle = theme.bd[0];
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        theme.bd.forEach((c, i) => grad.addColorStop(i / (theme.bd.length - 1), c));
+        ctx.fillStyle = grad;
+      }
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, 900);
-      theme.bd.forEach((c, i) => grad.addColorStop(i / (theme.bd.length - 1), c));
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, palCss(0.08));
+      grad.addColorStop(1, palCss(0.0));
       ctx.fillStyle = grad;
     }
-    ctx.fillRect(0, 0, VW, 900);
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.setTransform(zScale, 0, 0, zScale, tx, ty);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
     // 1. Ground Layer (far below, slow vertical scroll downward)
     this.drawWithFade(ctx, 'ground', opts.ground, (opt, fade) => this.drawGround(ctx, VW, opt, cols.ground, fade));
@@ -260,12 +278,14 @@ export class ZenithWorldEngine {
     // 5. Main Character (top-down craft/flyer facing upward near bottom-center)
     this.drawWithFade(ctx, 'main', opts.main, (opt, fade) => this.drawMain(ctx, VW, opt, cols.main, fade));
 
-    // Optional CRT scanline sheen when FX flag is active
+    // Optional CRT scanline sheen when FX flag is active (in screen space)
     if (state.flags & VIZ_FLAG.FX_TRAILS) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.globalAlpha = 1;
-      for (let y = 0; y < 900; y += 6) ctx.fillRect(0, y, VW, 2);
+      const step = Math.max(4, Math.round(6 * baseScale));
+      for (let y = 0; y < H; y += step) ctx.fillRect(0, y, W, Math.max(1, Math.round(2 * baseScale)));
     }
     ctx.restore();
   }

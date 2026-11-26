@@ -37,7 +37,7 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | Control | Action |
 | :--- | :--- |
 | **`PRESETS`** | Cycle active visual scene (`1–7` built-in + `8` BBS Custom Shader preview) |
-| **`ALGORITHM`** | Cycle color palette (`12` built-in including *Miami Sunset, Acid Rainbow, Electric Citrus, Vaporwave, Solar Flare, Bioluminescent, Sakura Pop* + user palettes) |
+| **`ALGORITHM`** | Cycle global color palette (`28` built-in across all scenes — 12 classic + all 16 Phosphor/World themes — plus user palettes) |
 | **`SELECT`** | Toggle between Knob Page 1 (`K1–K4`) and Knob Page 2 (`K5–K8`) |
 | **`KNOB 1–4`** | Adjust the 4 parameters on the active knob page |
 | **`MASTER` (Pot)** | Master audio reactivity sensitivity (`0%` ambient drift → `100%` nominal → `200%` high gain) |
@@ -49,9 +49,9 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **`ENV`** | Toggle Beat Punch (transient-reactive) vs. Smooth RMS | Lit in Beat Punch mode |
 | **`LFO`** | Toggle autonomous LFO drift / parameter morphing | Lit when ON |
 | **`ARP`** | Cycle kaleidoscope mirror symmetry: `Off → 2-Way → 4-Way` | Dim / Amber (2-way) / Green (4-way) |
-| **`SEQ`** | Cycle automatic randomizer: `Off → Presets → Options → Both` every N bars (`EDIT + SEQ` = instant **Rand Opts**) | Dim / Green (Presets) / Amber (Options) / Lit (Both) |
+| **`SEQ`** | Cycle automatic randomizer across all 8 combinations (`Off`, `Presets`, `Options`, `Presets+Opts`, `Colors`, `Presets+Colors`, `Opts+Colors`, `All`); `EDIT + SEQ` = instant **Rand Opts** | Dim / Green / Amber / Lit |
 | **`PLAY`** | Freeze / pause the current frame (`EDIT + PLAY` = instant **Rand Preset**) | Amber when frozen |
-| **`REC`** | Tap tempo (2–4 taps sets BPM) | Pulses on beat; **solid red** while BBS records MP4 |
+| **`REC`** | Tap tempo (2–4 taps sets BPM; `EDIT + REC` = instant **Rand Colors**) | Pulses on beat; **solid red** while BBS records MP4 |
 | **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
 | **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
 | **`HOME` (Short)** | Dismiss HUD / `GLO` screen & toggle BBS **Graphics-Only Mode** | Lit when overlay open |
@@ -94,8 +94,8 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **3** | **Atari C240** | Symmetrical pulsing concentric diamonds & satellites | Width, Height, Rings, Trails | Cycle, Shape, Bold, Pulse |
 | **4** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
 | **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator wireframe waves | Ratio, Index, Tilt, Trails | Speed, Spread, Depth, Glow |
-| **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Theme |
-| **7** | **Zenith World** | Composable 5-layer top-down vertical scrolling aerial world (`None` + 8 choices per layer) | Main, BG, Tropo, Ground | Visualizer, Speed, Opacity, Theme |
+| **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Zoom |
+| **7** | **Zenith World** | Composable 5-layer top-down vertical scrolling aerial world (`None` + 8 choices per layer) | Main, BG, Tropo, Ground | Visualizer, Speed, Opacity, Zoom |
 | **8** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
 
 ### Horizon World Layers, Themes & Factory Presets
@@ -105,8 +105,8 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **`K3` Landscape (`100–250 Hz`):** `None` / Wireframe Mountains / Midnight City / Beach & Ocean / Psychedelic Terrain / **Cloud Sea** / **Giant Robots** *(slowly walking colossi)* / **Giant Faces** *(slowly morphing expressions)* / **Morphing Blobs** *(splitting & merging)*
 * **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds / Rainy Night / Deep Space / Fireworks / Snowy Sky / **Alien Ship** *(underside of giant mothership + tractor beam)* / **Tornado Eye** *(inside swirling funnel)* / **Bubbles**
 * **`K5` Audio Visualizer:** `None` / Spectrum Bars / Waveform / 3D Spectral Mesh / Lissajous Vectorscope / Radial Halo / 3D Frequency Tunnel / Phosphor Waterfall / **Liquid Mesh** *(3D water mesh rippled by falling droplets)*
-* **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **16 Overall Color Themes** (*Phosphor Classic, Midnight Neon, Blue Hour, Afterglow, Arcade Dusk, Aurora, Deep Teal, Paper CRT, Miami Vice, Tropical Neon, Acid Candy, Synthwave Gold, Prism Pop, Cyber Citrus, Ultraviolet, Coral Reef*; `FX` toggles CRT scanlines).
-* **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle **`Off → Presets → Options → Both`**, or use the **Auto** mode and **Timer** (`2–16 bars` or `3s–30s`) dropdowns right in the BBS deck header. For instant one-shot randomization, press **`;`** (`EDIT + SEQ` / `Shift+B`) for **Rand Opts** or **`'`** (`EDIT + PLAY` / `Shift+Space`) for **Rand Preset**.
+* **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**, and `FX` toggles CRT scanlines).
+* **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle all 8 combinations of **Presets**, **Options**, and **Colors** (`Off`, `Presets`, `Options`, `Presets+Opts`, `Colors`, `Presets+Colors`, `Opts+Colors`, `All`), or pick directly from the **Auto** mode and **Timer** (`2–16 bars` or `3s–30s`) dropdowns in the BBS deck header. For instant one-shot randomization, press **`;`** (`EDIT + SEQ`) for **Rand Opts**, **`'`** (`EDIT + PLAY`) for **Rand Preset**, or **`\`** (`EDIT + REC`) for **Rand Colors**.
 * **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
 
 ### Zenith World Layers, Special Actions & Factory Presets
@@ -116,7 +116,7 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **`K3` Troposphere:** `None` / Sparse Clouds / Dense Clouds / Bubbles / Speed Streaks *(vertical)* / Lasers *(multi-directional)* / Explosions / Wind Gusts / Flying Leaves
 * **`K4` Ground:** `None` / Cityscape / Mountains & Rivers / Trees / Giant Spaceship *(dreadnought top hull)* / Army Vehicles *(slowly moving tanks & APCs)* / Wavy Ocean / Trippy Zig-Zags *(90° right-angled)* / Matrix Text
 * **`K5` Vertical Visualizer:** `None` / Dual Side Bars / Vert Waveform / Radar Sweep / Topo Rings / Sonar Ripples / Warp Corridor / Spectrogram / Energy Grid
-* **`K6–K8`:** Scroll Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and the **16 Overall Color Themes**.
+* **`K6–K8`:** Scroll Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**).
 * **Factory Presets (Bank 2 `OCT+` keys `7–9` & BBS Preset panel):** *Starfighter*, *Piggy Clouds*, and *Matrix Life* (pre-seeded into empty flash slots 6–8).
 
 ---
@@ -150,8 +150,8 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 | **`Q W E R T Y U I`** | Upper Keys `1–8` (`F4–C5`) | Momentary VJ Stingers `1–8` (hold key or pad) |
 | **`A S D F G H J`** | Upper Keys `9–15` (`C#5–G5`) | Momentary VJ Stingers `9–15` (hold key or pad) |
 | **`Z` / `X` / `C` / `V`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
-| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Randomize (`Off/Presets/Options/Both`) / Freeze / Tap Tempo |
-| **`;` / `'`** | `EDIT+SEQ` / `EDIT+PLAY` | Instant **Rand Opts** (within active scene) / Instant **Rand Preset** (switch scene) |
+| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Randomize (`8` Presets/Options/Colors combinations) / Freeze / Tap Tempo |
+| **`;` / `'` / `\`** | `EDIT+SEQ` / `EDIT+PLAY` / `EDIT+REC` | Instant **Rand Opts** / **Rand Preset** / **Rand Colors** |
 | **`M`** *(or hold `Shift`)* | `EDIT` | Switch `KNOB 1–4` to Global Settings (Brightness, Sync Delay, FFT Smooth, Cycle Bars) |
 | **`K` / `O` / `L`** | `SAVE` / `HOME` / `GLO` | Push Preset to Flash / Toggle Graphics-Only / Open System & Wi-Fi panel |
 | **`PgUp` / `PgDn`** | `OCT−` / `OCT+` | Switch Scene Bank `1` / `2` |

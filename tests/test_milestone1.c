@@ -134,15 +134,16 @@ static void test_renderer_and_all_scenes(void) {
         assert(non_zero > 200);
     }
 
-    /* Test Horizon World across all layer choices (None + all 10 Main / 10 BG / 9 Land / 9 Sky / 9 Viz / 16 Themes) */
+    /* Test Horizon World across all layer choices, merged ALGO palettes (0..27), and K8 Zoom (50%..200%) */
     f.scene_id = VIZ_SCENE_HORIZON;
     for (uint8_t opt = 0; opt < 16u; opt++) {
+        f.palette_id = (uint8_t)((opt * 2u) % VIZ_BUILTIN_PALETTES);
         f.params[0] = (uint8_t)(((opt % 10u) * 256u + 128u) / 10u);
         f.params[1] = (uint8_t)(((opt % 10u) * 256u + 128u) / 10u);
         f.params[2] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
         f.params[3] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
         f.params[4] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
-        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u + 8u);
+        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u);
         gfx_clear(r.framebuffer, 0);
         viz_renderer_render_frame(&r, &f, 0, 160, 200 + opt * 16);
         if (opt > 0u) {
@@ -152,15 +153,16 @@ static void test_renderer_and_all_scenes(void) {
         }
     }
 
-    /* Test Zenith World across all layer choices (None + all 9 Main / BG / Tropo / Ground / Viz / 16 Themes) */
+    /* Test Zenith World across all layer choices, merged ALGO palettes, and K8 Zoom (50%..200%) */
     f.scene_id = VIZ_SCENE_ZENITH;
     for (uint8_t opt = 0; opt < 16u; opt++) {
+        f.palette_id = (uint8_t)((12u + opt) % VIZ_BUILTIN_PALETTES);
         f.params[0] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
         f.params[1] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
         f.params[2] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
         f.params[3] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
         f.params[4] = (uint8_t)(((opt % 9u) * 256u + 128u) / 9u);
-        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u + 8u);
+        f.params[5] = 128; f.params[6] = 200; f.params[7] = (uint8_t)(opt * 16u);
         gfx_clear(r.framebuffer, 0);
         viz_renderer_render_frame(&r, &f, 0, 160, 400 + opt * 16);
         if (opt > 0u) {
@@ -265,32 +267,38 @@ static void test_hw_ui_and_usb_device(void) {
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1060);
     assert((ui.stinger_mask & VIZ_STINGER_INVERT) == 0);
 
-    /* Test BTN_SEQ cycles Auto-Randomize: OFF -> PRESETS -> OPTIONS -> BOTH -> OFF */
+    /* Test BTN_SEQ cycles Auto-Randomize across all 8 bitmask combinations (0..7) */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;
-    for (uint8_t expect = 1; expect <= 4; expect++) {
+    for (uint8_t expect = 1; expect <= 8; expect++) {
         in.buttons_state = (1u << BTN_SEQ);
         hw_ui_process_input(&ui, &in, &f, &gcfg, 1080 + expect * 20);
-        assert(ui.auto_rand_mode == (expect % 4u));
-        assert(gcfg.auto_rand_mode == (expect % 4u));
-        assert(((f.flags & VIZ_FLAG_SEQ_AUTO) != 0) == ((expect % 4u) != 0));
+        assert(ui.auto_rand_mode == (expect % 8u));
+        assert(gcfg.auto_rand_mode == (expect % 8u));
+        assert(((f.flags & VIZ_FLAG_SEQ_AUTO) != 0) == ((expect % 8u) != 0));
         in.buttons_state = 0;
         hw_ui_process_input(&ui, &in, &f, &gcfg, 1090 + expect * 20);
     }
 
-    /* Test EDIT+SEQ (instant Rand Options) and EDIT+PLAY (instant Rand Preset) */
+    /* Test EDIT+SEQ (Rand Options), EDIT+PLAY (Rand Preset), and EDIT+REC (Rand Colors) */
     uint8_t prev_sc = f.scene_id;
+    uint8_t prev_pal = f.palette_id;
     in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_SEQ);
-    hw_ui_process_input(&ui, &in, &f, &gcfg, 1200);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1300);
     assert(ui.auto_rand_mode == VIZ_AUTO_OFF); /* Does not alter auto mode */
     assert(strcmp(ui.hud_label, "RAND OPTIONS") == 0);
+    assert(f.palette_id == prev_pal); /* Rand Options does not alter color palette */
     in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_PLAY);
-    hw_ui_process_input(&ui, &in, &f, &gcfg, 1220);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1320);
     assert((f.flags & VIZ_FLAG_FREEZE) == 0); /* Does not freeze */
     assert(strcmp(ui.hud_label, "RAND PRESET") == 0);
     assert(f.scene_id != prev_sc || f.scene_id < VIZ_BUILTIN_SCENES);
+    in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_REC);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1340);
+    assert(strcmp(ui.hud_label, "RAND COLORS") == 0);
+    assert(f.palette_id != prev_pal && f.palette_id < VIZ_BUILTIN_PALETTES);
     in.buttons_state = 0;
-    hw_ui_process_input(&ui, &in, &f, &gcfg, 1240);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1360);
 
     /* Test GLO long press -> System screen -> OCT+ mode switcher -> HOME exit */
     memset(&in, 0, sizeof(in));

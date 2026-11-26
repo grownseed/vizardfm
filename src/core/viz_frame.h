@@ -70,10 +70,14 @@ typedef enum {
 } fm1_op_mode_t;
 
 typedef enum {
-    VIZ_AUTO_OFF     = 0, /* Manual control */
-    VIZ_AUTO_PRESETS = 1, /* Randomly switch scenes / presets every N bars */
-    VIZ_AUTO_OPTIONS = 2, /* Randomly mutate options within active scene every N bars */
-    VIZ_AUTO_BOTH    = 3  /* Randomly switch presets AND mutate options every N bars */
+    VIZ_AUTO_OFF             = 0, /* Manual control */
+    VIZ_AUTO_PRESETS         = 1, /* Bit 0: Randomly switch scenes / presets */
+    VIZ_AUTO_OPTIONS         = 2, /* Bit 1: Randomly mutate options within active scene */
+    VIZ_AUTO_BOTH            = 3, /* Presets + Options */
+    VIZ_AUTO_COLORS          = 4, /* Bit 2: Randomly switch color palette (ALGO) */
+    VIZ_AUTO_PRESETS_COLORS  = 5, /* Presets + Colors */
+    VIZ_AUTO_OPTIONS_COLORS  = 6, /* Options + Colors */
+    VIZ_AUTO_ALL             = 7  /* Presets + Options + Colors */
 } viz_auto_rand_mode_t;
 
 /* Global editable parameters (EDIT + KNOB 1-4) */

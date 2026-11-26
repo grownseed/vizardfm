@@ -197,11 +197,16 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
       <div class="row">
         <button id="btn-rand-opts" class="step-btn" title="Randomize options within current scene — Key: ; (or Shift+B) | FM-1: EDIT+SEQ">Rand Opts <kbd>;</kbd></button>
         <button id="btn-rand-preset" class="step-btn" title="Randomize active scene/preset — Key: ' (or Shift+Space) | FM-1: EDIT+PLAY">Rand Preset <kbd>'</kbd></button>
+        <button id="btn-rand-colors" class="step-btn" title="Randomize color palette (ALGO) — Key: \ (or Shift+N) | FM-1: EDIT+REC">Rand Colors <kbd>\</kbd></button>
         <select id="sel-rand-mode" title="Auto-Randomize mode (synced with FM-1 SEQ [B])">
           <option value="0">Auto: Off (SEQ)</option>
           <option value="1">Auto: Presets</option>
           <option value="2">Auto: Options</option>
-          <option value="3">Auto: Both</option>
+          <option value="3">Auto: Presets + Opts</option>
+          <option value="4">Auto: Colors</option>
+          <option value="5">Auto: Presets + Colors</option>
+          <option value="6">Auto: Opts + Colors</option>
+          <option value="7">Auto: All (P+O+C)</option>
         </select>
         <select id="sel-rand-interval" title="Auto-Randomize timer (beats synced to BPM or fixed seconds; FM-1: EDIT+K4)">
           <option value="bars:2">Every 2 bars</option>
@@ -264,9 +269,9 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
 
       <div class="hw-group" aria-label="Transport Controls">
         <span class="hw-group-lbl">Transport</span>
-        <button id="btn-seq" class="hw-btn" title="SEQ — Auto-randomize Off / Presets / Options / Both [B]; hold EDIT (Shift) + SEQ = Rand Opts"><span class="led"></span>SEQ: OFF <kbd>B</kbd></button>
+        <button id="btn-seq" class="hw-btn" title="SEQ — Cycle Auto-Randomize (Off / Presets / Options / Colors / combinations) [B]; hold EDIT (Shift) + SEQ = Rand Opts"><span class="led"></span>SEQ: OFF <kbd>B</kbd></button>
         <button id="btn-play" class="hw-btn" title="PLAY — Freeze / resume frame [Space]; hold EDIT (Shift) + PLAY = Rand Preset"><span class="led"></span>PLAY <kbd>Space</kbd></button>
-        <button id="btn-tap" class="hw-btn" title="REC — Tap tempo (2-4 taps sets BPM; solid red when recording MP4) [N]"><span class="led"></span>REC/TAP <kbd>N</kbd></button>
+        <button id="btn-tap" class="hw-btn" title="REC — Tap tempo (2-4 taps sets BPM; solid red when recording MP4) [N]; hold EDIT (Shift) + REC = Rand Colors"><span class="led"></span>REC/TAP <kbd>N</kbd></button>
       </div>
 
       <div class="hw-group" aria-label="System &amp; Utility Controls">

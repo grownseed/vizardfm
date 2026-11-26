@@ -46,8 +46,6 @@ static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
             frame->params[k] = hw_pick_bucket(ui, k_counts[k]);
             emit_ctrl(ui, VIZ_CTRL_KNOB, k, frame->params[k], 0);
         }
-        frame->params[7] = hw_pick_bucket(ui, 16u);
-        emit_ctrl(ui, VIZ_CTRL_KNOB, 7, frame->params[7], 0);
     } else {
         uint8_t n = (uint8_t)(3u + (hw_rand32(ui) % 3u));
         for (uint8_t i = 0; i < n; i++) {
@@ -55,12 +53,16 @@ static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
             frame->params[k] = (uint8_t)(hw_rand32(ui) & 0xFFu);
             emit_ctrl(ui, VIZ_CTRL_KNOB, k, frame->params[k], 0);
         }
-        uint8_t np = viz_palettes_count();
-        if (np > 1u) {
-            frame->palette_id = (uint8_t)(hw_rand32(ui) % np);
-            emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
-        }
     }
+}
+
+static void hw_randomize_colors(hw_ui_t *ui, viz_frame_t *frame) {
+    uint8_t np = viz_palettes_count();
+    if (np <= 1u) return;
+    uint8_t next_p = (uint8_t)(hw_rand32(ui) % np);
+    if (next_p == frame->palette_id) next_p = (uint8_t)((next_p + 1u) % np);
+    frame->palette_id = next_p;
+    emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
 }
 
 static void hw_randomize_preset(hw_ui_t *ui, viz_frame_t *frame) {
@@ -217,7 +219,7 @@ void hw_ui_process_input(hw_ui_t *ui,
             hw_randomize_options(ui, frame);
             hw_ui_show_toast(ui, "RAND OPTIONS", viz_scene_get(frame->scene_id)->name, now_ms);
         } else {
-            ui->auto_rand_mode = (uint8_t)((ui->auto_rand_mode + 1u) % 4u);
+            ui->auto_rand_mode = (uint8_t)((ui->auto_rand_mode + 1u) % 8u);
             gcfg->auto_rand_mode = ui->auto_rand_mode;
             if (ui->auto_rand_mode == VIZ_AUTO_OFF) {
                 frame->flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
@@ -226,7 +228,10 @@ void hw_ui_process_input(hw_ui_t *ui,
             }
             emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
             emit_ctrl(ui, VIZ_CTRL_GLOBAL_PARAM, 4, ui->auto_rand_mode, 0);
-            static const char *const k_auto_lbl[4] = { "OFF", "PRESETS", "OPTIONS", "BOTH" };
+            static const char *const k_auto_lbl[8] = {
+                "OFF", "PRESETS", "OPTIONS", "PRESETS+OPTS",
+                "COLORS", "PRESETS+COL", "OPTS+COLORS", "ALL (P+O+C)"
+            };
             hw_ui_show_toast(ui, "AUTO RANDOM", k_auto_lbl[ui->auto_rand_mode], now_ms);
         }
     }
@@ -243,7 +248,14 @@ void hw_ui_process_input(hw_ui_t *ui,
         }
     }
     if (pressed & (1u << BTN_REC)) {
-        handle_tap_tempo(ui, now_ms);
+        if (edit_held) {
+            /* EDIT + REC: instant Randomize Color Palette (ALGO) */
+            ui->rng_state ^= now_ms ^ 0x7F4A7C15u;
+            hw_randomize_colors(ui, frame);
+            hw_ui_show_toast(ui, "RAND COLORS", viz_palette_get(frame->palette_id)->name, now_ms);
+        } else {
+            handle_tap_tempo(ui, now_ms);
+        }
     }
 
     /* ---- Encoders: PRESETS, ALGORITHM, SELECT ---- */
@@ -418,14 +430,9 @@ void hw_ui_tick(hw_ui_t *ui,
             uint32_t beats_per_cycle = (uint32_t)(gcfg->auto_cycle_bars ? gcfg->auto_cycle_bars : 4u) * 4u;
             if (ui->beat_count % beats_per_cycle == 0) {
                 ui->rng_state ^= now_ms ^ (ui->beat_count * 2654435761u);
-                if (ui->auto_rand_mode == VIZ_AUTO_PRESETS) {
-                    hw_randomize_preset(ui, frame);
-                } else if (ui->auto_rand_mode == VIZ_AUTO_OPTIONS) {
-                    hw_randomize_options(ui, frame);
-                } else {
-                    hw_randomize_preset(ui, frame);
-                    hw_randomize_options(ui, frame);
-                }
+                if (ui->auto_rand_mode & VIZ_AUTO_PRESETS) hw_randomize_preset(ui, frame);
+                if (ui->auto_rand_mode & VIZ_AUTO_OPTIONS) hw_randomize_options(ui, frame);
+                if (ui->auto_rand_mode & VIZ_AUTO_COLORS)  hw_randomize_colors(ui, frame);
             }
         }
     }
@@ -442,8 +449,8 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
     hal_led_set_button(BTN_ARP, sym == VIZ_SYM_OFF ? LED_DIM : (sym == VIZ_SYM_2WAY ? LED_AMBER : LED_GREEN));
     fm1_led_color_t seq_led = LED_DIM;
     if (frame->flags & VIZ_FLAG_SEQ_AUTO) {
-        seq_led = (ui->auto_rand_mode == VIZ_AUTO_OPTIONS) ? LED_AMBER :
-                  (ui->auto_rand_mode == VIZ_AUTO_BOTH)    ? LED_ON    : LED_GREEN;
+        seq_led = (ui->auto_rand_mode == VIZ_AUTO_PRESETS) ? LED_GREEN :
+                  (ui->auto_rand_mode == VIZ_AUTO_OPTIONS || ui->auto_rand_mode == VIZ_AUTO_COLORS) ? LED_AMBER : LED_ON;
     }
     hal_led_set_button(BTN_SEQ, seq_led);
     hal_led_set_button(BTN_PLAY, (frame->flags & VIZ_FLAG_FREEZE)   ? LED_AMBER : LED_ON);

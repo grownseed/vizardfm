@@ -113,6 +113,94 @@ void gfx_zoom_feedback(uint16_t *fb, uint16_t *scratch_row, uint8_t zoom_strengt
     }
 }
 
+/*
+ * Zero-RAM in-place camera zoom (50%..200%, 128 = 100% no-op).
+ * Zoom-in (>128) traverses outer-to-inner; zoom-out (<128) traverses inner-to-outer
+ * so source pixels are always read before being overwritten.
+ */
+void gfx_camera_zoom(uint16_t *fb, int cx, int cy, uint8_t zoom_param, uint16_t edge_top, uint16_t edge_bot) {
+    if (zoom_param >= 126u && zoom_param <= 130u) return;
+    int zoom_pct = (zoom_param <= 128u)
+        ? (50 + ((int)zoom_param * 50) / 128)
+        : (100 + (((int)zoom_param - 128) * 100) / 127);
+    if (zoom_pct < 50) zoom_pct = 50;
+    int32_t inv_q8 = (256 * 100) / zoom_pct; /* <256 = zoom in, >256 = zoom out */
+    if (cx < 0) cx = 0;
+    if (cx >= VIZ_DISP_WIDTH) cx = VIZ_DISP_WIDTH - 1;
+    if (cy < 0) cy = 0;
+    if (cy >= VIZ_DISP_HEIGHT) cy = VIZ_DISP_HEIGHT - 1;
+
+    if (inv_q8 < 256) {
+        /* Zoom IN: outer edges inward toward (cx, cy) */
+        for (int y = 0; y < cy; y++) {
+            int sy = cy + (((y - cy) * inv_q8) >> 8);
+            if (sy < 0) sy = 0;
+            uint16_t *dst = fb + y * VIZ_DISP_WIDTH;
+            const uint16_t *src = fb + sy * VIZ_DISP_WIDTH;
+            for (int x = 0; x < cx; x++) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = src[sx < 0 ? 0 : sx];
+            }
+            for (int x = VIZ_DISP_WIDTH - 1; x >= cx; x--) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = src[sx >= VIZ_DISP_WIDTH ? VIZ_DISP_WIDTH - 1 : sx];
+            }
+        }
+        for (int y = VIZ_DISP_HEIGHT - 1; y >= cy; y--) {
+            int sy = cy + (((y - cy) * inv_q8) >> 8);
+            if (sy >= VIZ_DISP_HEIGHT) sy = VIZ_DISP_HEIGHT - 1;
+            uint16_t *dst = fb + y * VIZ_DISP_WIDTH;
+            const uint16_t *src = fb + sy * VIZ_DISP_WIDTH;
+            for (int x = 0; x < cx; x++) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = src[sx < 0 ? 0 : sx];
+            }
+            for (int x = VIZ_DISP_WIDTH - 1; x >= cx; x--) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = src[sx >= VIZ_DISP_WIDTH ? VIZ_DISP_WIDTH - 1 : sx];
+            }
+        }
+    } else {
+        /* Zoom OUT: inner (cx, cy) outward toward edges, filling margins with backdrop */
+        for (int y = cy - 1; y >= 0; y--) {
+            int sy = cy + (((y - cy) * inv_q8) >> 8);
+            uint16_t *dst = fb + y * VIZ_DISP_WIDTH;
+            uint16_t bg = (edge_top == edge_bot) ? edge_top : rgb565_lerp(edge_top, edge_bot, (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1)));
+            if ((unsigned)sy >= VIZ_DISP_HEIGHT) {
+                for (int x = 0; x < VIZ_DISP_WIDTH; x++) dst[x] = bg;
+                continue;
+            }
+            const uint16_t *src = fb + sy * VIZ_DISP_WIDTH;
+            for (int x = cx - 1; x >= 0; x--) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = ((unsigned)sx < VIZ_DISP_WIDTH) ? src[sx] : bg;
+            }
+            for (int x = cx; x < VIZ_DISP_WIDTH; x++) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = ((unsigned)sx < VIZ_DISP_WIDTH) ? src[sx] : bg;
+            }
+        }
+        for (int y = cy; y < VIZ_DISP_HEIGHT; y++) {
+            int sy = cy + (((y - cy) * inv_q8) >> 8);
+            uint16_t *dst = fb + y * VIZ_DISP_WIDTH;
+            uint16_t bg = (edge_top == edge_bot) ? edge_top : rgb565_lerp(edge_top, edge_bot, (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1)));
+            if ((unsigned)sy >= VIZ_DISP_HEIGHT) {
+                for (int x = 0; x < VIZ_DISP_WIDTH; x++) dst[x] = bg;
+                continue;
+            }
+            const uint16_t *src = fb + sy * VIZ_DISP_WIDTH;
+            for (int x = cx - 1; x >= 0; x--) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = ((unsigned)sx < VIZ_DISP_WIDTH) ? src[sx] : bg;
+            }
+            for (int x = cx; x < VIZ_DISP_WIDTH; x++) {
+                int sx = cx + (((x - cx) * inv_q8) >> 8);
+                dst[x] = ((unsigned)sx < VIZ_DISP_WIDTH) ? src[sx] : bg;
+            }
+        }
+    }
+}
+
 void gfx_put_pixel_add(uint16_t *fb, int x, int y, uint16_t color) {
     if ((unsigned)x < VIZ_DISP_WIDTH && (unsigned)y < VIZ_DISP_HEIGHT) {
         uint16_t *p = &fb[y * VIZ_DISP_WIDTH + x];

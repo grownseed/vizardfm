@@ -50,10 +50,23 @@ static inline uint16_t rgb565_lerp(uint16_t a, uint16_t b, uint8_t t) {
     return (uint16_t)((r << 11) | (g << 5) | bl);
 }
 
+/* World theme metadata (palettes 12..27 carry exact multi-layer phosphor themes;
+ * palettes 0..11 and custom user palettes derive backdrops & 5 layer stops automatically) */
+typedef struct {
+    uint16_t bd_top;
+    uint16_t bd_bot;
+    uint16_t c_main;
+    uint16_t c_bg;
+    uint16_t c_mid;   /* Landscape (Horizon) / Troposphere (Zenith) */
+    uint16_t c_viz;
+    uint16_t c_far;   /* Sky (Horizon) / Ground (Zenith) */
+} viz_world_colors_t;
+
 void                 viz_palettes_init(void);
 uint8_t              viz_palettes_count(void);
 const viz_palette_t *viz_palette_get(uint8_t palette_id);
 uint16_t             viz_palette_sample(uint8_t palette_id, uint8_t index_0_255);
+void                 viz_palette_world_colors(uint8_t palette_id, viz_world_colors_t *out);
 bool                 viz_palette_set_user(uint8_t slot, const char *name, const uint16_t colors[16]);
 
 #endif /* FM1_VIZ_PALETTES_H */

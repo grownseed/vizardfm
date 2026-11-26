@@ -7,8 +7,10 @@ import { drawScope } from './scenes/scope.js';
 import { drawAtari } from './scenes/atari.js';
 import { drawLzx } from './scenes/lzx.js';
 import { drawDx7 } from './scenes/dx7.js';
-import { HorizonWorldEngine } from './scenes/horizon.js';
+import { HorizonWorldEngine, HORIZON_PHOSPHOR, HORIZON_THEMES } from './scenes/horizon.js';
 import { ZenithWorldEngine } from './scenes/zenith.js';
+
+const hexToRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
 export const BUILTIN_PALETTES = [
   { name: 'DX7 Teal/Olive', stops: [[10, 14, 12], [22, 52, 46], [36, 128, 114], [134, 166, 92], [230, 240, 195]] },
@@ -23,6 +25,17 @@ export const BUILTIN_PALETTES = [
   { name: 'Solar Flare', stops: [[16, 4, 8], [150, 18, 28], [255, 86, 16], [255, 212, 48], [255, 252, 224]] },
   { name: 'Bioluminescent', stops: [[4, 10, 24], [18, 74, 178], [18, 214, 220], [122, 255, 156], [238, 255, 250]] },
   { name: 'Sakura Pop', stops: [[24, 8, 28], [204, 48, 128], [255, 138, 188], [146, 242, 216], [255, 246, 250]] },
+  ...HORIZON_THEMES.map((th) => ({
+    name: th.name,
+    worldTheme: th,
+    stops: [
+      hexToRgb(th.bd[0]),
+      hexToRgb(HORIZON_PHOSPHOR[th.c.sky]),
+      hexToRgb(HORIZON_PHOSPHOR[th.c.land]),
+      hexToRgb(HORIZON_PHOSPHOR[th.c.bg]),
+      hexToRgb(HORIZON_PHOSPHOR[th.c.main]),
+    ],
+  })),
 ];
 
 export const SCENE_NAMES = [
@@ -42,8 +55,8 @@ export const SCENE_PARAM_LABELS = [
   ['Width', 'Height', 'Rings', 'Trails', 'Cycle', 'Shape', 'Bold', 'Pulse'],
   ['Warp', 'Lines', 'Poster', 'Key', 'Feedback', 'Scroll', 'Freq', 'Sync'],
   ['Ratio', 'Index', 'Tilt', 'Trails', 'Speed', 'Spread', 'Depth', 'Glow'],
-  ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Theme'],
-  ['Main', 'BG', 'Tropo', 'Ground', 'Visualizer', 'Speed', 'Opacity', 'Theme'],
+  ['Main', 'BG', 'Landscape', 'Sky', 'Visualizer', 'Speed', 'Opacity', 'Zoom'],
+  ['Main', 'BG', 'Tropo', 'Ground', 'Visualizer', 'Speed', 'Opacity', 'Zoom'],
   ['u_knob1', 'u_knob2', 'u_knob3', 'u_knob4', 'u_knob5', 'u_knob6', 'u_knob7', 'u_knob8'],
 ];
 
@@ -119,7 +132,7 @@ export class VizEngine {
     this.pvCanvas.width = 60;
     this.pvCanvas.height = 60;
     this.pvCtx = this.pvCanvas.getContext('2d', { willReadFrequently: true });
-    this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, stops: p.stops.map((c) => [...c]) }));
+    this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, worldTheme: p.worldTheme || null, stops: p.stops.map((c) => [...c]) }));
     this.frameCount = 0;
     this.lfoPhase = 0;
     this.smearReady = false;
@@ -217,9 +230,9 @@ export class VizEngine {
       this.renderCustomGlsl(bands, rms, beat, params, timeSec);
       ctx.drawImage(this.glCanvas, 0, 0, W, H);
     } else if (state.sceneId === 5) {
-      this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec);
+      this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else if (state.sceneId === 6) {
-      this.zenith.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec);
+      this.zenith.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else {
       // Background fade / trails
       if (trails) {

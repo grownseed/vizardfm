@@ -46,13 +46,19 @@ export const HORIZON_SKY_NAMES  = ['None', 'Sun & Clouds', 'Rainy Night', 'Deep 
 export const HORIZON_VIZ_NAMES  = ['None', 'Bars', 'Waveform', '3D Mesh', 'Vectorscope', 'Radial Halo', '3D Tunnel', 'Waterfall', 'Liquid Mesh'];
 
 export const HORIZON_FACTORY_PRESETS = [
-  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 0, params: [38,  38,  42,  42, 100, 128, 216, 136], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 0, params: [64,  64,  71,  71,  42, 112, 216,  24], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 0, params: [141, 141, 42, 156, 185, 144, 200,  40], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 0, params: [115, 115, 71, 128, 156, 168, 200, 200], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 4, name: 'Cloud & Drops',  sceneId: 5, paletteId: 0, params: [192, 166, 156, 242, 242, 112, 208, 152], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 5, name: 'Alien Breakbot', sceneId: 5, paletteId: 0, params: [243, 218, 185, 185, 242, 128, 192, 232], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
+  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 20, params: [38,  38,  42,  42, 100, 128, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 13, params: [64,  64,  71,  71,  42, 112, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 14, params: [141, 141, 42, 156, 185, 144, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 24, params: [115, 115, 71, 128, 156, 168, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 4, name: 'Cloud & Drops',  sceneId: 5, paletteId: 21, params: [192, 166, 156, 242, 242, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 5, name: 'Alien Breakbot', sceneId: 5, paletteId: 26, params: [243, 218, 185, 185, 242, 128, 192, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
 ];
+
+export function worldZoomPct(rawVal) {
+  return rawVal <= 128
+    ? 50 + Math.round((rawVal * 50) / 128)
+    : 100 + Math.round(((rawVal - 128) * 100) / 127);
+}
 
 export function formatHorizonParam(idx, rawVal) {
   if (idx === 0) return HORIZON_MAIN_NAMES[Math.min(HORIZON_MAIN_NAMES.length - 1, (rawVal * HORIZON_MAIN_NAMES.length) >> 8)];
@@ -62,7 +68,7 @@ export function formatHorizonParam(idx, rawVal) {
   if (idx === 4) return HORIZON_VIZ_NAMES[Math.min(HORIZON_VIZ_NAMES.length - 1, (rawVal * HORIZON_VIZ_NAMES.length) >> 8)];
   if (idx === 5) return `${Math.round(25 + (rawVal / 255) * 175)}%`;
   if (idx === 6) return `${Math.round((rawVal / 255) * 100)}%`;
-  return HORIZON_THEMES[(rawVal >> 4) & 15].name;
+  return `${worldZoomPct(rawVal)}%`;
 }
 
 export function randomizeHorizonParams(curParams, rand = Math.random) {
@@ -75,7 +81,6 @@ export function randomizeHorizonParams(curParams, rand = Math.random) {
     const k = indices[i];
     next[k] = pickVal(counts[k]);
   }
-  next[7] = pickVal(HORIZON_THEMES.length); // Randomize overall theme across all 16 themes
   return next;
 }
 
@@ -138,7 +143,7 @@ export class HorizonWorldEngine {
     if (curVal > 0 && s > 0) drawFn(curVal, s);
   }
 
-  render(ctx, W, H, palCss, state, bands, beat, rawParams, timeSec) {
+  render(ctx, W, H, palCss, state, bands, beat, rawParams, timeSec, pal = null) {
     const dt = this.lastTimeSec ? Math.min(0.05, Math.max(0.001, timeSec - this.lastTimeSec)) : 0.016;
     this.lastTimeSec = timeSec;
 
@@ -151,7 +156,8 @@ export class HorizonWorldEngine {
     };
     const speedPct = 25 + (rawParams[5] / 255) * 175;
     const landOpacity = Math.round((rawParams[6] / 255) * 100);
-    const theme = HORIZON_THEMES[(rawParams[7] >> 4) & 15];
+    const zoom = worldZoomPct(rawParams[7] ?? 128) / 100;
+    const theme = pal?.worldTheme || null;
     const bpm = state.bpm || 120;
     const gain = (state.masterGain ?? 128) / 128;
 
@@ -193,33 +199,52 @@ export class HorizonWorldEngine {
       this.pulses[key] += (targets[key] - this.pulses[key]) * k;
     }
 
-    const useThemeCols = state.paletteId === 0;
-    const cols = {
-      sky:  useThemeCols ? HORIZON_PHOSPHOR[theme.c.sky]  : palCss(0.55),
-      viz:  useThemeCols ? HORIZON_PHOSPHOR[theme.c.viz]  : palCss(0.88),
-      land: useThemeCols ? HORIZON_PHOSPHOR[theme.c.land] : palCss(0.72),
-      bg:   useThemeCols ? HORIZON_PHOSPHOR[theme.c.bg]   : palCss(0.82),
-      main: useThemeCols ? HORIZON_PHOSPHOR[theme.c.main] : palCss(0.98),
+    const cols = theme ? {
+      sky:  HORIZON_PHOSPHOR[theme.c.sky],
+      viz:  HORIZON_PHOSPHOR[theme.c.viz],
+      land: HORIZON_PHOSPHOR[theme.c.land],
+      bg:   HORIZON_PHOSPHOR[theme.c.bg],
+      main: HORIZON_PHOSPHOR[theme.c.main],
+    } : {
+      sky:  palCss(0.45),
+      viz:  palCss(0.88),
+      land: palCss(0.68),
+      bg:   palCss(0.80),
+      main: palCss(0.98),
     };
 
-    const scale = H / 900;
-    const VW = W / scale;
+    const baseScale = H / 900;
+    const zScale = baseScale * zoom;
+    // Zoom-out (<1) widens panoramic VW and anchors road flush at bottom; zoom-in (>1) zooms smoothly toward hero/horizon
+    const VW = zoom < 1 ? (W / zScale) : (W / baseScale);
+    const tx = zoom < 1 ? 0 : (W * 0.44 * (1 - zoom));
+    const ty = zoom < 1 ? (H - 900 * zScale) : (H * 0.68 * (1 - zoom));
+
     ctx.save();
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
 
-    // 0. Theme Backdrop
-    if (theme.bd.length === 1) {
-      ctx.fillStyle = theme.bd[0];
+    // 0. Full-Viewport Palette/Theme Backdrop (always edge-to-edge regardless of zoom)
+    if (theme) {
+      if (theme.bd.length === 1) {
+        ctx.fillStyle = theme.bd[0];
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        theme.bd.forEach((c, i) => grad.addColorStop(i / (theme.bd.length - 1), c));
+        ctx.fillStyle = grad;
+      }
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, 900);
-      theme.bd.forEach((c, i) => grad.addColorStop(i / (theme.bd.length - 1), c));
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, palCss(0.08));
+      grad.addColorStop(1, palCss(0.0));
       ctx.fillStyle = grad;
     }
-    ctx.fillRect(0, 0, VW, 900);
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.setTransform(zScale, 0, 0, zScale, tx, ty);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
     // 1. Sky & Weather (celestial anchored left at 0.28W, matching updated fmviz)
     this.drawWithFade(ctx, 'sky', opts.sky, (opt, fade) => {
@@ -237,9 +262,9 @@ export class HorizonWorldEngine {
     if (hasViz) {
       if (translucent) {
         this.vizCvs = this.vizCvs || document.createElement('canvas');
-        const vctx = this.prepOffscreen(this.vizCvs, W, H, scale);
+        const vctx = this.prepOffscreen(this.vizCvs, W, H, zScale, tx, ty);
         this.drawWithFade(vctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(vctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
-        ctx.drawImage(this.vizCvs, 0, 0, VW, 900);
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.vizCvs, 0, 0); ctx.restore();
       } else {
         this.drawWithFade(ctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(ctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
       }
@@ -249,21 +274,22 @@ export class HorizonWorldEngine {
     if (hasLand) {
       if (translucent) {
         this.landCvs = this.landCvs || document.createElement('canvas');
-        const lctx = this.prepOffscreen(this.landCvs, W, H, scale);
+        const lctx = this.prepOffscreen(this.landCvs, W, H, zScale, tx, ty);
         lctx.save();
         lctx.translate(0, HW_ROAD_TOP); lctx.scale(1, 1 + this.pulses.land * 0.05); lctx.translate(0, -HW_ROAD_TOP);
         this.drawWithFade(lctx, 'land', opts.land, (opt, fade) => this.drawLandscape(lctx, VW, opt, cols.land, fade));
         lctx.restore();
-        ctx.drawImage(this.landCvs, 0, 0, VW, 900);
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.landCvs, 0, 0); ctx.restore();
 
         this.ovlCvs = this.ovlCvs || document.createElement('canvas');
-        const octx = this.prepOffscreen(this.ovlCvs, W, H, 1);
+        const octx = this.prepOffscreen(this.ovlCvs, W, H, 1, 0, 0);
         octx.drawImage(this.vizCvs, 0, 0);
         octx.globalCompositeOperation = 'destination-in';
         octx.drawImage(this.landCvs, 0, 0);
         ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1 - landOpacity / 100;
-        ctx.drawImage(this.ovlCvs, 0, 0, VW, 900);
+        ctx.drawImage(this.ovlCvs, 0, 0);
         ctx.restore();
       } else {
         ctx.save();
@@ -289,22 +315,25 @@ export class HorizonWorldEngine {
       if (opt === 2 || opt === 5 || opt === 8) this.drawPrecipitation(ctx, VW, opt, cols.sky, fade);
     });
 
-    // Subtle CRT scanlines when FX toggle is active
+    // Subtle CRT scanlines when FX toggle is active (in screen space)
     if (state.flags & VIZ_FLAG.FX_TRAILS) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 0.16;
       ctx.fillStyle = '#000';
-      for (let y = 0; y < 900; y += 4) ctx.fillRect(0, y, VW, 1.5);
+      const step = Math.max(3, Math.round(4 * baseScale));
+      for (let y = 0; y < H; y += step) ctx.fillRect(0, y, W, Math.max(1, Math.round(1.5 * baseScale)));
     }
     ctx.restore();
   }
 
-  prepOffscreen(cvs, W, H, scale) {
+  prepOffscreen(cvs, W, H, scale, tx = 0, ty = 0) {
     if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
     const c = cvs.getContext('2d');
-    c.setTransform(scale, 0, 0, scale, 0, 0);
+    c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1; c.shadowBlur = 0;
-    c.clearRect(0, 0, W / scale, H / scale);
+    c.clearRect(0, 0, W, H);
+    c.setTransform(scale, 0, 0, scale, tx, ty);
     c.lineJoin = 'round'; c.lineCap = 'round';
     return c;
   }

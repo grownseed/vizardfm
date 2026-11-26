@@ -146,7 +146,107 @@ void viz_palettes_init(void) {
     };
     fill_ramp(&g_palettes[11], "Sakura Pop", sakura, 5);
 
+    /* 12..27: The 16 Horizon/Zenith World phosphor & neon themes (now available to ALL presets!) */
+    static const uint8_t k_ph[12][3] = {
+        {165, 241, 210}, /* 0: Mint phosphor */
+        {129, 201, 207}, /* 1: Ice blue */
+        {255, 101, 149}, /* 2: Hot pink */
+        {246, 201, 120}, /* 3: Amber terminal */
+        {179, 160, 238}, /* 4: Violet haze */
+        {224, 229, 221}, /* 5: Paper white */
+        {255,  61, 127}, /* 6: Neon coral */
+        {  0, 240, 255}, /* 7: Electric cyan */
+        {200, 255,  46}, /* 8: Acid lime */
+        {255, 138,  43}, /* 9: Tangerine flare */
+        {255, 216,  59}, /* 10: Solar yellow */
+        {217, 102, 255}  /* 11: Hyper magenta */
+    };
+    static const struct {
+        const char *name;
+        uint8_t bd0[3];
+        uint8_t bd1[3];
+        uint8_t c_main, c_bg, c_mid, c_viz, c_far;
+    } k_world[16] = {
+        { "Phosphor Classic", {  0,  0,  0}, {  0,  0,  0},  0,  3,  1,  5,  2 },
+        { "Midnight Neon",    {  8, 11, 18}, {  8, 11, 18},  2,  4,  1,  0,  3 },
+        { "Blue Hour",        { 16, 44, 70}, {  8, 11, 18},  1,  5,  0,  1,  3 },
+        { "Afterglow",        { 53, 20, 36}, { 22, 16, 26},  3,  2,  4,  5,  3 },
+        { "Arcade Dusk",      { 39, 27, 60}, { 11, 21, 24},  2,  1,  4,  3,  2 },
+        { "Aurora",           {  7, 48, 44}, { 16, 30, 43},  0,  1,  0,  5,  4 },
+        { "Deep Teal",        {  9, 35, 41}, {  9, 35, 41},  0,  5,  1,  0,  3 },
+        { "Paper CRT",        {  0,  0,  0}, {  0,  0,  0},  5,  5,  1,  5,  5 },
+        { "Miami Vice",       { 44, 11, 58}, { 18, 26, 48},  6,  7, 11, 10,  9 },
+        { "Tropical Neon",    {  7, 46, 58}, { 10, 28, 42},  8,  6,  7, 10,  9 },
+        { "Acid Candy",       { 34,  8, 54}, { 16, 20, 42},  8, 11,  7,  6, 10 },
+        { "Synthwave Gold",   { 42, 10, 36}, { 20, 12, 30}, 10,  9,  6,  7, 11 },
+        { "Prism Pop",        { 20, 16, 56}, { 14, 20, 36},  7, 10,  6,  8, 11 },
+        { "Cyber Citrus",     { 10, 36, 28}, {  9, 20, 24},  8, 10,  9,  7,  6 },
+        { "Ultraviolet",      { 24,  6, 56}, { 12,  8, 32}, 11,  7,  6,  8, 10 },
+        { "Coral Reef",       { 10, 44, 68}, { 28, 24, 48},  9,  6,  7,  8, 10 }
+    };
+    for (uint8_t i = 0; i < 16u; i++) {
+        uint8_t stops[5][3] = {
+            { k_world[i].bd0[0], k_world[i].bd0[1], k_world[i].bd0[2] },
+            { k_ph[k_world[i].c_far][0],  k_ph[k_world[i].c_far][1],  k_ph[k_world[i].c_far][2]  },
+            { k_ph[k_world[i].c_mid][0],  k_ph[k_world[i].c_mid][1],  k_ph[k_world[i].c_mid][2]  },
+            { k_ph[k_world[i].c_bg][0],   k_ph[k_world[i].c_bg][1],   k_ph[k_world[i].c_bg][2]   },
+            { k_ph[k_world[i].c_main][0], k_ph[k_world[i].c_main][1], k_ph[k_world[i].c_main][2] }
+        };
+        fill_ramp(&g_palettes[12u + i], k_world[i].name, stops, 5);
+    }
+
     g_palette_count = VIZ_BUILTIN_PALETTES;
+}
+
+void viz_palette_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
+    if (!out) return;
+    if (palette_id >= g_palette_count) palette_id %= g_palette_count;
+
+    if (palette_id >= 12u && palette_id < 28u) {
+        static const uint16_t k_ph565[12] = {
+            0xA79Au, 0x8659u, 0xFB32u, 0xF64Fu, 0xB51Du, 0xE73Bu,
+            0xF9EFu, 0x079Fu, 0xCFE5u, 0xFC45u, 0xFEC7u, 0xDB3Fu
+        };
+        static const struct {
+            uint16_t bd_top, bd_bot;
+            uint8_t c_main, c_bg, c_mid, c_viz, c_far;
+        } k_wt[16] = {
+            { 0x0000u, 0x0000u,  0,  3,  1,  5,  2 },
+            { 0x0842u, 0x0842u,  2,  4,  1,  0,  3 },
+            { 0x1168u, 0x0842u,  1,  5,  0,  1,  3 },
+            { 0x30A4u, 0x1883u,  3,  2,  4,  5,  3 },
+            { 0x20E7u, 0x08A3u,  2,  1,  4,  3,  2 },
+            { 0x0185u, 0x10E5u,  0,  1,  0,  5,  4 },
+            { 0x0905u, 0x0905u,  0,  5,  1,  0,  3 },
+            { 0x0000u, 0x0000u,  5,  5,  1,  5,  5 },
+            { 0x2847u, 0x10C6u,  6,  7, 11, 10,  9 },
+            { 0x0167u, 0x08E5u,  8,  6,  7, 10,  9 },
+            { 0x2046u, 0x10A5u,  8, 11,  7,  6, 10 },
+            { 0x2844u, 0x1063u, 10,  9,  6,  7, 11 },
+            { 0x1087u, 0x08A4u,  7, 10,  6,  8, 11 },
+            { 0x0923u, 0x08A3u,  8, 10,  9,  7,  6 },
+            { 0x1827u, 0x0844u, 11,  7,  6,  8, 10 },
+            { 0x0968u, 0x18C6u,  9,  6,  7,  8, 10 }
+        };
+        uint8_t idx = (uint8_t)(palette_id - 12u);
+        out->bd_top = k_wt[idx].bd_top;
+        out->bd_bot = k_wt[idx].bd_bot;
+        out->c_main = k_ph565[k_wt[idx].c_main];
+        out->c_bg   = k_ph565[k_wt[idx].c_bg];
+        out->c_mid  = k_ph565[k_wt[idx].c_mid];
+        out->c_viz  = k_ph565[k_wt[idx].c_viz];
+        out->c_far  = k_ph565[k_wt[idx].c_far];
+        return;
+    }
+
+    /* Classic palettes 0..11 or custom user palettes: derive rich backdrop & 5 distinct stops */
+    out->bd_top = rgb565_scale(viz_palette_sample(palette_id, 24), 160u);
+    out->bd_bot = rgb565_scale(viz_palette_sample(palette_id, 0), 120u);
+    out->c_far  = viz_palette_sample(palette_id, 136);
+    out->c_mid  = viz_palette_sample(palette_id, 176);
+    out->c_bg   = viz_palette_sample(palette_id, 208);
+    out->c_viz  = viz_palette_sample(palette_id, 232);
+    out->c_main = viz_palette_sample(palette_id, 252);
 }
 
 uint8_t viz_palettes_count(void) {
