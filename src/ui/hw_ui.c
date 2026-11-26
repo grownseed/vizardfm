@@ -230,22 +230,36 @@ void hw_ui_process_input(hw_ui_t *ui,
         hw_ui_show_toast(ui, "SYMMETRY", lbl, now_ms);
     }
     if (pressed & (1u << BTN_SEQ)) {
-        ui->auto_rand_mode = (uint8_t)((ui->auto_rand_mode + 1u) % 4u);
-        gcfg->auto_rand_mode = ui->auto_rand_mode;
-        if (ui->auto_rand_mode == VIZ_AUTO_OFF) {
-            frame->flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
+        if (edit_held) {
+            /* EDIT + SEQ: instant Randomize Options within active scene/preset */
+            ui->rng_state ^= now_ms;
+            hw_randomize_options(ui, frame);
+            hw_ui_show_toast(ui, "RAND OPTIONS", viz_scene_get(frame->scene_id)->name, now_ms);
         } else {
-            frame->flags |= VIZ_FLAG_SEQ_AUTO;
+            ui->auto_rand_mode = (uint8_t)((ui->auto_rand_mode + 1u) % 4u);
+            gcfg->auto_rand_mode = ui->auto_rand_mode;
+            if (ui->auto_rand_mode == VIZ_AUTO_OFF) {
+                frame->flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
+            } else {
+                frame->flags |= VIZ_FLAG_SEQ_AUTO;
+            }
+            emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+            emit_ctrl(ui, VIZ_CTRL_GLOBAL_PARAM, 4, ui->auto_rand_mode, 0);
+            static const char *const k_auto_lbl[4] = { "OFF", "PRESETS", "OPTIONS", "BOTH" };
+            hw_ui_show_toast(ui, "AUTO RANDOM", k_auto_lbl[ui->auto_rand_mode], now_ms);
         }
-        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
-        emit_ctrl(ui, VIZ_CTRL_GLOBAL_PARAM, 4, ui->auto_rand_mode, 0);
-        static const char *const k_auto_lbl[4] = { "OFF", "PRESETS", "OPTIONS", "BOTH" };
-        hw_ui_show_toast(ui, "AUTO RANDOM", k_auto_lbl[ui->auto_rand_mode], now_ms);
     }
     if (pressed & (1u << BTN_PLAY)) {
-        frame->flags ^= VIZ_FLAG_FREEZE;
-        emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
-        hw_ui_show_toast(ui, "FRAME", (frame->flags & VIZ_FLAG_FREEZE) ? "FROZEN" : "LIVE", now_ms);
+        if (edit_held) {
+            /* EDIT + PLAY: instant Randomize Preset / Scene */
+            ui->rng_state ^= now_ms ^ 0x9E3779B9u;
+            hw_randomize_preset(ui, frame);
+            hw_ui_show_toast(ui, "RAND PRESET", viz_scene_get(frame->scene_id)->name, now_ms);
+        } else {
+            frame->flags ^= VIZ_FLAG_FREEZE;
+            emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+            hw_ui_show_toast(ui, "FRAME", (frame->flags & VIZ_FLAG_FREEZE) ? "FROZEN" : "LIVE", now_ms);
+        }
     }
     if (pressed & (1u << BTN_REC)) {
         handle_tap_tempo(ui, now_ms);

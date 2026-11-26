@@ -260,6 +260,20 @@ static void test_hw_ui_and_usb_device(void) {
         hw_ui_process_input(&ui, &in, &f, &gcfg, 1090 + expect * 20);
     }
 
+    /* Test EDIT+SEQ (instant Rand Options) and EDIT+PLAY (instant Rand Preset) */
+    uint8_t prev_sc = f.scene_id;
+    in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_SEQ);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1200);
+    assert(ui.auto_rand_mode == VIZ_AUTO_OFF); /* Does not alter auto mode */
+    assert(strcmp(ui.hud_label, "RAND OPTIONS") == 0);
+    in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_PLAY);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1220);
+    assert((f.flags & VIZ_FLAG_FREEZE) == 0); /* Does not freeze */
+    assert(strcmp(ui.hud_label, "RAND PRESET") == 0);
+    assert(f.scene_id != prev_sc || f.scene_id < VIZ_BUILTIN_SCENES);
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1240);
+
     /* Test GLO long press -> System screen -> OCT+ mode switcher -> HOME exit */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;

@@ -49,8 +49,8 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 | **`ENV`** | Toggle Beat Punch (transient-reactive) vs. Smooth RMS | Lit in Beat Punch mode |
 | **`LFO`** | Toggle autonomous LFO drift / parameter morphing | Lit when ON |
 | **`ARP`** | Cycle kaleidoscope mirror symmetry: `Off → 2-Way → 4-Way` | Dim / Amber (2-way) / Green (4-way) |
-| **`SEQ`** | Cycle automatic randomizer: `Off → Presets → Options → Both` every N bars | Dim / Green (Presets) / Amber (Options) / Lit (Both) |
-| **`PLAY`** | Freeze / pause the current frame | Amber when frozen |
+| **`SEQ`** | Cycle automatic randomizer: `Off → Presets → Options → Both` every N bars (`EDIT + SEQ` = instant **Rand Opts**) | Dim / Green (Presets) / Amber (Options) / Lit (Both) |
+| **`PLAY`** | Freeze / pause the current frame (`EDIT + PLAY` = instant **Rand Preset**) | Amber when frozen |
 | **`REC`** | Tap tempo (2–4 taps sets BPM) | Pulses on beat; **solid red** while BBS records MP4 |
 | **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
 | **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
@@ -105,7 +105,7 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds *(halos, rays, birds)* / Rainy Night *(halo moon, lightning, rain)* / Deep Space *(3-ring planet, moons, galaxy, constellation, comet)* / Fireworks *(launch trails + 3 burst styles)* / **Snowy Sky** *(wind ribbons + 3-tier falling snowflakes)*
 * **`K5` Audio Visualizer:** `None` / Spectrum Bars / Waveform / 3D Spectral Mesh / **Lissajous Vectorscope** / **Radial Halo** / **3D Frequency Tunnel** / **Phosphor Waterfall**
 * **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **16 Overall Color Themes** (*Phosphor Classic, Midnight Neon, Blue Hour, Afterglow, Arcade Dusk, Aurora, Deep Teal, Paper CRT, Miami Vice, Tropical Neon, Acid Candy, Synthwave Gold, Prism Pop, Cyber Citrus, Ultraviolet, Coral Reef*; `FX` toggles CRT scanlines).
-* **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle **`Off → Presets → Options → Both`** (switches presets/scenes and/or mutates options within presets every `EDIT + K4` bars). In BBS, click **Rand Options** or **Rand Preset** in the deck header anytime for instant one-click randomization.
+* **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle **`Off → Presets → Options → Both`**, or use the **Auto** mode and **Timer** (`2–16 bars` or `3s–30s`) dropdowns right in the BBS deck header. For instant one-shot randomization, use **`EDIT + SEQ`** (**Rand Opts** / `Shift+B`) or **`EDIT + PLAY`** (**Rand Preset** / `Shift+Space`).
 * **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
 
 ---
@@ -139,7 +139,7 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 | **`Q W E R T Y U I`** | Upper Keys `1–8` (`F4–C5`) | Momentary VJ Stingers `1–8` (hold key or pad) |
 | **`A S D F G H J`** | Upper Keys `9–15` (`C#5–G5`) | Momentary VJ Stingers `9–15` (hold key or pad) |
 | **`Z` / `X` / `C` / `V`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
-| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Randomize (`Off/Presets/Options/Both`) / Freeze Frame / Tap Tempo (`BPM`) |
+| **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Randomize (`Off/Presets/Options/Both`) / Freeze / Tap Tempo (`Shift+B` = Rand Opts, `Shift+Space` = Rand Preset) |
 | **`M`** *(or hold `Shift`)* | `EDIT` | Switch `KNOB 1–4` to Global Settings (Brightness, Sync Delay, FFT Smooth, Cycle Bars) |
 | **`K` / `O` / `L`** | `SAVE` / `HOME` / `GLO` | Push Preset to Flash / Toggle Graphics-Only / Open System & Wi-Fi panel |
 | **`PgUp` / `PgDn`** | `OCT−` / `OCT+` | Switch Scene Bank `1` / `2` |

@@ -65,6 +65,9 @@ let activeAudioMode = '';
 let tapTimes = [];
 let lastBeatMs = 0;
 let beatCount = 0;
+let autoRandTimerUnit = 'bars'; // 'bars' | 'sec'
+let autoRandIntervalSec = 5;
+let lastAutoRandMs = 0;
 const AUTO_RAND_LABELS = ['OFF', 'PRESETS', 'OPTIONS', 'BOTH'];
 
 function recCode(s) { return s === 'RECORDING' ? 2 : (s === 'ARMED' ? 1 : 0); }
@@ -397,6 +400,13 @@ function syncUiFromState() {
   seqBtn.classList.toggle('active', autoMode > 0);
   seqBtn.classList.toggle('green', autoMode === 1);
   seqBtn.classList.toggle('amber', autoMode === 2);
+  const selMode = $('sel-rand-mode');
+  if (selMode) selMode.value = String(autoMode);
+  const selInt = $('sel-rand-interval');
+  if (selInt && autoRandTimerUnit === 'bars') {
+    const k = `bars:${state.globals.cycleBars}`;
+    if ([...selInt.options].some((o) => o.value === k)) selInt.value = k;
+  }
 
   const frozen = !!(state.flags & VIZ_FLAG.FREEZE);
   $('btn-play').classList.toggle('active', frozen);
@@ -549,15 +559,38 @@ function initUi() {
     state.flags = (state.flags & ~VIZ_FLAG.SYM_MASK) | (sym << VIZ_FLAG.SYM_SHIFT);
     controlDirtyMask |= 4; syncUiFromState();
   };
-  $('btn-seq').onclick = () => {
-    state.autoRandMode = (state.autoRandMode + 1) % 4;
+  const setAutoRandMode = (mode) => {
+    state.autoRandMode = mode & 3;
     if (state.autoRandMode === 0) state.flags &= ~VIZ_FLAG.SEQ_AUTO;
     else state.flags |= VIZ_FLAG.SEQ_AUTO;
+    lastAutoRandMs = performance.now();
     controlDirtyMask |= 4;
-    showToast(`Auto-Randomize: ${AUTO_RAND_LABELS[state.autoRandMode]}${state.autoRandMode ? ` (every ${state.globals.cycleBars} bars)` : ''}`, 1500);
+    const when = autoRandTimerUnit === 'sec' ? `${autoRandIntervalSec}s` : `${state.globals.cycleBars} bars`;
+    showToast(`Auto-Randomize: ${AUTO_RAND_LABELS[state.autoRandMode]}${state.autoRandMode ? ` (every ${when})` : ''}`, 1500);
     syncUiFromState();
   };
-  $('btn-play').onclick = () => { state.flags ^= VIZ_FLAG.FREEZE; controlDirtyMask |= 4; syncUiFromState(); };
+  $('btn-seq').onclick = () => {
+    if (isEditActive()) { randomizeCurrentOptions(); return; }
+    setAutoRandMode((state.autoRandMode + 1) % 4);
+  };
+  $('btn-play').onclick = () => {
+    if (isEditActive()) { randomizePresetOrScene(); return; }
+    state.flags ^= VIZ_FLAG.FREEZE; controlDirtyMask |= 4; syncUiFromState();
+  };
+  $('sel-rand-mode').onchange = (e) => setAutoRandMode(+e.target.value);
+  $('sel-rand-interval').onchange = (e) => {
+    const [unit, raw] = e.target.value.split(':');
+    const n = Math.max(1, Number(raw) || 4);
+    autoRandTimerUnit = unit === 'sec' ? 'sec' : 'bars';
+    if (autoRandTimerUnit === 'sec') {
+      autoRandIntervalSec = n;
+    } else {
+      state.globals.cycleBars = n;
+    }
+    lastAutoRandMs = performance.now();
+    showToast(`Auto-Randomize Timer: every ${autoRandTimerUnit === 'sec' ? `${n}s` : `${n} bars`}`, 1400);
+    syncUiFromState();
+  };
   $('btn-tap').onclick = () => handleTapTempo();
   $('btn-edit').onclick = () => { state.editLatch = !state.editLatch; syncUiFromState(); };
   $('btn-save').onclick = () => {
@@ -776,23 +809,26 @@ function frameLoop(nowMs) {
   }
 
   // Beat clock for REC/TAP LED pulse & SEQ auto-randomize (OFF / PRESETS / OPTIONS / BOTH)
+  const triggerAutoRand = () => {
+    const mode = state.autoRandMode || 1;
+    if (mode === 1) randomizePresetOrScene(true);
+    else if (mode === 2) randomizeCurrentOptions(true);
+    else if (mode === 3) { randomizePresetOrScene(true); randomizeCurrentOptions(true); }
+  };
   const beatMs = 60000 / Math.max(40, state.bpm);
   if ((nowMs - lastBeatMs) >= beatMs) {
     lastBeatMs = nowMs;
     beatCount++;
-    if ((state.flags & VIZ_FLAG.SEQ_AUTO) && !(state.flags & VIZ_FLAG.FREEZE)) {
+    if (autoRandTimerUnit === 'bars' && (state.flags & VIZ_FLAG.SEQ_AUTO) && !(state.flags & VIZ_FLAG.FREEZE)) {
       const beatsPerCycle = Math.max(1, state.globals.cycleBars) * 4;
-      if (beatCount % beatsPerCycle === 0) {
-        const mode = state.autoRandMode || 1;
-        if (mode === 1) {
-          randomizePresetOrScene(true);
-        } else if (mode === 2) {
-          randomizeCurrentOptions(true);
-        } else if (mode === 3) {
-          randomizePresetOrScene(true);
-          randomizeCurrentOptions(true);
-        }
-      }
+      if (beatCount % beatsPerCycle === 0) triggerAutoRand();
+    }
+  }
+  if (autoRandTimerUnit === 'sec' && (state.flags & VIZ_FLAG.SEQ_AUTO) && !(state.flags & VIZ_FLAG.FREEZE)) {
+    if (!lastAutoRandMs) lastAutoRandMs = nowMs;
+    if ((nowMs - lastAutoRandMs) >= autoRandIntervalSec * 1000) {
+      lastAutoRandMs = nowMs;
+      triggerAutoRand();
     }
   }
   const tapBtn = $('btn-tap');

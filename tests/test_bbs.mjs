@@ -142,6 +142,9 @@ assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'))
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
 assert.ok(html.includes('Horizon World') && html.includes('id="factory-presets-row"'), 'Missing Horizon World scene or factory presets in BBS');
 assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"'), 'Missing universal Randomize buttons in BBS');
+assert.ok(html.includes('id="sel-rand-mode"') && html.includes('id="sel-rand-interval"'), 'Missing Auto-Randomize timer controls in BBS');
+// Regression guard: state.bands is a Uint8Array; calling .map() on it truncates 0..1 floats to integer 0!
+assert.ok(!html.includes('state.bands.map('), 'Regression: state.bands.map() truncates normalized floats to 0 on Uint8Array');
 for (const id of ['btn-fx', 'btn-env', 'btn-lfo', 'btn-arp', 'btn-seq', 'btn-play', 'btn-tap', 'btn-edit', 'btn-save', 'btn-home', 'btn-glo', 'btn-oct-minus', 'btn-oct-plus', 'btn-select-page', 'master-gain']) {
   assert.ok(html.includes(`id="${id}"`), `Missing FM-1 control ${id} in BBS`);
 }

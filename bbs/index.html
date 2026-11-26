@@ -194,8 +194,25 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
         <span id="bank-pill" class="pill">BANK 1</span>
       </div>
       <div class="row">
-        <button id="btn-rand-opts" class="step-btn" title="Randomize options within the active scene/preset">Rand Options</button>
-        <button id="btn-rand-preset" class="step-btn" title="Randomly jump to another scene or preset">Rand Preset</button>
+        <button id="btn-rand-opts" class="step-btn" title="Randomize options within active scene/preset — FM-1: EDIT+SEQ | Key: Shift+B">Rand Opts <kbd>EDIT+SEQ</kbd></button>
+        <button id="btn-rand-preset" class="step-btn" title="Randomize scene/preset — FM-1: EDIT+PLAY | Key: Shift+Space">Rand Preset <kbd>EDIT+PLAY</kbd></button>
+        <select id="sel-rand-mode" title="Auto-Randomize mode (synced with FM-1 SEQ [B])">
+          <option value="0">Auto: Off (SEQ)</option>
+          <option value="1">Auto: Presets</option>
+          <option value="2">Auto: Options</option>
+          <option value="3">Auto: Both</option>
+        </select>
+        <select id="sel-rand-interval" title="Auto-Randomize timer (beats synced to BPM or fixed seconds; FM-1: EDIT+K4)">
+          <option value="bars:2">Every 2 bars</option>
+          <option value="bars:4" selected>Every 4 bars</option>
+          <option value="bars:8">Every 8 bars</option>
+          <option value="bars:16">Every 16 bars</option>
+          <option value="sec:3">Every 3s</option>
+          <option value="sec:5">Every 5s</option>
+          <option value="sec:10">Every 10s</option>
+          <option value="sec:15">Every 15s</option>
+          <option value="sec:30">Every 30s</option>
+        </select>
         <button id="btn-keys-toggle" class="step-btn active" title="Show/hide 27-key Scene &amp; Stinger strip">Keys (27)</button>
       </div>
     </div>
@@ -246,8 +263,8 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
 
       <div class="hw-group" aria-label="Transport Controls">
         <span class="hw-group-lbl">Transport</span>
-        <button id="btn-seq" class="hw-btn" title="SEQ — Auto-randomize Off / Presets / Options / Both every N bars [B]"><span class="led"></span>SEQ: OFF <kbd>B</kbd></button>
-        <button id="btn-play" class="hw-btn" title="PLAY — Freeze / resume visual frame [Space]"><span class="led"></span>PLAY <kbd>Space</kbd></button>
+        <button id="btn-seq" class="hw-btn" title="SEQ — Auto-randomize Off / Presets / Options / Both [B]; hold EDIT (Shift) + SEQ = Rand Opts"><span class="led"></span>SEQ: OFF <kbd>B</kbd></button>
+        <button id="btn-play" class="hw-btn" title="PLAY — Freeze / resume frame [Space]; hold EDIT (Shift) + PLAY = Rand Preset"><span class="led"></span>PLAY <kbd>Space</kbd></button>
         <button id="btn-tap" class="hw-btn" title="REC — Tap tempo (2-4 taps sets BPM; solid red when recording MP4) [N]"><span class="led"></span>REC/TAP <kbd>N</kbd></button>
       </div>
 
