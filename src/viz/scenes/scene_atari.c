@@ -14,7 +14,7 @@ static void scene_atari_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
     int aspect_x = 64 + (f->params[0] >> 1);
     int aspect_y = 64 + (f->params[1] >> 1);
     int rings = 6 + (f->params[2] >> 5);
-    uint8_t pulse_shift = (uint8_t)((ctx->frame_num * (1u + (f->params[4] >> 6))) & 255u);
+    uint8_t pulse_shift = (uint8_t)((ctx->frame_num * (1u + (f->params[4] >> 7))) & 255u);
     uint8_t energy = effective_energy(f, ctx);
 
     int sat_off = 32 + ((energy * 48) >> 8);

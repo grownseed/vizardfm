@@ -13,7 +13,7 @@ static void scene_eyesy_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
 
     int count = 3 + (f->params[0] >> 5); /* 3..10 procedural shapes */
     int base_radius = 18 + (f->params[1] >> 2);
-    uint8_t spin_speed = (uint8_t)(1u + (f->params[2] >> 4));
+    uint8_t spin_speed = (uint8_t)(1u + (f->params[2] >> 5));
     uint8_t energy = effective_energy(f, ctx);
     uint16_t base_angle = (uint16_t)((ctx->frame_num * spin_speed) & 1023u);
     if (f->flags & VIZ_FLAG_LFO_DRIFT) {

@@ -125,14 +125,20 @@ void fm1_alnk0_irq(void) {
 
 void fm1_timer5_irq(void) {
     static uint32_t sub, last, acc;
+    static uint8_t  init;
     uint32_t t = fm1_ticks();
     fm1_timer5_ack();
     fm1_input_tick();
-    acc += t - last;
-    last = t;
-    while (acc >= 1000u * FM1_TICKS_PER_US) {
-        acc -= 1000u * FM1_TICKS_PER_US;
-        fm1_ms++;
+    if (!init) {
+        init = 1u;
+        last = t;
+    } else {
+        acc += t - last;
+        last = t;
+        while (acc >= 1000u * FM1_TICKS_PER_US) {
+            acc -= 1000u * FM1_TICKS_PER_US;
+            fm1_ms++;
+        }
     }
     if (++sub == 5u) {
         sub = 0;
@@ -387,11 +393,10 @@ void hal_audio_dac_write(const int16_t *pcm_stereo, size_t num_frames) {
 }
 
 void hal_audio_dac_deinit(void) {
-    if (!g_dac_running) return;
-    uint32_t k = fm1__lock();
-    fm1_audio_stop();
-    fm1__unlock(k);
-    g_dac_running = false;
+    /* Keep ALNK0 DMA running (outputting silence) so headphone pass-through stays
+     * click-free across mode switches and emulators (Mutafono/fm1-emu) remain
+     * paced to 1.0x real-time via the 48 kHz I2S audio clock. */
+    g_dac_r = g_dac_w;
 }
 
 /* Bare-metal Wi-Fi HAL (full TCP/IP lwIP stack attaches via AC79 SDK / fm1-base) */
@@ -464,6 +469,10 @@ static void vizard_baremetal_main(void) {
     fm1_irq_enable_all();
     fm1_lcd_backlight(1);
 
+    /* Start ALNK0 I2S DMA at FM1_AUDIO_RATE (outputs silence when FIFO is empty).
+     * Enables headphone audio pass-through and locks fm1-emu/Mutafono to 1.0x real-time. */
+    hal_audio_dac_init(FM1_AUDIO_RATE);
+
     /* Allow USB host / emulator enumeration (up to 600 ms) before boot-time
      * VBUS/mode detection so PC / Mutafono sessions start in USB Device mode
      * instead of falling into Mode 1 (USB Host Standalone). */
@@ -477,7 +486,7 @@ static void vizard_baremetal_main(void) {
         }
     }
 
-    fm1_viz_app_init(&g_vizard_app, FM1_VIZ_HTTP_PORT, false);
+    fm1_viz_app_init(&g_vizard_app, FM1_VIZ_HTTP_PORT, true);
 
     uint32_t last_frame_ms = fm1_ms;
     for (;;) {

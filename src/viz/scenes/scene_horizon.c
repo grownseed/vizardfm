@@ -1293,15 +1293,15 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
     uint8_t land_opt = (uint8_t)(((uint16_t)f->params[2] * 9u) >> 8);  /* 0=None, 1..8 */
     uint8_t sky_opt  = (uint8_t)(((uint16_t)f->params[3] * 9u) >> 8);  /* 0=None, 1..8 */
     uint8_t viz_opt  = (uint8_t)(((uint16_t)f->params[4] * 9u) >> 8);  /* 0=None, 1..8 */
-    uint8_t speed    = (uint8_t)(64u + ((uint16_t)f->params[5] * 3u >> 1));
+    uint16_t speed   = (uint16_t)(32u + (((uint16_t)f->params[5] * 224u) >> 8)); /* 25%..200%, no uint8 wrap */
     uint8_t opacity  = f->params[6];
     const hw_theme_t *th = hw_get_theme(f->params[7]);
 
     if (f->flags & VIZ_FLAG_LFO_DRIFT) {
-        speed = (uint8_t)(speed + ((ctx->lfo_phase * 24u) >> 8));
+        speed = (uint16_t)(speed + ((ctx->lfo_phase * 24u) >> 8));
     }
     g_hw_dist += speed;
-    uint32_t dist_px = g_hw_dist >> 7;
+    uint32_t dist_px = g_hw_dist >> 9;
 
     /* Frequency-split layer energy from the 16 FFT bands */
     uint8_t e_sky  = hw_band_avg(f, ctx, 0, 2);
