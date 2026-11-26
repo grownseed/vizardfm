@@ -165,9 +165,11 @@ void viz_renderer_render_frame(viz_renderer_t *r,
         r->lfo_phase = (uint8_t)(r->lfo_phase + 2u);
     }
 
-    /* Apply autonomous LFO drift and momentary beat drop / hue rotate stingers onto local copy */
+    /* Apply autonomous LFO drift and momentary beat drop / hue rotate stingers onto local copy.
+     * Note: Horizon World uses K1-K5 as discrete layer selectors (already applies LFO gently
+     * to scroll speed internally), so never oscillate params[0]/params[2] on Horizon World. */
     viz_frame_t eff = *frame;
-    if (eff.flags & VIZ_FLAG_LFO_DRIFT) {
+    if ((eff.flags & VIZ_FLAG_LFO_DRIFT) && eff.scene_id != VIZ_SCENE_HORIZON) {
         int8_t lfo1 = gfx_sin8(r->lfo_phase);
         int8_t lfo2 = gfx_cos8((uint8_t)(r->lfo_phase >> 1));
         int p0 = (int)eff.params[0] + (lfo1 >> 2);
