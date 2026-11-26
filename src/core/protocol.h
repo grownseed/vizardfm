@@ -42,6 +42,13 @@ typedef enum {
     VIZ_CTRL_GLOBAL_PARAM   = 0x09  /* EDIT + KNOB 1..4 */
 } viz_ctrl_subtype_t;
 
+/* Telemetry control_mask bit definitions */
+#define VIZ_CTRL_MASK_SCENE_PAL 0x01u /* Apply scene_id & palette_id */
+#define VIZ_CTRL_MASK_PARAMS    0x02u /* Apply params[0..7] */
+#define VIZ_CTRL_MASK_FLAGS     0x04u /* Apply flags (+ reserved[0..3] globals if valid) */
+#define VIZ_CTRL_MASK_BBS_AUDIO 0x08u /* BBS is actively processing audio (Audio Master) */
+#define VIZ_CTRL_MASK_SYNC_REQ  0x10u /* BBS just (re)connected — negotiate master state sync */
+
 /* Downstream Telemetry Packet: exactly 48 bytes */
 typedef struct {
     uint8_t     magic[2];       /* 'F', 'V' */
@@ -53,8 +60,8 @@ typedef struct {
     uint8_t     rec_state;      /* 0=IDLE, 1=ARMED, 2=RECORDING */
     int8_t      audio_db;       /* Current audio RMS in dBFS (-96..0) */
     uint8_t     bpm;            /* Current detected/tap BPM */
-    uint8_t     control_mask;   /* Bit0=apply scene/palette, Bit1=apply params, Bit2=apply flags */
-    uint8_t     reserved[5];    /* Future fields / alignment */
+    uint8_t     control_mask;   /* VIZ_CTRL_MASK_* bitmask */
+    uint8_t     reserved[5];    /* [0]=master_gain, [1]=auto_rand_mode, [2]=cycle_bars, [3]=extra_mask, [4]=0 */
     uint16_t    crc16;          /* CRC-16/CCITT over bytes 0..45 (LE) */
 } viz_telemetry_pkt_t;
 

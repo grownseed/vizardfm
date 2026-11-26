@@ -433,15 +433,20 @@ export class AudioHub {
 }
 
 export class Fm1Transport {
-  constructor(onCtrlEvent, onStatus, onLog = null) {
+  constructor(onCtrlEvent, onStatus, onLog = null, onConnect = null) {
     this.onCtrlEvent = onCtrlEvent;
     this.onStatus = onStatus;
     this.onLog = onLog;
+    this.onConnect = onConnect;
     this.ws = null;
+    this.wsUrl = null;
+    this.wsWasOpen = false;
+    this.wsRetryTimer = null;
     this.midiAccess = null;
     this.midiOut = null;
     this.midiIn = null;
     this.midiIns = [];
+    this.midiRebindTimer = null;
     this.sysexEnabled = false;
     this.rxCount = 0;
     this.txCount = 0;
@@ -464,12 +469,37 @@ export class Fm1Transport {
 
   connectWebSocket(url) {
     try {
-      if (this.ws) this.ws.close();
-      const wsUrl = url || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+      clearTimeout(this.wsRetryTimer);
+      this.wsRetryTimer = null;
+      if (this.ws) {
+        this.ws.onclose = null;
+        this.ws.close();
+      }
+      const wsUrl = url || this.wsUrl || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+      this.wsUrl = wsUrl;
       const ws = new WebSocket(wsUrl);
       ws.binaryType = 'arraybuffer';
-      ws.onopen = () => { this.mode = 'WS'; this.onStatus('Wi-Fi WS Connected'); this.logMsg('SYS', 'WS', null, `Connected ${wsUrl}`); };
-      ws.onclose = () => { if (this.mode === 'WS') { this.mode = 'DISCONNECTED'; this.onStatus('WS Disconnected'); this.logMsg('SYS', 'WS', null, 'Disconnected'); } };
+      ws.onopen = () => {
+        const reconnected = this.wsWasOpen;
+        this.wsWasOpen = true;
+        this.mode = 'WS';
+        this.onStatus('Wi-Fi WS Connected');
+        this.logMsg('SYS', 'WS', null, `${reconnected ? 'Reconnected' : 'Connected'} ${wsUrl}`);
+        if (this.onConnect) this.onConnect('WS', reconnected);
+      };
+      ws.onclose = () => {
+        if (this.mode === 'WS') {
+          this.mode = 'DISCONNECTED';
+          this.onStatus('WS Disconnected — reconnecting...');
+          this.logMsg('SYS', 'WS', null, 'Disconnected (auto-reconnecting)');
+        }
+        if (this.wsWasOpen && this.mode !== 'WEBMIDI') {
+          clearTimeout(this.wsRetryTimer);
+          this.wsRetryTimer = setTimeout(() => {
+            if (this.mode !== 'WEBMIDI') this.connectWebSocket(this.wsUrl);
+          }, 2000);
+        }
+      };
       ws.onerror = () => { };
       ws.onmessage = (ev) => {
         if (ev.data instanceof ArrayBuffer) {
@@ -511,12 +541,14 @@ export class Fm1Transport {
     }
 
     if (this.midiOut || this.midiIns.length) {
+      const wasConnected = this.mode === 'WEBMIDI';
       this.mode = 'WEBMIDI';
       const outName = this.midiOut ? this.midiOut.name : 'none';
       const inName = this.midiIns.length ? this.midiIns.map((p) => p.name).join(', ') : 'none';
       const sxTag = this.sysexEnabled ? '' : ' [no-sysex]';
       this.onStatus(`USB WebMIDI: ${outName} | RX: ${inName}${sxTag}`);
       this.logMsg('SYS', 'MIDI', null, `Bound OUT=[${outName}] IN=[${inName}] sysex=${this.sysexEnabled}`);
+      if (this.onConnect) this.onConnect('WEBMIDI', wasConnected);
       return true;
     }
     this.onStatus('No Vizard USB MIDI device found');
@@ -553,6 +585,18 @@ export class Fm1Transport {
       return !isThrough(n) && (n.includes('vizard') || n.includes('fm-1') || n.includes('fm1') || n.includes('mutafono'));
     };
 
+    const autoBindVizardPorts = () => {
+      const outputs = Array.from(this.midiAccess.outputs.values()).filter((p) => p.state !== 'disconnected');
+      const inputs = Array.from(this.midiAccess.inputs.values()).filter((p) => p.state !== 'disconnected');
+      this.logMsg('SYS', 'MIDI', null, `Detected ${outputs.length} OUT (${outputs.map((p) => p.name).join(', ') || 'none'}), ${inputs.length} IN (${inputs.map((p) => p.name).join(', ') || 'none'})`);
+      const nonThroughOut = outputs.filter((p) => !isThrough(p.name));
+      const nonThroughIn = inputs.filter((p) => !isThrough(p.name));
+      const matchedOut = nonThroughOut.find((p) => isVizardPort(p.name)) || nonThroughOut[0] || null;
+      const matchedIns = nonThroughIn.filter((p) => isVizardPort(p.name));
+      const chosenIns = matchedIns.length ? matchedIns : (nonThroughIn[0] ? [nonThroughIn[0]] : []);
+      return this.bindMidiPorts(matchedOut ? [matchedOut] : [], chosenIns);
+    };
+
     this.midiAccess.onstatechange = (ev) => {
       const p = ev.port;
       if (!p) return;
@@ -563,21 +607,20 @@ export class Fm1Transport {
         this.midiIn = this.midiIns[0] || null;
         if (!this.midiOut && !this.midiIns.length && this.mode === 'WEBMIDI') {
           this.mode = 'DISCONNECTED';
-          this.onStatus('USB WebMIDI Disconnected');
+          this.onStatus('USB WebMIDI Disconnected — waiting for FM-1...');
+        }
+      } else if (p.state === 'connected' && this.mode !== 'WS' && !isThrough(p.name)) {
+        // FM-1 rebooted / re-plugged: debounce slightly so IN & OUT finish enumerating, then auto-rebind & sync!
+        const missingSide = (p.type === 'output' && (!this.midiOut || this.midiOut.state === 'disconnected')) ||
+                            (p.type === 'input' && !this.midiIns.some((x) => x.id === p.id));
+        if (missingSide || this.mode === 'DISCONNECTED') {
+          clearTimeout(this.midiRebindTimer);
+          this.midiRebindTimer = setTimeout(() => { autoBindVizardPorts(); }, 200);
         }
       }
     };
 
-    const outputs = Array.from(this.midiAccess.outputs.values()).filter((p) => p.state !== 'disconnected');
-    const inputs = Array.from(this.midiAccess.inputs.values()).filter((p) => p.state !== 'disconnected');
-    this.logMsg('SYS', 'MIDI', null, `Detected ${outputs.length} OUT (${outputs.map((p) => p.name).join(', ') || 'none'}), ${inputs.length} IN (${inputs.map((p) => p.name).join(', ') || 'none'})`);
-
-    const nonThroughOut = outputs.filter((p) => !isThrough(p.name));
-    const nonThroughIn = inputs.filter((p) => !isThrough(p.name));
-    const matchedOut = nonThroughOut.find((p) => isVizardPort(p.name)) || nonThroughOut[0] || null;
-    const matchedIns = nonThroughIn.filter((p) => isVizardPort(p.name));
-    const chosenIns = matchedIns.length ? matchedIns : (nonThroughIn[0] ? [nonThroughIn[0]] : []);
-    return this.bindMidiPorts(matchedOut ? [matchedOut] : [], chosenIns);
+    return autoBindVizardPorts();
   }
 
   emitCtrlDedup(evt) {

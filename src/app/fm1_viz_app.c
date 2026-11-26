@@ -4,25 +4,121 @@
 #include <stdio.h>
 #include <string.h>
 
+static void on_ui_ctrl_event(const viz_ctrl_pkt_t *evt, void *ctx);
+
+static bool fm1_has_local_audio(fm1_viz_app_t *app, uint32_t now_ms) {
+    if (app->dsp.frames_analyzed != app->last_local_fft_frames) {
+        app->last_local_fft_frames = app->dsp.frames_analyzed;
+        app->last_local_audio_ms = now_ms ? now_ms : 1u;
+    }
+    return (app->last_local_audio_ms > 0u) && ((now_ms - app->last_local_audio_ms) < 2000u);
+}
+
+static void fm1_push_full_state_to_bbs(fm1_viz_app_t *app) {
+    viz_ctrl_pkt_t pkt;
+    viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_SCENE, 0, app->frame.scene_id, 0);
+    on_ui_ctrl_event(&pkt, app);
+    viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_PALETTE, 0, app->frame.palette_id, 0);
+    on_ui_ctrl_event(&pkt, app);
+    for (uint8_t k = 0; k < 8u; k++) {
+        viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_KNOB, k, app->frame.params[k], 0);
+        on_ui_ctrl_event(&pkt, app);
+    }
+    viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_FLAGS, 0, app->frame.flags, 0);
+    on_ui_ctrl_event(&pkt, app);
+    viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_MASTER_GAIN, 0, app->config.globals.master_gain, 0);
+    on_ui_ctrl_event(&pkt, app);
+    viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_GLOBAL_PARAM, 3,
+                        (uint8_t)((uint32_t)app->config.globals.auto_cycle_bars * 255u / 32u), 0);
+    on_ui_ctrl_event(&pkt, app);
+    viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_GLOBAL_PARAM, 4, app->ui.auto_rand_mode, 0);
+    on_ui_ctrl_event(&pkt, app);
+    if (app->ui.bpm >= 40u && app->ui.bpm <= 240u) {
+        viz_proto_pack_ctrl(&pkt, ++app->ui.ctrl_seq, VIZ_CTRL_TAP_TEMPO, 0, (uint8_t)(app->ui.bpm - 40u), 0);
+        on_ui_ctrl_event(&pkt, app);
+    }
+}
+
+static void apply_bbs_extra_globals(fm1_viz_app_t *app, const viz_telemetry_pkt_t *pkt) {
+    uint8_t emask = pkt->reserved[3];
+    if (emask & 0x01u) {
+        app->config.globals.master_gain = pkt->reserved[0];
+        app->ui.prev_master_pot = pkt->reserved[0];
+    }
+    if (emask & 0x02u) {
+        app->ui.auto_rand_mode = pkt->reserved[1] & 7u;
+        app->config.globals.auto_rand_mode = app->ui.auto_rand_mode;
+    }
+    if ((emask & 0x04u) && pkt->reserved[2] >= 1u && pkt->reserved[2] <= 32u) {
+        app->config.globals.auto_cycle_bars = pkt->reserved[2];
+    }
+}
+
 /* ---------- Shared Telemetry / Control Callbacks ---------- */
 static void on_incoming_telemetry(const viz_telemetry_pkt_t *pkt, void *ctx) {
     fm1_viz_app_t *app = (fm1_viz_app_t *)ctx;
-    app->last_ext_telemetry_ms = hal_millis();
+    uint32_t now_ms = hal_millis();
+    bool first_after_boot = (app->last_ext_telemetry_ms == 0u);
+    bool link_regained    = first_after_boot || ((now_ms - app->last_ext_telemetry_ms) > 1500u);
+    bool sync_req         = (pkt->control_mask & VIZ_CTRL_MASK_SYNC_REQ) != 0u;
+    bool bbs_audio        = (pkt->control_mask & VIZ_CTRL_MASK_BBS_AUDIO) != 0u;
+    bool fm1_audio        = fm1_has_local_audio(app, now_ms);
+
+    app->last_ext_telemetry_ms = now_ms ? now_ms : 1u;
     app->ext_stinger_mask = pkt->stingers;
 
-    audio_fft_push_external(&app->dsp, pkt->frame.bands, pkt->frame.rms, pkt->frame.beat_pulse);
-
-    if (pkt->control_mask & 0x01u) {
-        app->frame.scene_id   = pkt->frame.scene_id;
-        app->frame.palette_id = pkt->frame.palette_id;
+    /* Only overwrite local FFT metrics if BBS is processing audio or FM-1 has no local audio */
+    if (bbs_audio || !fm1_audio) {
+        audio_fft_push_external(&app->dsp, pkt->frame.bands, pkt->frame.rms, pkt->frame.beat_pulse);
     }
-    if (pkt->control_mask & 0x02u) {
+
+    /* On (re)connect, whichever side is processing audio becomes the state master */
+    if (link_regained || sync_req) {
+        bool fm1_is_master = false;
+        if (fm1_audio && !bbs_audio) {
+            fm1_is_master = true;
+        } else if (!fm1_audio && !bbs_audio && !first_after_boot && sync_req) {
+            /* Neither side has audio yet and FM-1 was already running while a fresh BBS connected */
+            fm1_is_master = true;
+        }
+
+        if (fm1_is_master) {
+            /* Throttle bursts when BBS sends multi-frame sync requests */
+            if (app->last_sync_push_ms == 0u || (now_ms - app->last_sync_push_ms) > 400u) {
+                app->last_sync_push_ms = now_ms ? now_ms : 1u;
+                fm1_push_full_state_to_bbs(app);
+                hw_ui_show_toast(&app->ui, "SYNC MASTER", "FM-1 -> BBS", now_ms);
+            }
+            hw_ui_set_recording_state(&app->ui, &app->frame, pkt->rec_state == 2u);
+            return;
+        }
+
+        /* BBS is master (e.g. FM-1 restarted while BBS is running/processing audio): pull full state */
+        app->frame.scene_id   = (uint8_t)(pkt->frame.scene_id % viz_scenes_count());
+        app->frame.palette_id = (uint8_t)(pkt->frame.palette_id % viz_palettes_count());
+        memcpy(app->frame.params, pkt->frame.params, sizeof(app->frame.params));
+        app->frame.flags = pkt->frame.flags;
+        apply_bbs_extra_globals(app, pkt);
+        if (pkt->bpm >= 40u && pkt->bpm <= 240u) app->ui.bpm = pkt->bpm;
+        hw_ui_set_recording_state(&app->ui, &app->frame, pkt->rec_state == 2u);
+        if (link_regained) {
+            hw_ui_show_toast(&app->ui, "SYNCED", "BBS -> FM-1", now_ms);
+        }
+        return;
+    }
+
+    if (pkt->control_mask & VIZ_CTRL_MASK_SCENE_PAL) {
+        app->frame.scene_id   = (uint8_t)(pkt->frame.scene_id % viz_scenes_count());
+        app->frame.palette_id = (uint8_t)(pkt->frame.palette_id % viz_palettes_count());
+    }
+    if (pkt->control_mask & VIZ_CTRL_MASK_PARAMS) {
         memcpy(app->frame.params, pkt->frame.params, sizeof(app->frame.params));
     }
-    if (pkt->control_mask & 0x04u) {
+    if (pkt->control_mask & VIZ_CTRL_MASK_FLAGS) {
         app->frame.flags = pkt->frame.flags;
+        apply_bbs_extra_globals(app, pkt);
     }
-    if (pkt->bpm >= 40u && pkt->bpm <= 240u) {
+    if ((bbs_audio || !fm1_audio) && pkt->bpm >= 40u && pkt->bpm <= 240u) {
         app->ui.bpm = pkt->bpm;
     }
     hw_ui_set_recording_state(&app->ui, &app->frame, pkt->rec_state == 2u);
@@ -265,6 +361,7 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     hw_ui_tick(&app->ui, &app->frame, &app->config.globals, now_ms);
 
     /* 3. Pull unified audio telemetry (local Q15 FFT or browser WS/WebMIDI) with sync delay */
+    (void)fm1_has_local_audio(app, now_ms);
     audio_fft_fill_frame(&app->dsp, &app->frame, app->config.globals.sync_delay_ms);
 
     /* Apply local Auto-BPM (or MIDI clock BPM in Mode 1) when not driven by external BBS telemetry

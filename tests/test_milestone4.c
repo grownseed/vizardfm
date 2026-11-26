@@ -163,10 +163,73 @@ static void test_auto_bpm_detection(void) {
     assert(dsp.detected_bpm >= 122u && dsp.detected_bpm <= 128u);
 }
 
+static void test_reconnect_audio_master_sync(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->use_sim_time = true;
+    hs->sim_time_ms = 1000;
+    hs->vbus_present = true;
+
+    static fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    assert(app.frame.scene_id == 0u && app.frame.palette_id == 0u);
+
+    /* Case 1: FM-1 just rebooted; BBS is processing audio (even with control_mask = BBS_AUDIO only!) -> BBS is Master */
+    viz_frame_t bbs_f;
+    viz_frame_init(&bbs_f);
+    bbs_f.scene_id   = VIZ_SCENE_ZENITH;
+    bbs_f.palette_id = 20u; /* Miami Vice */
+    bbs_f.params[0]  = 185u; /* Flying Pig */
+    bbs_f.params[3]  = 242u; /* Matrix Text */
+    bbs_f.params[7]  = 192u; /* Zoomed in */
+    bbs_f.flags      = VIZ_FLAG_FX_TRAILS | VIZ_FLAG_LFO_DRIFT;
+    viz_telemetry_pkt_t pkt;
+    viz_proto_pack_telemetry(&pkt, 1, &bbs_f, 0, 0, -14, 132, VIZ_CTRL_MASK_BBS_AUDIO);
+    pkt.reserved[0] = 180u; /* master_gain */
+    pkt.reserved[1] = VIZ_AUTO_COLORS;
+    pkt.reserved[2] = 8u;   /* cycle_bars */
+    pkt.reserved[3] = 0x07u;
+    pkt.crc16 = viz_crc16((const uint8_t *)&pkt, sizeof(pkt) - 2u);
+
+    uint8_t sx[128];
+    size_t slen = viz_sysex_encode((const uint8_t *)&pkt, sizeof(pkt), sx, sizeof(sx));
+    usb_device_viz_feed_midi(&app.usb_dev, sx, slen);
+    assert(app.frame.scene_id == VIZ_SCENE_ZENITH);
+    assert(app.frame.palette_id == 20u);
+    assert(app.frame.params[0] == 185u && app.frame.params[3] == 242u && app.frame.params[7] == 192u);
+    assert(app.config.globals.master_gain == 180u);
+    assert(app.ui.auto_rand_mode == VIZ_AUTO_COLORS);
+    assert(app.config.globals.auto_cycle_bars == 8u);
+    assert(app.ui.bpm == 132u);
+
+    /* Case 2: FM-1 is actively processing local audio while a Silent BBS connects (SYNC_REQ, no BBS_AUDIO) -> FM-1 is Master */
+    hs->sim_time_ms += 3000; /* Simulate disconnect gap */
+    int16_t pcm[VIZ_FFT_SIZE * 2];
+    gen_stereo_sine(pcm, VIZ_FFT_SIZE, 375.0, 20000.0);
+    assert(audio_fft_process_pcm(&app.dsp, pcm, VIZ_FFT_SIZE, 0));
+    fm1_viz_app_step(&app, hs->sim_time_ms);
+    uint32_t tx_before = hs->midi_tx_count;
+
+    viz_frame_t silent_bbs_f;
+    viz_frame_init(&silent_bbs_f);
+    silent_bbs_f.scene_id = 0u;
+    silent_bbs_f.palette_id = 0u;
+    viz_proto_pack_telemetry(&pkt, 2, &silent_bbs_f, 0, 0, -96, 120, VIZ_CTRL_MASK_SYNC_REQ);
+    slen = viz_sysex_encode((const uint8_t *)&pkt, sizeof(pkt), sx, sizeof(sx));
+    usb_device_viz_feed_midi(&app.usb_dev, sx, slen);
+
+    /* FM-1 retains its active state AND pushes full state upstream to BBS! */
+    assert(app.frame.scene_id == VIZ_SCENE_ZENITH);
+    assert(app.frame.palette_id == 20u);
+    assert(hs->midi_tx_count >= tx_before + 10u);
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
     test_standalone_usb_host_boot_and_mode_switching();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching)\n");
+    test_reconnect_audio_master_sync();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching, audio-master sync)\n");
     return 0;
 }

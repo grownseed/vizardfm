@@ -2,7 +2,7 @@
 // Full FM-1 Hardware Control Deck (with keyboard shortcuts), Graphics-Only Mode,
 // MP4 Auto-Record, Preset/Palette Designer, Custom Shader Editor, Wi-Fi Provisioning
 
-import { CTRL_SUBTYPE, VIZ_FLAG, packRgb565 } from './protocol.js';
+import { CTRL_SUBTYPE, CTRL_MASK, VIZ_FLAG, packRgb565 } from './protocol.js';
 import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
@@ -62,6 +62,7 @@ let recFrameIdx = 0;
 let useStreamTarget = false;
 let pendingStreamHandle = null;
 let controlDirtyMask = 0;
+let pendingReconnectSync = 0;
 let lastPreviewSentMs = 0;
 let activeAudioMode = '';
 let tapTimes = [];
@@ -141,7 +142,14 @@ const transport = new Fm1Transport((evt) => {
   el.textContent = status;
   el.classList.toggle('ok', status.includes('Connected') || status.startsWith('USB WebMIDI:'));
   updateGloSummary();
-}, appendMidiLog);
+}, appendMidiLog, (via) => {
+  // Whenever FM-1 and BBS (re)establish a link, negotiate master state based on who is processing audio
+  pendingReconnectSync = 4;
+  if (activeAudioMode) {
+    controlDirtyMask |= CTRL_MASK.SCENE_PAL | CTRL_MASK.PARAMS | CTRL_MASK.FLAGS;
+    showToast(`FM-1 linked (${via}) — syncing BBS state -> FM-1`, 1800);
+  }
+});
 window.vizardTransport = transport;
 
 function applyFftSmoothing() {
@@ -597,7 +605,7 @@ function initUi() {
   $('btn-pal-prev').onclick = () => setPalette(state.paletteId - 1);
   $('btn-pal-next').onclick = () => setPalette(state.paletteId + 1);
   $('btn-select-page').onclick = () => { state.knobPage ^= 1; syncUiFromState(); };
-  $('master-gain').oninput = (e) => { state.masterGain = +e.target.value; syncUiFromState(); };
+  $('master-gain').oninput = (e) => { state.masterGain = +e.target.value; controlDirtyMask |= CTRL_MASK.FLAGS; syncUiFromState(); };
 
   // All 13 FM-1 Function Buttons
   $('btn-fx').onclick = () => { state.flags ^= VIZ_FLAG.FX_TRAILS; controlDirtyMask |= 4; syncUiFromState(); };
@@ -635,6 +643,7 @@ function initUi() {
       autoRandIntervalSec = n;
     } else {
       state.globals.cycleBars = n;
+      controlDirtyMask |= CTRL_MASK.FLAGS;
     }
     lastAutoRandMs = performance.now();
     showToast(`Auto-Randomize Timer: every ${autoRandTimerUnit === 'sec' ? `${n}s` : `${n} bars`}`, 1400);
@@ -856,8 +865,8 @@ function initUi() {
     else if (e.key === ']') { setScene(state.sceneId + 1); }
     else if (e.key === ',') { setPalette(state.paletteId - 1); }
     else if (e.key === '.') { setPalette(state.paletteId + 1); }
-    else if (e.key === '-') { state.masterGain = Math.max(0, state.masterGain - 8); syncUiFromState(); }
-    else if (e.key === '=') { state.masterGain = Math.min(255, state.masterGain + 8); syncUiFromState(); }
+    else if (e.key === '-') { state.masterGain = Math.max(0, state.masterGain - 8); controlDirtyMask |= CTRL_MASK.FLAGS; syncUiFromState(); }
+    else if (e.key === '=') { state.masterGain = Math.min(255, state.masterGain + 8); controlDirtyMask |= CTRL_MASK.FLAGS; syncUiFromState(); }
     else if (k === 'p') { $('btn-select-page').click(); }
     else if (k === 'z') { $('btn-fx').click(); }
     else if (k === 'x') { $('btn-env').click(); }
@@ -971,7 +980,15 @@ function frameLoop(nowMs) {
   audio.drawWaveformMonitor($('wave-canvas'), autoRec.thresholdDb);
 
   // Downstream 60Hz ~48B telemetry to FM-1 (B)
-  transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, controlDirtyMask);
+  // Always tag BBS_AUDIO when BBS is processing audio, and SYNC_REQ right after (re)connect
+  let txMask = controlDirtyMask;
+  if (activeAudioMode) txMask |= CTRL_MASK.BBS_AUDIO;
+  if (pendingReconnectSync > 0) {
+    txMask |= CTRL_MASK.SYNC_REQ;
+    if (activeAudioMode) txMask |= CTRL_MASK.SCENE_PAL | CTRL_MASK.PARAMS | CTRL_MASK.FLAGS;
+    pendingReconnectSync--;
+  }
+  transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask);
   controlDirtyMask = 0;
 
   // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active

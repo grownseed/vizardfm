@@ -28,6 +28,14 @@ export const CTRL_SUBTYPE = {
   GLOBAL_PARAM: 0x09,
 };
 
+export const CTRL_MASK = {
+  SCENE_PAL: 0x01,
+  PARAMS: 0x02,
+  FLAGS: 0x04,
+  BBS_AUDIO: 0x08,
+  SYNC_REQ: 0x10,
+};
+
 export const VIZ_FLAG = {
   FX_TRAILS: 1 << 0,
   BEAT_PUNCH: 1 << 1,
@@ -77,6 +85,20 @@ export function packTelemetry(seq, state, recState, audioDb, bpm, controlMask = 
   dv.setInt8(38, Math.max(-96, Math.min(0, Math.round(audioDb))));
   buf[39] = Math.max(40, Math.min(240, Math.round(bpm)));
   buf[40] = controlMask & 0xff;
+  let extraMask = 0;
+  if (typeof state.masterGain === 'number') {
+    buf[41] = state.masterGain & 0xff;
+    extraMask |= 0x01;
+  }
+  if (typeof state.autoRandMode === 'number') {
+    buf[42] = state.autoRandMode & 0x07;
+    extraMask |= 0x02;
+  }
+  if (state.globals && typeof state.globals.cycleBars === 'number') {
+    buf[43] = Math.max(1, Math.min(32, state.globals.cycleBars | 0));
+    extraMask |= 0x04;
+  }
+  buf[44] = extraMask;
   dv.setUint16(46, crc16(buf, 46), true);
   return buf;
 }
