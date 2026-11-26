@@ -29,13 +29,41 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 
 ![Horizon World Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-horizon-world.png)
 
+**Zenith World — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode** *(Plane, Alien Invaders, Lasers, Cityscape, and Radar Sweep)*:
+
+![Zenith World Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-zenith-world.png)
+
+**Talking Head — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode** *(Clown, DJ Booth, bottom chunky-pixel BUY NOW! Ad Screen, audio-lit Brick Wall, and Confetti)*:
+
+![Talking Head Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-talking-head.png)
+
 **EYESY Orbit — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode:**
 
 ![EYESY Orbit Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-eyesy-orbit.png)
 
-**Native 240×240 M-VAVE FM-1 Hardware TFT Renders** *(Horizon World Outrun, Horizon World Cloud/Alien, EYESY Orbit, Tek P31 Scope, Atari C240, DX7 Wireframe)*:
+**Tek P31 Scope — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode:**
 
-![Native 240x240 RGB565 renders from the FM-1 hardware engine](docs/screenshots/fm1-tft-scenes.png)
+![Tek P31 Scope Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-tek-scope.png)
+
+**Atari C240 — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode:**
+
+![Atari C240 Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-atari-c240.png)
+
+**LZX Rasterizer — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode:**
+
+![LZX Rasterizer Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-lzx-rasterizer.png)
+
+**DX7 Wireframe — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode:**
+
+![DX7 Wireframe Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-dx7-wireframe.png)
+
+**Custom GLSL Shader — Virtual FM-1 (Live 60×60 Streamed Preview) + BBS WebGL Mode:**
+
+![Custom GLSL Shader Bench View — Virtual FM-1 60x60 preview and BBS WebGL mode](docs/screenshots/bench-custom-glsl.png)
+
+**Native 240×240 M-VAVE FM-1 Hardware TFT Renders (All 9 Presets)** *(Top: EYESY Orbit, Tek P31 Scope, Atari C240 · Middle: LZX Rasterizer, DX7 Wireframe, Horizon World · Bottom: Zenith World, Talking Head, Custom GLSL Preview)*:
+
+![Native 240x240 RGB565 renders from the FM-1 hardware engine across all 9 presets](docs/screenshots/fm1-tft-scenes.png)
 
 ### Key Capabilities
 
