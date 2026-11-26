@@ -123,7 +123,6 @@ static void test_standalone_usb_host_boot_and_mode_switching(void) {
     assert(app.mode == FM1_MODE_WIFI_STA);
     assert(hs->wifi_state == HAL_WIFI_STA_CONNECTED);
     assert(strcmp(app.wifi.url_str, "http://vizardfm.local") == 0);
-
     fm1_viz_app_shutdown(&app);
 
     /* Scenario D: 0V VBUS on boot WITH GLO wireless override held -> Wireless mode (SoftAP/STA) */
@@ -245,6 +244,19 @@ static void test_reconnect_audio_master_sync(void) {
     app.ui.last_beat_ms = hs->sim_time_ms - 500u;
     fm1_viz_app_step(&app, hs->sim_time_ms);
     assert(app.frame.scene_id != locked_sc && app.frame.palette_id != locked_pal);
+
+    /* Case 4: BBS Spin stinger must stay continuous even when telemetry timestamp is 1ms ahead of step now_ms */
+    app.frame.flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
+    app.ui.stinger_mask = 0u;
+    app.ext_stinger_mask = VIZ_STINGER_CAMERA_SPIN;
+    uint16_t prev_ang = 0u;
+    for (int f = 0; f < 5; f++) {
+        hs->sim_time_ms += 16u;
+        app.last_ext_telemetry_ms = hs->sim_time_ms + 1u; /* Simulates RX 1ms into net_server_poll */
+        fm1_viz_app_step(&app, hs->sim_time_ms);
+        assert(app.renderer.spin_angle > prev_ang);
+        prev_ang = app.renderer.spin_angle;
+    }
 
     fm1_viz_app_shutdown(&app);
 }

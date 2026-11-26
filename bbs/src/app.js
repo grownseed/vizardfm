@@ -65,6 +65,8 @@ let pendingStreamHandle = null;
 let controlDirtyMask = 0;
 let pendingReconnectSync = 0;
 let lastPreviewSentMs = 0;
+let lastMidiTelemMs = 0;
+let lastTxStingers = 0;
 let activeAudioMode = '';
 let tapTimes = [];
 let lastBeatMs = 0;
@@ -1021,8 +1023,8 @@ function frameLoop(nowMs) {
 
   audio.drawWaveformMonitor($('wave-canvas'), autoRec.thresholdDb);
 
-  // Downstream 60Hz ~48B telemetry to FM-1 (B)
-  // Always tag BBS_AUDIO when BBS is processing audio, and SYNC_REQ right after (re)connect
+  // Downstream telemetry to FM-1 (B): full rAF rate over WS; capped at ~40 Hz over USB WebMIDI
+  // (sending immediately on any control or stinger change so latency stays 0 ms!)
   let txMask = controlDirtyMask;
   if (activeAudioMode) txMask |= CTRL_MASK.BBS_AUDIO;
   if (pendingReconnectSync > 0) {
@@ -1030,8 +1032,13 @@ function frameLoop(nowMs) {
     if (activeAudioMode) txMask |= CTRL_MASK.SCENE_PAL | CTRL_MASK.PARAMS | CTRL_MASK.FLAGS;
     pendingReconnectSync--;
   }
-  transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask);
-  controlDirtyMask = 0;
+  const urgent = (controlDirtyMask !== 0) || (state.stingers !== lastTxStingers) || (pendingReconnectSync > 0);
+  if (transport.mode !== 'WEBMIDI' || urgent || (nowMs - lastMidiTelemMs) >= 25) {
+    transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask);
+    lastMidiTelemMs = nowMs;
+    lastTxStingers = state.stingers;
+    controlDirtyMask = 0;
+  }
 
   // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active
   if (state.sceneId === 8 && (nowMs - lastPreviewSentMs) >= 66) {

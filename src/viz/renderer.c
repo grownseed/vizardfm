@@ -229,7 +229,7 @@ void viz_renderer_render_frame(viz_renderer_t *r,
     }
 
     /* Expire stale custom shader preview after 2.5s of no stream */
-    if (r->preview.active && (now_ms - r->preview.last_rx_ms) > 2500u) {
+    if (r->preview.active && (int32_t)(now_ms - r->preview.last_rx_ms) > 2500) {
         r->preview.active = 0u;
     }
 

@@ -6,12 +6,18 @@
 
 static void on_ui_ctrl_event(const viz_ctrl_pkt_t *evt, void *ctx);
 
+/* Safe elapsed-ms helper: returns 0 if ts was stamped slightly after now_ms (avoids uint32 underflow) */
+static inline uint32_t elapsed_ms_since(uint32_t now_ms, uint32_t ts_ms) {
+    int32_t d = (int32_t)(now_ms - ts_ms);
+    return (d > 0) ? (uint32_t)d : 0u;
+}
+
 static bool fm1_has_local_audio(fm1_viz_app_t *app, uint32_t now_ms) {
     if (app->dsp.frames_analyzed != app->last_local_fft_frames) {
         app->last_local_fft_frames = app->dsp.frames_analyzed;
         app->last_local_audio_ms = now_ms ? now_ms : 1u;
     }
-    return (app->last_local_audio_ms > 0u) && ((now_ms - app->last_local_audio_ms) < 2000u);
+    return (app->last_local_audio_ms > 0u) && (elapsed_ms_since(now_ms, app->last_local_audio_ms) < 2000u);
 }
 
 static void fm1_push_full_state_to_bbs(fm1_viz_app_t *app) {
@@ -355,7 +361,8 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     }
 
     /* 2. Poll hardware encoders, pot, buttons, and 27 silicone keys */
-    bool ext_active = (app->last_ext_telemetry_ms > 0u) && ((now_ms - app->last_ext_telemetry_ms) < 2000u);
+    bool ext_active = (app->last_ext_telemetry_ms > 0u) &&
+                      (elapsed_ms_since(now_ms, app->last_ext_telemetry_ms) < 2000u);
     app->ui.ext_clock_master = ext_active;
 
     hal_input_state_t in;
@@ -370,7 +377,7 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     /* Apply local Auto-BPM (or MIDI clock BPM in Mode 1) when not driven by external BBS telemetry
      * and the user hasn't manually tapped tempo in the last 10 seconds */
     bool recent_tap = (app->ui.tap_count >= 2u) &&
-                      ((now_ms - app->ui.tap_times_ms[app->ui.tap_count - 1u]) < 10000u);
+                      (elapsed_ms_since(now_ms, app->ui.tap_times_ms[app->ui.tap_count - 1u]) < 10000u);
     if (!ext_active && !recent_tap) {
         if (app->mode == FM1_MODE_USB_HOST_STANDALONE && app->usb_host.midi_clock_ticks >= 24u &&
             app->usb_host.detected_bpm >= 40u && app->usb_host.detected_bpm <= 240u) {
@@ -381,7 +388,8 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     }
 
     /* 4. Render 240x240 RGB565 visual engine + symmetry + VJ stingers (HW OR BBS) + HUD / GLO QR */
-    uint16_t ext_stingers = (app->last_ext_telemetry_ms > 0u && (now_ms - app->last_ext_telemetry_ms) < 500u)
+    uint16_t ext_stingers = (app->last_ext_telemetry_ms > 0u &&
+                             elapsed_ms_since(now_ms, app->last_ext_telemetry_ms) < 500u)
                                 ? app->ext_stinger_mask
                                 : 0u;
     uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);

@@ -35,7 +35,7 @@
 #define RING_PUBLISH()           __asm__ volatile("" ::: "memory")
 
 /* Raw USB-MIDI RX ring fed from TIMER5 usb_poll() ISR -> drained in main loop */
-#define VIZ_MIDI_RX_RING_N 128u
+#define VIZ_MIDI_RX_RING_N 512u
 static volatile uint32_t g_midi_rx_ring[VIZ_MIDI_RX_RING_N];
 static volatile uint32_t g_midi_rx_w, g_midi_rx_r;
 
@@ -515,6 +515,7 @@ static void vizard_baremetal_main(void) {
 
         drain_usb_inputs(&g_vizard_app);
 
+        now = fm1_ms;
         if ((now - last_frame_ms) >= VIZ_FRAME_PERIOD_MS) {
             last_frame_ms = now;
             fm1_viz_app_step(&g_vizard_app, now);
