@@ -449,39 +449,43 @@ static void zn_draw_ground(uint16_t *fb, uint8_t opt, uint32_t dist_px, uint32_t
             }
         }
     } else if (opt == 7u) {
-        /* 7. Trippy Zig-Zags: non-uniform wandering 90-degree neon ribbons + parallel echoes */
+        /* 7. Trippy Zig-Zags: seamlessly scrolling world-space 90-degree ribbons + echoes */
         int step_u = 24;
-        int off = zn_wrap(scroll, step_u);
-        int base_s = scroll / step_u;
+        int k_top = (scroll / step_u) + 3;
+        int k_bot = ((scroll - VIZ_DISP_HEIGHT) / step_u) - 2;
         int echo = 4 + (e_gnd >> 6);
+        int amp_boost = 256 + (int)(e_gnd >> 2); /* 1.0x .. 1.25x audio width breath */
         for (int b = 0; b < 5; b++) {
-            int base_x = 24 + b * 48 + ((gfx_sin10((uint16_t)((frame * 5u + b * 190u) & 1023u)) * 6) >> 12);
-            int cur_x = base_x;
-            int cur_y = -step_u * 2 + off;
-            int dir = (b & 1) ? 1 : -1;
-            for (int s = -2; s <= 12; s++) {
-                int sid = base_s - s;
-                uint32_t h1 = zn_hash((uint32_t)(b * 53 + sid * 19 + 7));
-                uint32_t h2 = zn_hash((uint32_t)(b * 29 + sid * 67 + 13));
-                int dy = 12 + (int)(h1 % 22u);
-                int ny = cur_y + dy;
-                /* Strict 90-degree vertical segment + parallel echo */
-                gfx_vline(fb, cur_x, cur_y, ny, c_hi);
-                gfx_vline(fb, cur_x + echo, cur_y + echo, ny + echo, c_mid);
-                gfx_vline(fb, cur_x - echo, cur_y - echo, ny - echo, c_lo);
-                cur_y = ny;
-                /* Strict 90-degree horizontal jag of varied length */
-                if ((h2 & 7u) > 1u) dir = -dir;
-                int dx = dir * (10 + (int)((h2 >> 3) % 28u) + (e_gnd >> 5));
-                int nx = cur_x + dx;
-                if (nx - base_x > 34 || base_x - nx > 34) nx = cur_x - dx;
-                int x_lo = (cur_x < nx) ? cur_x : nx;
-                int x_hi = (cur_x < nx) ? nx : cur_x;
-                gfx_hline(fb, x_lo, x_hi, cur_y, c_hi);
-                gfx_hline(fb, x_lo + echo, x_hi + echo, cur_y + echo, c_mid);
-                gfx_hline(fb, x_lo - echo, x_hi - echo, cur_y - echo, c_lo);
-                if ((s & 3) == 0) gfx_fill_circle(fb, nx, cur_y, 2, c_hi);
-                cur_x = nx;
+            int base_x = 24 + b * 48;
+            int prev_x = 0, prev_y = 0;
+            bool has_prev = false;
+            for (int k = k_top; k >= k_bot; k--) {
+                uint32_t uk = (uint32_t)k;
+                uint32_t h1 = zn_hash((uint32_t)b * 53u + uk * 19u + 7u);
+                uint32_t h2 = zn_hash((uint32_t)b * 29u + uk * 67u + 13u);
+                /* Pure world-space vertex coords: continuous scrolling with zero snapping */
+                int y = scroll - (k * step_u + (int)(h1 % 14u));
+                int side = ((k & 1) ? 1 : -1) * (((h2 & 7u) == 0u) ? -1 : 1);
+                int mag = (8 + (int)((h2 >> 3) % 24u));
+                int x = base_x + (side * mag * amp_boost) / 256;
+                if (has_prev) {
+                    /* 90-degree vertical run from prev_y down to y at prev_x */
+                    int y_lo = (prev_y < y) ? prev_y : y;
+                    int y_hi = (prev_y < y) ? y : prev_y;
+                    gfx_vline(fb, prev_x, y_lo, y_hi, c_hi);
+                    gfx_vline(fb, prev_x + echo, y_lo + echo, y_hi + echo, c_mid);
+                    gfx_vline(fb, prev_x - echo, y_lo - echo, y_hi - echo, c_lo);
+                    /* 90-degree horizontal jag from prev_x to x at y */
+                    int x_lo = (prev_x < x) ? prev_x : x;
+                    int x_hi = (prev_x < x) ? x : prev_x;
+                    gfx_hline(fb, x_lo, x_hi, y, c_hi);
+                    gfx_hline(fb, x_lo + echo, x_hi + echo, y + echo, c_mid);
+                    gfx_hline(fb, x_lo - echo, x_hi - echo, y - echo, c_lo);
+                }
+                if ((k & 3) == 0) gfx_fill_circle(fb, x, y, 2, c_hi);
+                prev_x = x;
+                prev_y = y;
+                has_prev = true;
             }
         }
     } else {

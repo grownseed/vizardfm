@@ -617,33 +617,30 @@ export class ZenithWorldEngine {
         this.poly(ctx, pts);
       }
     } else if (opt === 7) {
-      // Trippy Right-Angled Zig-Zags: non-uniform wandering 90-degree neon ribbons with parallel echoes!
+      // Trippy Right-Angled Zig-Zags: seamlessly scrolling non-uniform 90-degree neon ribbons + echoes
       const ribbons = Math.max(6, Math.round(VW / 195));
       const stepUnit = 74;
-      const offY = znWrap(scroll * 1.15, stepUnit);
-      const firstS = Math.floor((scroll * 1.15) / stepUnit);
+      const scY = scroll * 1.15;
+      const kTop = Math.floor(scY / stepUnit) + 3;
+      const kBot = Math.floor((scY - 900) / stepUnit) - 2;
+      const ampScale = 1 + p * 0.28;
       for (let b = 0; b < ribbons; b++) {
-        const baseX = ((b + 0.5) / ribbons) * VW + Math.sin(this.time * 0.7 + b * 1.9) * (18 + p * 22);
+        const baseX = ((b + 0.5) / ribbons) * VW;
         const pts = [];
-        let curX = baseX;
-        let curY = -stepUnit * 2 + offY;
-        let dir = (b & 1) ? 1 : -1;
-        pts.push([curX, curY]);
-        for (let s = -2; s <= 15; s++) {
-          const sid = s - firstS;
-          const h1 = znNoise(b * 47.3 + sid * 19.7);
-          const h2 = znNoise(b * 23.1 + sid * 61.3 + 5);
-          // Varied vertical run before next 90-degree turn
-          const dy = stepUnit * (0.48 + h1 * 0.95);
-          curY += dy;
-          pts.push([curX, curY]);
-          // Varied horizontal 90-degree jag (occasionally switchback or double-step)
-          if (h2 > 0.22) dir = -dir;
-          const dx = dir * (28 + h2 * (105 + p * 45));
-          // Keep meandering near its corridor without drifting offscreen forever
-          const nextX = curX + dx;
-          curX = Math.abs(nextX - baseX) > 155 ? (curX - dx * 0.7) : nextX;
-          pts.push([curX, curY]);
+        let prevX = null;
+        for (let k = kTop; k >= kBot; k--) {
+          const h1 = znNoise(b * 47.3 + k * 19.7);
+          const h2 = znNoise(b * 23.1 + k * 61.3 + 5);
+          const h3 = znNoise(b * 83.7 + k * 11.3 + 9);
+          // Pure world-space position (strictly continuous as scY scrolls — never snaps or switches!)
+          const y = scY - (k * stepUnit + h1 * stepUnit * 0.58);
+          const side = ((k & 1) ? 1 : -1) * (h3 > 0.82 ? -1 : 1);
+          const x = baseX + side * (26 + h2 * 108) * ampScale;
+          if (prevX !== null) {
+            pts.push([prevX, y]); // 90-degree vertical run
+          }
+          pts.push([x, y]); // 90-degree horizontal jag
+          prevX = x;
         }
         // Main bright 90-degree ribbon + 2 nested parallel trippy echo traces
         this.style(ctx, col, p, 0.78, true, fade);
@@ -653,10 +650,13 @@ export class ZenithWorldEngine {
         this.poly(ctx, pts.map(([x, y]) => [x + echoGap, y + echoGap * 0.7]));
         this.style(ctx, col, p, 0.22, false, fade);
         this.poly(ctx, pts.map(([x, y]) => [x - echoGap, y - echoGap * 0.7]));
-        // Glowing corner nodes at selected right-angle bends
+        // Glowing corner nodes anchored to stable world indices (never blink/jump on scroll!)
         this.style(ctx, col, p, 0.82, true, fade);
-        for (let k = 2; k < pts.length; k += 4) {
-          this.oval(ctx, pts[k][0], pts[k][1], 3.5 + p * 3.5, 3.5 + p * 3.5, true);
+        for (let idx = 0, k = kTop; k >= kBot; k--, idx++) {
+          if ((k & 3) === 0) {
+            const pt = pts[idx * 2];
+            if (pt) this.oval(ctx, pt[0], pt[1], 3.5 + p * 3.5, 3.5 + p * 3.5, true);
+          }
         }
       }
     } else if (opt === 8) {
