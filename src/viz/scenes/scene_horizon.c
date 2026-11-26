@@ -29,6 +29,9 @@ static uint8_t   g_hw_mesh[HW_MESH_ROWS][HW_MESH_COLS];
 static uint32_t  g_hw_dist = 0; /* Q8 scrolling distance */
 static hw_drop_t g_hw_drops[HW_MAX_DROPS];
 static uint8_t   g_hw_drop_cd = 0;
+static uint8_t   g_hw_act_t = 0;   /* >0 while character special action is active */
+static uint8_t   g_hw_act_cd = 60; /* Triggers ~1s after selecting a character */
+static uint8_t   g_hw_last_main = 0xFFu;
 
 static int hw_isqrt(int x) {
     if (x <= 0) return 0;
@@ -75,6 +78,9 @@ static void scene_horizon_init(void) {
     memset(g_hw_drops, 0, sizeof(g_hw_drops));
     g_hw_dist = 0;
     g_hw_drop_cd = 0;
+    g_hw_act_t = 0;
+    g_hw_act_cd = 60;
+    g_hw_last_main = 0xFFu;
 }
 
 /* 6 phosphor accent colors + 8 cohesive overall themes matching fmviz */
@@ -1076,14 +1082,19 @@ static void hw_draw_background(uint16_t *fb, uint8_t bg_opt, uint32_t dist_px, u
 }
 
 static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, uint32_t frame,
-                              uint8_t e_main, uint16_t col, uint16_t dim) {
+                              uint8_t e_main, bool act_on, uint16_t col, uint16_t dim) {
     if (main_opt == 0u) return;
     int bounce = -((int)(e_main >> 5)) + ((gfx_sin10((uint16_t)((frame * 22u) & 1023u)) * 2) >> 12);
     int cx = 100, by = 212 + bounce; /* Left-of-center (0.42W) matching fmviz */
     uint16_t body_fill = rgb565(6, 10, 14);
 
     if (main_opt == 1u) {
-        /* 1: 80s Muscle Car */
+        /* 1: 80s Muscle Car (special action: nitro flames) */
+        if (act_on) {
+            int fl = 22 + (int)((frame * 5u) & 15u);
+            gfx_draw_line(fb, cx - 54, by - 11, cx - 54 - fl, by - 9, col, true);
+            gfx_draw_line(fb, cx - 54, by - 7, cx - 54 - fl, by - 9, dim, true);
+        }
         gfx_fill_rect(fb, cx - 54, by - 22, 108, 16, body_fill);
         gfx_draw_line(fb, cx - 54, by - 12, cx - 48, by - 22, col, true);
         gfx_draw_line(fb, cx - 48, by - 22, cx - 32, by - 25, col, true);
@@ -1154,9 +1165,8 @@ static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, 
         gfx_draw_circle(fb, cx - 2, by - 52, 6, col, true);
         gfx_draw_line(fb, cx - 2, by - 42, cx + 15, by - 38, col, true);
     } else if (main_opt == 5u) {
-        /* 5: Dirt Bike with periodic wheelie & rear dirt roost */
-        uint32_t wcyc = frame % 240u;
-        int wlift = (wcyc >= 150u && wcyc < 200u) ? (14 + (int)(e_main >> 5)) : 0;
+        /* 5: Dirt Bike with wheelie & rear dirt roost */
+        int wlift = act_on ? (14 + (int)(e_main >> 5)) : 0;
         for (int r = 0; r < (wlift ? 4 : 2); r++) {
             int rx = cx - 40 - hw_wrap((int)frame * 4 + r * 13, 36);
             gfx_draw_line(fb, rx, by - 2 - r * 3, rx + 7, by - 4 - r * 3, dim, false);
@@ -1181,9 +1191,8 @@ static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, 
         gfx_hline(fb, cx + 4, cx + 13, by - 57 - (wlift * 3 >> 2), col);
         gfx_draw_line(fb, cx + 4, by - 44 - (wlift * 3 >> 2), cx + 16, by - 44 - wlift, col, true);
     } else if (main_opt == 6u) {
-        /* 6: Penny-Farthing (special action: periodic tumble forward & scramble back up) */
-        uint32_t cyc = frame % 240u;
-        bool spill = (cyc >= 156u && cyc < 208u);
+        /* 6: Penny-Farthing (special action: tumble forward & scramble back up) */
+        bool spill = act_on;
         int bx = cx + 8, bwy = by - 20;
         gfx_fill_circle(fb, bx, bwy, 20, body_fill);
         gfx_draw_circle(fb, bx, bwy, 20, col, true);
@@ -1209,8 +1218,7 @@ static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, 
         }
     } else if (main_opt == 7u) {
         /* 7: Cloud Rider (special action: lightning bolt striking underneath cloud!) */
-        uint32_t cyc = frame % 210u;
-        bool strike = (cyc >= 136u && cyc < 176u);
+        bool strike = act_on;
         int hy = by - 24 + ((gfx_sin10((uint16_t)((frame * 14u) & 1023u)) * 4) >> 12);
         if (strike) {
             gfx_draw_line(fb, cx, hy + 6, cx - 7, hy + 16, col, true);
@@ -1233,8 +1241,7 @@ static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, 
         gfx_draw_line(fb, cx + 5, hy - 26, cx + 14, strike ? hy - 38 : hy - 22, col, true);
     } else if (main_opt == 8u) {
         /* 8: Capybara (special action: sits back & happily rubs its belly!) */
-        uint32_t cyc = frame % 210u;
-        bool rub = (cyc >= 130u && cyc < 182u);
+        bool rub = act_on;
         if (rub) {
             int rw = (gfx_sin10((uint16_t)((frame * 48u) & 1023u)) * 4) >> 12;
             gfx_fill_circle(fb, cx, by - 22, 16, body_fill);
@@ -1256,8 +1263,7 @@ static void hw_draw_main_char(uint16_t *fb, uint8_t main_opt, uint32_t dist_px, 
         }
     } else {
         /* 9: Retro Robot (special action: upside-down spinning breakdance!) */
-        uint32_t cyc = frame % 240u;
-        bool dance = (cyc >= 145u && cyc < 205u);
+        bool dance = act_on;
         if (dance) {
             int sp = (gfx_cos10((uint16_t)((frame * 36u) & 1023u)) * 22) >> 12;
             gfx_draw_rect(fb, cx - 6, by - 12, 12, 10, col); /* planted head */
@@ -1314,6 +1320,22 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
     uint16_t bg_col   = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_bg)   : viz_palette_sample(f->palette_id, 212);
     uint16_t main_col = (f->palette_id == 0u) ? hw_phosphor_rgb565(th->c_main) : viz_palette_sample(f->palette_id, 250);
 
+    /* Special action scheduler: fires ~1s after picking a character, every ~4s, or on big beat drops */
+    if (main_opt != g_hw_last_main) {
+        g_hw_last_main = main_opt;
+        g_hw_act_t = 0;
+        g_hw_act_cd = 60;
+    }
+    if (g_hw_act_t > 0u) {
+        g_hw_act_t--;
+        if (g_hw_act_t == 0u) g_hw_act_cd = 180;
+    } else if (main_opt > 0u) {
+        if (g_hw_act_cd > 0u) g_hw_act_cd--;
+        if (g_hw_act_cd == 0u || (f->beat_pulse > 175u && g_hw_act_cd < 90u)) {
+            g_hw_act_t = 96; /* ~1.6s at 60fps */
+        }
+    }
+
     hw_draw_backdrop(fb, th);
     hw_draw_sky(fb, sky_opt, dist_px, ctx->frame_num, e_sky, sky_col, rgb565_scale(sky_col, 115));
     hw_draw_visualizer(fb, viz_opt, f, ctx, viz_col, rgb565_scale(viz_col, 130));
@@ -1322,7 +1344,7 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
         hw_draw_road(fb, dist_px, land_col, rgb565_scale(land_col, 110), main_col);
     }
     hw_draw_background(fb, bg_opt, dist_px, ctx->frame_num, e_bg, bg_col, rgb565_scale(bg_col, 125));
-    hw_draw_main_char(fb, main_opt, dist_px, ctx->frame_num, e_main, main_col, rgb565_scale(main_col, 135));
+    hw_draw_main_char(fb, main_opt, dist_px, ctx->frame_num, e_main, g_hw_act_t > 0u, main_col, rgb565_scale(main_col, 135));
     hw_draw_precipitation(fb, sky_opt, ctx->frame_num, sky_col, rgb565_scale(sky_col, 125));
 
     if (f->flags & VIZ_FLAG_FX_TRAILS) {
