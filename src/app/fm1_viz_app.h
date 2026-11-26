@@ -28,6 +28,7 @@ typedef struct {
     uint16_t            http_port;
     bool                enable_dac_passthrough;
     uint32_t            last_ext_telemetry_ms;
+    uint16_t            ext_stinger_mask;
 
     /* Cached QR code for GLO screen */
     qr_matrix_t         qr_cache;

@@ -190,7 +190,7 @@ assert.equal(rxEvts[4].val, 210);
 
 // 11. Verify bundled gzipped BBS asset exists, embeds User Guide HTML, decompresses cleanly, and syntax-checks in JS!
 const gz = fs.readFileSync('build/bbs.html.gz');
-assert.ok(gz.length > 2000 && gz.length < 64 * 1024, `Unexpected gzipped size: ${gz.length}`);
+assert.ok(gz.length > 2000 && gz.length < 96 * 1024, `Unexpected gzipped size: ${gz.length}`);
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');

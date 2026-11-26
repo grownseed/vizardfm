@@ -8,6 +8,7 @@
 static void on_incoming_telemetry(const viz_telemetry_pkt_t *pkt, void *ctx) {
     fm1_viz_app_t *app = (fm1_viz_app_t *)ctx;
     app->last_ext_telemetry_ms = hal_millis();
+    app->ext_stinger_mask = pkt->stingers;
 
     audio_fft_push_external(&app->dsp, pkt->frame.bands, pkt->frame.rms, pkt->frame.beat_pulse);
 
@@ -280,8 +281,12 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
         }
     }
 
-    /* 4. Render 240x240 RGB565 visual engine + symmetry + VJ stingers + transient HUD / GLO QR */
-    viz_renderer_render_frame(&app->renderer, &app->frame, app->ui.stinger_mask,
+    /* 4. Render 240x240 RGB565 visual engine + symmetry + VJ stingers (HW OR BBS) + HUD / GLO QR */
+    uint16_t ext_stingers = (app->last_ext_telemetry_ms > 0u && (now_ms - app->last_ext_telemetry_ms) < 500u)
+                                ? app->ext_stinger_mask
+                                : 0u;
+    uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);
+    viz_renderer_render_frame(&app->renderer, &app->frame, eff_stingers,
                               app->config.globals.master_gain, now_ms);
     hw_ui_render_overlay(&app->ui, viz_renderer_fb(&app->renderer),
                          &app->frame, &app->config.globals, now_ms);
@@ -289,6 +294,14 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     /* 5. Flush 240x240 framebuffer to ST7789 SPI TFT & update 14 button + 27 key LEDs */
     hal_display_flush(viz_renderer_fb(&app->renderer), 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
     hw_ui_update_leds(&app->ui, &app->frame, now_ms);
+    if (ext_stingers) {
+        for (uint8_t s = 0; s < FM1_UPPER_KEYS_COUNT; s++) {
+            if (ext_stingers & (1u << s)) {
+                hal_led_set_key((uint8_t)(FM1_LOWER_KEYS_COUNT + s), 255u);
+            }
+        }
+        hal_led_commit();
+    }
 }
 
 void fm1_viz_app_shutdown(fm1_viz_app_t *app) {

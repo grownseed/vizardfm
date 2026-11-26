@@ -119,6 +119,7 @@ export class VizEngine {
     this.palettes = BUILTIN_PALETTES.map((p) => ({ name: p.name, stops: p.stops.map((c) => [...c]) }));
     this.frameCount = 0;
     this.lfoPhase = 0;
+    this.smearReady = false;
     this.horizon = new HorizonWorldEngine();
     this.customGlsl = DEFAULT_CUSTOM_GLSL;
     if (this.gl) this.compileCustomShader(this.customGlsl);
@@ -228,7 +229,7 @@ export class VizEngine {
         case 0: drawEyesy(ctx, W, H, palCss, bands, energy, beat, params, timeSec, trails, this.canvas); break;
         case 1: drawScope(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
         case 2: drawAtari(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
-        case 3: drawLzx(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
+        case 3: drawLzx(ctx, W, H, pal, bands, energy, beat, params, timeSec, trails); break;
         case 4: drawDx7(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
       }
     }
@@ -268,8 +269,29 @@ export class VizEngine {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  ensureScratch(key, W, H) {
+    let c = this[key];
+    if (!c) { c = document.createElement('canvas'); this[key] = c; this[key + 'Ctx'] = c.getContext('2d'); }
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    return this[key + 'Ctx'];
+  }
+
   applyStingers(ctx, W, H, pal, mask) {
+    if (!(mask & (1 << 11))) this.smearReady = false;
     if (!mask) return;
+    if (mask & (1 << 11)) { // 12: Max trail feedback smear (works on all scenes incl. Horizon World)
+      const sctx = this.ensureScratch('smearCanvas', W, H);
+      if (this.smearReady) {
+        ctx.save();
+        ctx.globalAlpha = 0.86;
+        const z = 0.006;
+        ctx.drawImage(this.smearCanvas, W * z, H * z, W * (1 - z * 2), H * (1 - z * 2), 0, 0, W, H);
+        ctx.restore();
+      }
+      sctx.globalCompositeOperation = 'copy';
+      sctx.drawImage(this.canvas, 0, 0);
+      this.smearReady = true;
+    }
     if (mask & (1 << 2)) { // 3: Radial zoom burst
       ctx.drawImage(this.canvas, W * 0.04, H * 0.04, W * 0.92, H * 0.92, 0, 0, W, H);
     }
@@ -292,12 +314,25 @@ export class VizEngine {
       ctx.drawImage(this.pvCanvas, 0, 0, Math.min(60, mw), Math.min(60, mh), 0, 0, W, H);
       ctx.restore();
     }
-    if (mask & (1 << 8)) { // 9: RGB chromatic split
+    if (mask & (1 << 8)) { // 9: True RGB chromatic channel split (-R / G / +B)
+      const fctx = this.ensureScratch('fxCanvas', W, H);
+      const cctx = this.ensureScratch('chCanvas', W, H);
+      const off = Math.max(6, Math.round(W * 0.01));
+      fctx.globalCompositeOperation = 'copy';
+      fctx.drawImage(this.canvas, 0, 0);
       ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.45;
-      ctx.drawImage(this.canvas, -10, 0);
-      ctx.drawImage(this.canvas, 10, 0);
+      for (const [col, dx] of [['#ff0000', -off], ['#00ff00', 0], ['#0000ff', off]]) {
+        cctx.globalCompositeOperation = 'copy';
+        cctx.drawImage(this.fxCanvas, 0, 0);
+        cctx.globalCompositeOperation = 'multiply';
+        cctx.fillStyle = col;
+        cctx.fillRect(0, 0, W, H);
+        ctx.drawImage(this.chCanvas, dx, 0);
+      }
       ctx.restore();
     }
     if (mask & (1 << 9)) { // 10: Momentary Mirror X
@@ -310,10 +345,15 @@ export class VizEngine {
       ctx.drawImage(this.canvas, 0, 0, W, H / 2, 0, 0, W, H / 2);
       ctx.restore();
     }
-    if (mask & (1 << 6)) { // 7: Solarize fold
-      ctx.save(); ctx.globalCompositeOperation = 'exclusion';
-      ctx.fillStyle = paletteToCss(pal, 0.75, 0.85); ctx.fillRect(0, 0, W, H);
-      ctx.restore();
+    if (mask & (1 << 6)) { // 7: Solarize fold (exact FM-1 behavior: dark pixels untouched, bright pixels invert)
+      const img = ctx.getImageData(0, 0, W, H);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 1] > 127 || (d[i] + (d[i + 1] << 1) + d[i + 2]) > 512) {
+          d[i] ^= 255; d[i + 1] ^= 255; d[i + 2] ^= 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
     }
     if (mask & (1 << 13)) { // 14: Fast palette hue rotate
       ctx.save(); ctx.globalCompositeOperation = 'hue';

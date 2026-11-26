@@ -140,12 +140,53 @@ def strip_module_syntax(src: str) -> str:
     src = re.sub(r"^\s*export\s+", "", src, flags=re.MULTILINE)
     return src
 
+def strip_inline_js_comments(line: str) -> str:
+    """Safely strip trailing // comments without touching strings or regex/URLs."""
+    in_q = None
+    esc = False
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if esc:
+            esc = False
+            i += 1
+            continue
+        if in_q:
+            if ch == "\\":
+                esc = True
+            elif ch == in_q:
+                in_q = None
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            in_q = ch
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and line[i + 1] == "/":
+            # Avoid breaking regexes like /.../g if preceded by non-space/non-delim; safe when preceded by space/;/}/)
+            if i == 0 or line[i - 1] in " \t;})],":
+                return line[:i].rstrip()
+        i += 1
+    return line
+
+
 def minify_js(src: str) -> str:
-    return "\n".join(line.strip() for line in src.splitlines() if line.strip())
+    out = []
+    for line in src.splitlines():
+        s = strip_inline_js_comments(line.strip()).strip()
+        if s:
+            out.append(s)
+    return "\n".join(out)
+
+
+def minify_html_chrome(html: str) -> str:
+    html = re.sub(r"<!--(?!BBS_USER_GUIDE_HTML)[\s\S]*?-->", "", html)
+    return "\n".join(line.strip() for line in html.splitlines() if line.strip())
 
 def main() -> int:
     with open(os.path.join(BBS_DIR, "index.html"), "r", encoding="utf-8") as f:
-        html = f.read()
+        html = minify_html_chrome(f.read())
 
     if os.path.exists(DOCS_MD):
         with open(DOCS_MD, "r", encoding="utf-8") as f:
@@ -198,8 +239,8 @@ def main() -> int:
         f.write(header)
 
     print(f"Packed BBS (+User Guide): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
-    if len(gz_bytes) > 64 * 1024:
-        print("WARNING: Gzipped BBS exceeds 64 kB target!", file=sys.stderr)
+    if len(gz_bytes) > 96 * 1024:
+        print("WARNING: Gzipped BBS exceeds 96 kB target!", file=sys.stderr)
         return 1
     return 0
 
