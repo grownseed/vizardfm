@@ -39,27 +39,27 @@ export const HORIZON_THEMES = [
   { name: 'Coral Reef',       bd: ['#0a2c44', '#165260', '#1c1830'],  c: { main: 9,  bg: 6,  land: 7,  viz: 8,  sky: 10 } },
 ];
 
-export const HORIZON_MAIN_NAMES = ['None', 'Muscle Car', 'Groover', 'Cowboy', 'Motorbike', 'Dirt Bike'];
-export const HORIZON_BG_NAMES   = ['None', 'Trees', 'Street Life', 'Animals', 'Shapes', 'Singing Choir'];
-export const HORIZON_LAND_NAMES = ['None', 'Mountains', 'City', 'Beach & Ocean', 'Psychedelic'];
-export const HORIZON_SKY_NAMES  = ['None', 'Sun & Clouds', 'Rainy Night', 'Deep Space', 'Fireworks', 'Snowy Sky'];
-export const HORIZON_VIZ_NAMES  = ['None', 'Bars', 'Waveform', '3D Mesh', 'Vectorscope', 'Radial Halo', '3D Tunnel', 'Waterfall'];
+export const HORIZON_MAIN_NAMES = ['None', 'Muscle Car', 'Groover', 'Cowboy', 'Motorbike', 'Dirt Bike', 'Penny-Farthing', 'Cloud Rider', 'Capybara', 'Robot'];
+export const HORIZON_BG_NAMES   = ['None', 'Trees', 'Street Life', 'Animals', 'Shapes', 'Singing Choir', 'Bird Flocks', 'Bunnies', 'Traffic', 'Ball Toss'];
+export const HORIZON_LAND_NAMES = ['None', 'Mountains', 'City', 'Beach & Ocean', 'Psychedelic', 'Cloud Sea', 'Giant Robots', 'Giant Faces', 'Morphing Blobs'];
+export const HORIZON_SKY_NAMES  = ['None', 'Sun & Clouds', 'Rainy Night', 'Deep Space', 'Fireworks', 'Snowy Sky', 'Alien Ship', 'Tornado Eye', 'Bubbles'];
+export const HORIZON_VIZ_NAMES  = ['None', 'Bars', 'Waveform', '3D Mesh', 'Vectorscope', 'Radial Halo', '3D Tunnel', 'Waterfall', 'Liquid Mesh'];
 
 export const HORIZON_FACTORY_PRESETS = [
-  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 0, params: [64, 64, 76, 64, 112, 128, 216, 136],  flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 0, params: [106, 106, 128, 106, 48, 112, 216, 24], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 0, params: [236, 236, 76, 236, 208, 144, 200, 40], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 0, params: [192, 192, 128, 192, 176, 168, 200, 200], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 4, name: 'Coastal Drift',  sceneId: 5, paletteId: 0, params: [64, 64, 178, 64, 144, 108, 216, 152],  flags: VIZ_FLAG.FX_TRAILS },
-  { slot: 5, name: 'Pure Horizon',   sceneId: 5, paletteId: 0, params: [0, 0, 228, 150, 240, 96, 170, 232],    flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
+  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 0, params: [38,  38,  42,  42, 100, 128, 216, 136], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 0, params: [64,  64,  71,  71,  42, 112, 216,  24], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 0, params: [141, 141, 42, 156, 185, 144, 200,  40], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 0, params: [115, 115, 71, 128, 156, 168, 200, 200], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 4, name: 'Cloud & Drops',  sceneId: 5, paletteId: 0, params: [192, 166, 156, 242, 242, 112, 208, 152], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 5, name: 'Alien Breakbot', sceneId: 5, paletteId: 0, params: [243, 218, 185, 185, 242, 128, 192, 232], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
 ];
 
 export function formatHorizonParam(idx, rawVal) {
-  if (idx === 0) return HORIZON_MAIN_NAMES[Math.min(5, (rawVal * 6) >> 8)];
-  if (idx === 1) return HORIZON_BG_NAMES[Math.min(5, (rawVal * 6) >> 8)];
-  if (idx === 2) return HORIZON_LAND_NAMES[Math.min(4, (rawVal * 5) >> 8)];
-  if (idx === 3) return HORIZON_SKY_NAMES[Math.min(5, (rawVal * 6) >> 8)];
-  if (idx === 4) return HORIZON_VIZ_NAMES[(rawVal >> 5) & 7];
+  if (idx === 0) return HORIZON_MAIN_NAMES[Math.min(HORIZON_MAIN_NAMES.length - 1, (rawVal * HORIZON_MAIN_NAMES.length) >> 8)];
+  if (idx === 1) return HORIZON_BG_NAMES[Math.min(HORIZON_BG_NAMES.length - 1, (rawVal * HORIZON_BG_NAMES.length) >> 8)];
+  if (idx === 2) return HORIZON_LAND_NAMES[Math.min(HORIZON_LAND_NAMES.length - 1, (rawVal * HORIZON_LAND_NAMES.length) >> 8)];
+  if (idx === 3) return HORIZON_SKY_NAMES[Math.min(HORIZON_SKY_NAMES.length - 1, (rawVal * HORIZON_SKY_NAMES.length) >> 8)];
+  if (idx === 4) return HORIZON_VIZ_NAMES[Math.min(HORIZON_VIZ_NAMES.length - 1, (rawVal * HORIZON_VIZ_NAMES.length) >> 8)];
   if (idx === 5) return `${Math.round(25 + (rawVal / 255) * 175)}%`;
   if (idx === 6) return `${Math.round((rawVal / 255) * 100)}%`;
   return HORIZON_THEMES[(rawVal >> 4) & 15].name;
@@ -68,7 +68,7 @@ export function formatHorizonParam(idx, rawVal) {
 export function randomizeHorizonParams(curParams, rand = Math.random) {
   const next = [...curParams];
   const pickVal = (count) => Math.min(255, Math.floor(((Math.floor(rand() * count) + 0.5) * 256) / count));
-  const counts = [6, 6, 5, 6, 8]; // K1..K5
+  const counts = [HORIZON_MAIN_NAMES.length, HORIZON_BG_NAMES.length, HORIZON_LAND_NAMES.length, HORIZON_SKY_NAMES.length, HORIZON_VIZ_NAMES.length];
   const indices = [0, 1, 2, 3, 4].sort(() => rand() - 0.5);
   const n = 1 + Math.floor(rand() * 4);
   for (let i = 0; i < n; i++) {
@@ -114,6 +114,8 @@ export class HorizonWorldEngine {
     this.wfCols = 40;
     this.wfHist = new Float32Array(this.wfRows * this.wfCols);
     this.wfAcc = 0;
+    this.drops = [];
+    this.dropTimer = 0;
     this.vizCvs = null;
     this.landCvs = null;
     this.ovlCvs = null;
@@ -148,11 +150,11 @@ export class HorizonWorldEngine {
     this.lastTimeSec = timeSec;
 
     const opts = {
-      main: Math.min(5, (rawParams[0] * 6) >> 8),
-      bg:   Math.min(5, (rawParams[1] * 6) >> 8),
-      land: Math.min(4, (rawParams[2] * 5) >> 8),
-      sky:  Math.min(5, (rawParams[3] * 6) >> 8),
-      viz:  (rawParams[4] >> 5) & 7,
+      main: Math.min(HORIZON_MAIN_NAMES.length - 1, (rawParams[0] * HORIZON_MAIN_NAMES.length) >> 8),
+      bg:   Math.min(HORIZON_BG_NAMES.length - 1,   (rawParams[1] * HORIZON_BG_NAMES.length) >> 8),
+      land: Math.min(HORIZON_LAND_NAMES.length - 1, (rawParams[2] * HORIZON_LAND_NAMES.length) >> 8),
+      sky:  Math.min(HORIZON_SKY_NAMES.length - 1,  (rawParams[3] * HORIZON_SKY_NAMES.length) >> 8),
+      viz:  Math.min(HORIZON_VIZ_NAMES.length - 1,  (rawParams[4] * HORIZON_VIZ_NAMES.length) >> 8),
     };
     const speedPct = 25 + (rawParams[5] / 255) * 175;
     const landOpacity = Math.round((rawParams[6] / 255) * 100);
@@ -268,9 +270,9 @@ export class HorizonWorldEngine {
     // 5. Main Character layer (positioned left-of-center at 0.42W)
     this.drawWithFade(ctx, 'main', opts.main, (opt, fade) => this.drawCharacter(ctx, VW, opt, cols.main, fade));
 
-    // 6. Foreground Precipitation pass (Rain / Snow over whole scene)
+    // 6. Foreground Precipitation pass (Rain / Snow / Bubbles over whole scene)
     this.drawWithFade(ctx, 'sky', opts.sky, (opt, fade) => {
-      if (opt === 2 || opt === 5) this.drawPrecipitation(ctx, VW, opt, cols.sky, fade);
+      if (opt === 2 || opt === 5 || opt === 8) this.drawPrecipitation(ctx, VW, opt, cols.sky, fade);
     });
 
     // Subtle CRT scanlines when FX toggle is active
@@ -459,7 +461,7 @@ export class HorizonWorldEngine {
           }
         }
       }
-    } else {
+    } else if (skyOpt === 5) {
       // 5: Snowy sky (wind ribbons + dense drifting cloud cover)
       this.style(ctx, col, p, 0.22, true, fade);
       for (let rb = 0; rb < 3; rb++) {
@@ -472,6 +474,113 @@ export class HorizonWorldEngine {
         const sp = 0.8 + (i % 3) * 0.25;
         const cx2 = hwWrap(hwNoise(i + 510) * (VW + 420) - off * sp - this.time * (8 + (i % 3) * 4), VW + 420) - 160;
         this.drawCloud(ctx, cx2, 130 + (i % 4) * 52 + hwNoise(i + 540) * 24, 0.85 + hwNoise(i + 570) * 0.9, col, p, fade);
+      }
+    } else if (skyOpt === 6) {
+      // 6: Bottom of a gigantic alien mothership looming across the upper sky
+      const sx = VW * 0.5, sy = -110, rx = Math.max(520, VW * 0.58), ry = 320;
+      ctx.fillStyle = '#060c12'; ctx.globalAlpha = fade;
+      this.oval(ctx, sx, sy, rx, ry, true);
+      // Sweeping translucent tractor beam pulsing down from central core
+      const bw = 75 + p * 65;
+      this.style(ctx, col, p, 0.14 + p * 0.18, false, fade);
+      this.poly(ctx, [[sx - 44, sy + ry * 0.64], [sx - bw * 2.2, HW_ROAD_TOP], [sx + bw * 2.2, HW_ROAD_TOP], [sx + 44, sy + ry * 0.64]], true, true);
+      this.style(ctx, col, p, 0.36 + p * 0.25, true, fade);
+      this.poly(ctx, [[sx - 42, sy + ry * 0.64], [sx - bw * 1.9, HW_ROAD_TOP]]);
+      this.poly(ctx, [[sx + 42, sy + ry * 0.64], [sx + bw * 1.9, HW_ROAD_TOP]]);
+      for (let r = 0; r < 5; r++) {
+        const ry2 = sy + ry * 0.72 + hwWrap(this.time * 95 + r * 92, 460);
+        const f = Math.max(0.15, (ry2 - (sy + ry * 0.64)) / 460);
+        this.style(ctx, col, p, (1 - f) * 0.5, false, fade);
+        this.oval(ctx, sx, ry2, 40 + f * bw * 1.5, 10 + f * 18);
+      }
+      // Concentric underside hull rings + radial structural seams
+      for (let ring = 0; ring < 5; ring++) {
+        const sc = 1 - ring * 0.17;
+        this.style(ctx, col, p, ring === 0 ? 0.85 : 0.42 + ring * 0.08, ring === 0, fade);
+        this.oval(ctx, sx, sy, rx * sc, ry * sc);
+      }
+      this.style(ctx, col, p, 0.3, false, fade);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI;
+        this.poly(ctx, [[sx + Math.cos(a) * rx * 0.32, sy + Math.sin(a) * ry * 0.32], [sx + Math.cos(a) * rx, sy + Math.sin(a) * ry]]);
+      }
+      // Rotating perimeter porthole lights
+      for (let i = 0; i < 18; i++) {
+        const a = hwWrap((i / 18) * Math.PI + this.time * 0.18, Math.PI);
+        const lx = sx + Math.cos(a) * rx * 0.88, ly = sy + Math.sin(a) * ry * 0.88;
+        const glow = Math.sin(this.time * 5 + i * 1.1) > 0;
+        this.style(ctx, col, p, glow ? 0.92 : 0.32, glow, fade);
+        this.oval(ctx, lx, ly, glow ? 7 + p * 3 : 5, glow ? 4 + p * 2 : 3, glow);
+      }
+      // Glowing central reactor bay iris
+      this.style(ctx, col, p, 0.92, true, fade);
+      this.oval(ctx, sx, sy + ry * 0.58, 72 + p * 12, 26 + p * 6);
+      this.oval(ctx, sx, sy + ry * 0.58, 34 + p * 10, 12 + p * 4, true);
+    } else if (skyOpt === 7) {
+      // 7: Inside the eye of a towering spiraling tornado
+      const ex = VW * 0.5 + Math.sin(this.time * 0.55) * 45, ey = 96;
+      // Bright calm circular eye opening overhead
+      this.style(ctx, col, p, 0.85, true, fade);
+      this.oval(ctx, ex, ey, 72 + p * 14, 34 + p * 6);
+      this.style(ctx, col, p, 0.45, false, fade);
+      this.oval(ctx, ex, ey, 44 + p * 8, 20 + p * 4);
+      // Stacked spiraling funnel vortex rings descending outward to frame the sky
+      for (let r = 0; r < 11; r++) {
+        const u = r / 10;
+        const wobX = ex + Math.sin(this.time * 1.4 - r * 0.55) * (18 + u * 55);
+        const ry = ey + 24 + u * 430;
+        const radX = 95 + Math.pow(u, 1.35) * (VW * 0.58);
+        const radY = 38 + u * 125;
+        this.style(ctx, col, p, (0.2 + u * 0.42), r < 3, fade);
+        this.oval(ctx, wobX, ry, radX, radY);
+      }
+      // Fast rotating helical wind streaks spiraling around the vortex walls
+      for (let s = 0; s < 14; s++) {
+        const pts = [];
+        const baseA = (s / 14) * Math.PI * 2 + this.time * (1.5 + (s % 3) * 0.35);
+        for (let k = 0; k < 14; k++) {
+          const u = k / 13, a = baseA + u * 3.1;
+          const rx = 85 + Math.pow(u, 1.3) * (VW * 0.54);
+          const ry = 34 + u * 115;
+          const wobX = ex + Math.sin(this.time * 1.4 - u * 5.5) * (18 + u * 55);
+          pts.push([wobX + Math.cos(a) * rx, ey + 24 + u * 430 + Math.sin(a) * ry * 0.55]);
+        }
+        this.style(ctx, col, p, 0.34 + (s % 2) * 0.16, false, fade);
+        this.poly(ctx, pts);
+      }
+      // Swirling debris bits caught in the updraft
+      this.style(ctx, col, p, 0.62, true, fade);
+      for (let d = 0; d < 18; d++) {
+        const u = hwWrap(hwNoise(d + 620) - this.time * (0.09 + (d % 3) * 0.03), 1);
+        const a = this.time * (2.6 + (d % 4) * 0.5) + d * 1.7;
+        const rx = 95 + Math.pow(u, 1.3) * (VW * 0.52);
+        const dx = ex + Math.cos(a) * rx, dy = ey + 30 + u * 420 + Math.sin(a) * (34 + u * 90) * 0.5;
+        const sz = 5 + hwNoise(d + 650) * 9;
+        this.poly(ctx, [[dx - sz, dy - 3], [dx + sz, dy + 2], [dx + sz * 0.4, dy + 6]], true);
+      }
+    } else {
+      // 8: Lots of buoyant soap bubbles drifting up across the sky
+      const n = Math.max(36, Math.round(VW / 28));
+      for (let i = 0; i < n; i++) {
+        const sp = 28 + hwNoise(i + 710) * 52;
+        const r = 10 + hwNoise(i + 720) * 34 + p * 6;
+        const sway = Math.sin(this.time * (0.9 + hwNoise(i + 730)) + i * 1.3) * (18 + r * 0.4);
+        const bx = hwWrap(hwNoise(i + 740) * (VW + 120) - off * 0.4 + sway, VW + 120) - 60;
+        const by = 560 - hwWrap(hwNoise(i + 750) * 580 + this.time * sp, 580);
+        const popCyc = hwWrap(this.time * 0.45 + hwNoise(i + 760) * 7, 1);
+        if (popCyc > 0.94) {
+          this.style(ctx, col, p, 0.65, true, fade);
+          for (let ray = 0; ray < 6; ray++) {
+            const a = (ray / 6) * Math.PI * 2 + i;
+            this.poly(ctx, [[bx + Math.cos(a) * r * 0.8, by + Math.sin(a) * r * 0.8], [bx + Math.cos(a) * r * 1.25, by + Math.sin(a) * r * 1.25]]);
+          }
+        } else {
+          this.style(ctx, col, p, 0.36 + (i % 3) * 0.14, i % 4 === 0, fade);
+          this.oval(ctx, bx, by, r);
+          // Crescent specular reflection
+          ctx.beginPath(); ctx.arc(bx, by, r * 0.72, -2.4, -1.45); ctx.stroke();
+          this.oval(ctx, bx - r * 0.34, by - r * 0.36, Math.max(1.5, r * 0.12), Math.max(1.5, r * 0.12), true);
+        }
       }
     }
   }
@@ -512,6 +621,19 @@ export class HorizonWorldEngine {
           this.style(ctx, col, p, 0.28, false, fade);
           this.oval(ctx, x, y, 1.4, 1.4, true);
         }
+      }
+    } else if (skyOpt === 8) {
+      // Foreground drifting bubbles rising over the full scene
+      const n = Math.max(18, Math.round(VW / 75));
+      for (let i = 0; i < n; i++) {
+        const r = 8 + hwNoise(i + 830) * 22 + p * 4;
+        const sp = 42 + hwNoise(i + 840) * 58;
+        const sway = Math.sin(this.time * 1.3 + i * 2.1) * 22;
+        const x = hwWrap(hwNoise(i + 850) * VW - this.time * 14 + sway, VW);
+        const y = 920 - hwWrap(hwNoise(i + 860) * 940 + this.time * sp, 940);
+        this.style(ctx, col, p, 0.34, false, fade);
+        this.oval(ctx, x, y, r);
+        ctx.beginPath(); ctx.arc(x, y, r * 0.68, -2.35, -1.5); ctx.stroke();
       }
     }
   }
@@ -673,7 +795,7 @@ export class HorizonWorldEngine {
       }
       ctx.globalAlpha = 0.25 * fade;
       for (let s = 0; s < this.tunSegs; s += 4) this.poly(ctx, pts.map((rp) => rp[s]));
-    } else {
+    } else if (vizOpt === 7) {
       // 7: Phosphor Waterfall Spectrogram
       this.wfAcc += dt;
       const steps = Math.min(this.wfRows, Math.floor(this.wfAcc * 22));
@@ -693,6 +815,82 @@ export class HorizonWorldEngine {
           const x = c * cw + gap * 0.5, w = Math.max(1, cw - gap), h = Math.max(2, e * rh * 0.82);
           ctx.globalAlpha = df * (0.2 + e * 0.7); ctx.fillRect(x, y + (rh - h) * 0.5, w, h);
           ctx.globalAlpha = df * (0.45 + e * 0.5); ctx.strokeRect(x, y + (rh - h) * 0.5, w, h);
+        }
+      }
+    } else {
+      // 8: Liquid Mesh — 3D wireframe water surface rippled by falling audio-driven droplets
+      this.dropTimer -= dt;
+      let maxBand = 0, maxIdx = 0;
+      for (let i = 0; i < 16; i++) if (bands[i] > maxBand) { maxBand = bands[i]; maxIdx = i; }
+      const spawnRate = maxBand > 0.22 ? 0.14 : 0.42;
+      if (this.dropTimer <= 0) {
+        this.dropTimer = spawnRate + Math.random() * 0.16;
+        const u = maxBand > 0.22 ? (maxIdx + Math.random()) / 16 : Math.random();
+        const v = 0.18 + Math.random() * 0.68;
+        this.drops.push({ x: (u - 0.5) * 30, z: -9 + v * 18, age: -0.22, amp: 1.4 + maxBand * 4.2 });
+        if (this.drops.length > 14) this.drops.shift();
+      }
+      for (let i = this.drops.length - 1; i >= 0; i--) {
+        this.drops[i].age += dt;
+        if (this.drops[i].age > 3.2) this.drops.splice(i, 1);
+      }
+
+      const rows = 20, cols = 34, camX = Math.sin(this.time * 0.2) * 1.1, camY = 12.5, camZ = 24, fov = 900;
+      const proj = new Array(rows * cols);
+      let minY = 900, maxY = 0;
+      for (let r = 0; r < rows; r++) {
+        const wz = -10 + (r / (rows - 1)) * 20;
+        const dz = camZ - wz;
+        for (let c = 0; c < cols; c++) {
+          const wx = ((c / (cols - 1)) - 0.5) * 32;
+          let wy = Math.sin(wx * 0.4 + this.time * 1.6) * 0.25 + Math.cos(wz * 0.45 - this.time * 1.3) * 0.2;
+          for (let d = 0; d < this.drops.length; d++) {
+            const dr = this.drops[d];
+            if (dr.age <= 0) continue;
+            const dist = Math.hypot(wx - dr.x, wz - dr.z);
+            const waveFront = dr.age * 7.8;
+            const env = Math.exp(-Math.abs(dist - waveFront) * 0.55) * Math.exp(-dr.age * 0.95);
+            wy += Math.sin((dist - waveFront) * 2.4) * dr.amp * env;
+          }
+          const sx = VW * 0.5 + ((wx - camX) / dz) * fov * (VW / 1150);
+          const sy = 250 - ((wy - camY) / dz) * fov * 0.72;
+          proj[r * cols + c] = [sx, sy];
+          if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+        }
+      }
+      const grad = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 1, maxY));
+      grad.addColorStop(0, 'transparent'); grad.addColorStop(1, col);
+      ctx.strokeStyle = grad; ctx.shadowBlur = 0;
+      for (let r = 0; r < rows; r++) {
+        ctx.globalAlpha = (0.16 + (r / (rows - 1)) * 0.58) * fade;
+        ctx.beginPath();
+        for (let c = 0; c < cols; c++) { const [x, y] = proj[r * cols + c]; if (c === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.28 * fade;
+      for (let c = 0; c < cols; c += 2) {
+        ctx.beginPath();
+        for (let r = 0; r < rows; r++) { const [x, y] = proj[r * cols + c]; if (r === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      // Render falling water droplets & splash crowns hitting the liquid mesh
+      ctx.strokeStyle = col; ctx.fillStyle = col;
+      for (const dr of this.drops) {
+        const dz = camZ - dr.z;
+        const sx = VW * 0.5 + ((dr.x - camX) / dz) * fov * (VW / 1150);
+        const surfY = 250 - ((0 - camY) / dz) * fov * 0.72;
+        if (dr.age < 0) {
+          const dropY = surfY + dr.age * 780;
+          ctx.globalAlpha = 0.85 * fade;
+          this.poly(ctx, [[sx, dropY - 18], [sx, dropY]]);
+          this.oval(ctx, sx, dropY, 2.5, 4, true);
+        } else if (dr.age < 0.35) {
+          const k = dr.age / 0.35, cr = (8 + k * 28) * (16 / dz);
+          ctx.globalAlpha = (1 - k) * 0.85 * fade;
+          this.oval(ctx, sx, surfY, cr, cr * 0.35);
+          for (let sp = -2; sp <= 2; sp++) {
+            this.poly(ctx, [[sx + sp * cr * 0.35, surfY], [sx + sp * cr * 0.52, surfY - (1 - k) * 16]]);
+          }
         }
       }
     }
@@ -892,7 +1090,7 @@ export class HorizonWorldEngine {
       this.poly(ctx, [...shore, [VW + 30, HW_ROAD_TOP], [-20, HW_ROAD_TOP]], true, true);
       this.style(ctx, col, p, 0.35, false, fade); this.poly(ctx, foam);
       this.style(ctx, col, p, 0.68, false, fade); this.poly(ctx, shore);
-    } else {
+    } else if (landOpt === 4) {
       // Psychedelic terrain + hypnotic arches, ziggurats & spiral mesas
       const sp = 420, off = this.distance * 0.25, start = Math.floor(off / sp) - 1;
       for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
@@ -937,6 +1135,173 @@ export class HorizonWorldEngine {
         }
         this.style(ctx, col, p, 0.25 + row / 48, false, fade); this.poly(ctx, pts);
       }
+    } else if (landOpt === 5) {
+      // 5: Dense multi-layered billowing cloud sea across the horizon
+      for (let d = 0; d < 3; d++) {
+        const sp = 210 - d * 28, off = this.distance * (0.14 + d * 0.11), start = Math.floor(off / sp) - 2;
+        const baseY = 470 + d * 78;
+        const puffs = [];
+        for (let idx = start; idx < start + Math.ceil(VW / sp) + 4; idx++) {
+          const cx = idx * sp - off, r = 68 + hwNoise(idx + d * 40) * 58 + p * (10 + d * 4);
+          const cy = baseY - hwNoise(idx + d * 70) * 58 + Math.sin(this.time * 0.7 + idx) * 6;
+          puffs.push([cx, cy, r]);
+        }
+        ctx.globalAlpha = fade; ctx.fillStyle = d === 0 ? '#0c131a' : (d === 1 ? '#0a1218' : '#081016');
+        ctx.beginPath(); ctx.moveTo(-100, HW_ROAD_TOP);
+        for (const [cx, cy, r] of puffs) { ctx.moveTo(cx + r, cy); ctx.arc(cx, cy, r, 0, Math.PI * 2); }
+        ctx.fill();
+        ctx.fillRect(-40, baseY + 12, VW + 80, HW_ROAD_TOP - (baseY + 12));
+        this.style(ctx, col, p, 0.26 + d * 0.2, false, fade);
+        for (const [cx, cy, r] of puffs) {
+          ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+          this.style(ctx, col, p, (0.26 + d * 0.2) * 0.45, false, fade);
+          ctx.beginPath(); ctx.arc(cx, cy + 12, r * 0.72, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+          this.style(ctx, col, p, 0.26 + d * 0.2, false, fade);
+        }
+      }
+    } else if (landOpt === 6) {
+      // 6: Huge silhouetted robots of different sizes very slowly walking across the horizon
+      for (let d = 0; d < 2; d++) {
+        const sp = d === 0 ? 440 : 340, off = this.distance * (d === 0 ? 0.14 : 0.24), start = Math.floor(off / sp) - 1;
+        for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
+          const x = idx * sp - off + hwNoise(idx + d * 41) * 90;
+          const sc = (d === 0 ? 0.65 : 0.92) + hwNoise(idx + d * 88) * 0.55;
+          const kind = hwWrap(idx + d, 3);
+          const stride = Math.sin(this.time * (0.42 + (idx % 3) * 0.08) + idx * 1.9);
+          ctx.save(); ctx.translate(x, HW_ROAD_TOP); ctx.scale(sc, sc);
+          const fillCol = d === 0 ? '#0c131a' : '#081016';
+          const alpha = d === 0 ? 0.34 : 0.68;
+          // Slow heavy lumbering legs
+          for (const side of [-1, 1]) {
+            const s = stride * side, hipX = side * 28, footX = hipX + s * 46, kneeX = hipX + s * 22 + 8;
+            const leg = [[hipX - 15, -145], [kneeX - 14, -74], [footX - 22, 0], [footX + 26, 0], [kneeX + 16, -74], [hipX + 15, -145]];
+            ctx.globalAlpha = fade; ctx.fillStyle = fillCol; this.poly(ctx, leg, true, true);
+            this.style(ctx, col, p, side === -1 ? alpha * 0.65 : alpha, false, fade);
+            this.poly(ctx, leg, true);
+          }
+          // Towering torso & shoulder armor
+          const torso = kind === 1
+            ? [[-62,-145],[-78,-265],[-38,-288],[38,-288],[78,-265],[62,-145]]
+            : [[-54,-145],[-72,-250],[-92,-250],[-84,-295],[84,-295],[92,-250],[72,-250],[54,-145]];
+          ctx.globalAlpha = fade; ctx.fillStyle = fillCol; this.poly(ctx, torso, true, true);
+          this.style(ctx, col, p, alpha, false, fade); this.poly(ctx, torso, true);
+          // Slow swinging massive arms
+          const armSw = -stride * 24;
+          this.poly(ctx, [[-76,-265],[-96+armSw,-195],[-86+armSw,-125],[-62+armSw,-125],[-66+armSw,-195],[-60,-255]], true);
+          this.poly(ctx, [[76,-265],[96-armSw,-195],[86-armSw,-125],[62-armSw,-125],[66-armSw,-195],[60,-255]], true);
+          // Head & glowing eye visor
+          if (kind === 1) {
+            ctx.globalAlpha = fade; ctx.fillStyle = fillCol; this.oval(ctx, 0, -310, 38, 32, true);
+            this.style(ctx, col, p, alpha, false, fade); this.oval(ctx, 0, -310, 38, 32);
+          } else {
+            ctx.globalAlpha = fade; ctx.fillStyle = fillCol; ctx.fillRect(-30, -342, 60, 48);
+            this.style(ctx, col, p, alpha, false, fade); ctx.strokeRect(-30, -342, 60, 48);
+            this.poly(ctx, [[-16,-342],[-16,-372]]); this.poly(ctx, [[18,-342],[24,-366]]);
+          }
+          if (kind === 2) {
+            ctx.strokeRect(-72, -330, 22, 34); ctx.strokeRect(50, -330, 22, 34);
+          }
+          // Glowing horizontal eye slit
+          this.style(ctx, col, p, Math.min(1, alpha + 0.25), true, fade);
+          this.poly(ctx, [[-18, -316], [18, -316]]);
+          ctx.restore();
+        }
+      }
+    } else if (landOpt === 7) {
+      // 7: Very large simple faces rising over the horizon slowly changing expressions
+      const sp = 420, off = this.distance * 0.18, start = Math.floor(off / sp) - 1;
+      for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
+        const x = idx * sp - off + hwNoise(idx + 52) * 80;
+        const r = 135 + hwNoise(idx + 72) * 65 + p * 12;
+        const cy = HW_ROAD_TOP - r * 0.58;
+        ctx.globalAlpha = fade; ctx.fillStyle = '#091118';
+        this.oval(ctx, x, cy, r * 0.94, r, true);
+        this.style(ctx, col, p, 0.56, false, fade);
+        this.oval(ctx, x, cy, r * 0.94, r);
+        // Smooth expression phase slowly cycling across 4 moods: smile, surprised O, cheeky wink, sleepy
+        const expr = hwWrap(this.time * 0.18 + idx * 0.95, 4);
+        const blink = hwWrap(this.time * 0.28 + idx * 1.7, 1) > 0.94;
+        const ex = r * 0.34, ey = cy - r * 0.16;
+        // Eyes + expressive brows
+        for (const side of [-1, 1]) {
+          const px = x + side * ex;
+          const isWink = expr >= 2 && expr < 3 && side === 1;
+          const isSleepy = expr >= 3;
+          const isSurp = expr >= 1 && expr < 2;
+          const browLift = isSurp ? -14 : (isSleepy ? 4 : -4);
+          this.poly(ctx, [[px - 22, ey - 28 + browLift], [px, ey - 34 + browLift], [px + 22, ey - 26 + browLift]]);
+          if (blink || isWink || isSleepy) {
+            this.poly(ctx, [[px - 20, ey], [px, ey + (isWink ? -7 : 7)], [px + 20, ey]]);
+          } else {
+            this.oval(ctx, px, ey, isSurp ? 17 : 13, isSurp ? 20 : 14);
+            this.oval(ctx, px + Math.sin(this.time * 0.4 + idx) * 4, ey, 4, 4, true);
+          }
+        }
+        // Simple nose line
+        this.poly(ctx, [[x, cy - r * 0.04], [x - 8, cy + r * 0.14], [x + 6, cy + r * 0.14]]);
+        // Slowly morphing mouth
+        const my = cy + r * 0.34;
+        if (expr >= 1 && expr < 2) {
+          const open = 16 + Math.sin((expr - 1) * Math.PI) * 18;
+          this.oval(ctx, x, my + 4, 22, open);
+        } else if (expr >= 3) {
+          this.poly(ctx, [[x - 28, my + 6], [x, my + 10], [x + 28, my + 6]]);
+        } else {
+          const curve = expr < 1 ? 26 + Math.sin(expr * Math.PI) * 14 : 22;
+          ctx.beginPath(); ctx.moveTo(x - 42, my); ctx.quadraticCurveTo(x, my + curve, x + 42, my); ctx.stroke();
+        }
+      }
+    } else {
+      // 8: Large organic blobs repeatedly splitting and merging into each other
+      const sp = 420, off = this.distance * 0.2, start = Math.floor(off / sp) - 1;
+      for (let idx = start; idx < start + Math.ceil(VW / sp) + 3; idx++) {
+        const cx = idx * sp - off + 140;
+        const cy = 490 - hwNoise(idx + 91) * 90 + Math.sin(this.time * 0.6 + idx) * 24;
+        const R = 74 + hwNoise(idx + 97) * 38 + p * 14;
+        // Cycle 0..1: 0 = merged single blob -> 0.5 = split into two blobs -> 1 = merged back
+        const split = (1 - Math.cos(this.time * 0.85 + idx * 1.4)) * 0.5;
+        const sep = split * R * 1.45;
+        const ang = Math.sin(this.time * 0.35 + idx) * 0.35;
+        const dx = Math.cos(ang) * sep, dy = Math.sin(ang) * sep;
+        const drawOrganicBlob = (bx, by, br, phaseOff) => {
+          const pts = [];
+          for (let v = 0; v < 36; v++) {
+            const th = (v / 36) * Math.PI * 2;
+            const wob = 1 + Math.sin(th * 3 + this.time * 1.5 + phaseOff) * 0.08 + Math.cos(th * 2 - this.time * 1.1 + idx) * 0.06;
+            pts.push([bx + Math.cos(th) * br * wob, by + Math.sin(th) * br * wob]);
+          }
+          ctx.globalAlpha = fade; ctx.fillStyle = '#091219'; this.poly(ctx, pts, true, true);
+          this.style(ctx, col, p, 0.64, true, fade); this.poly(ctx, pts, true);
+          this.style(ctx, col, p, 0.28, false, fade);
+          this.poly(ctx, pts.map(([px, py]) => [bx + (px - bx) * 0.65, by + (py - by) * 0.65]), true);
+        };
+        if (split < 0.62) {
+          // Connected metaball / dumbbell silhouette pinching as split increases
+          const pts = [];
+          const pinch = Math.max(0.18, 1 - split * 1.25);
+          for (let v = 0; v < 48; v++) {
+            const th = (v / 48) * Math.PI * 2;
+            const c = Math.cos(th), s = Math.sin(th);
+            const lx = c * (R + sep * 0.85);
+            const waist = 1 - (1 - pinch) * Math.pow(s, 2);
+            const ly = s * R * waist * (1 + Math.sin(th * 3 + this.time * 1.4 + idx) * 0.06);
+            pts.push([cx + lx * Math.cos(ang) - ly * Math.sin(ang), cy + lx * Math.sin(ang) + ly * Math.cos(ang)]);
+          }
+          ctx.globalAlpha = fade; ctx.fillStyle = '#091219'; this.poly(ctx, pts, true, true);
+          this.style(ctx, col, p, 0.64, true, fade); this.poly(ctx, pts, true);
+          this.style(ctx, col, p, 0.28, false, fade);
+          this.poly(ctx, pts.map(([px, py]) => [cx + (px - cx) * 0.66, cy + (py - cy) * 0.66]), true);
+        } else {
+          const rSub = R * (0.76 - (split - 0.62) * 0.12);
+          drawOrganicBlob(cx - dx * 0.85, cy - dy * 0.85, rSub, idx);
+          drawOrganicBlob(cx + dx * 0.85, cy + dy * 0.85, rSub, idx + 3.1);
+          if (split < 0.78) {
+            // Elastic liquid filament snapping between the two blobs
+            this.style(ctx, col, p, (0.78 - split) * 3.2, true, fade);
+            this.poly(ctx, [[cx - dx * 0.35, cy - dy * 0.35], [cx + dx * 0.35, cy + dy * 0.35]]);
+          }
+        }
+      }
     }
   }
 
@@ -963,11 +1328,12 @@ export class HorizonWorldEngine {
 
   drawBackground(ctx, VW, bgOpt, col, fade) {
     const p = this.pulses.bg;
-    // 2x denser spacing matching updated fmviz (trees=160, choir=104, crowd/animals/shapes=120)
-    const sp = bgOpt === 1 ? 160 : (bgOpt === 5 ? 104 : 120);
-    const off = this.distance * 0.8, start = Math.floor(off / sp) - 1;
+    // 2x denser spacing matching updated fmviz
+    const sp = bgOpt === 1 ? 160 : (bgOpt === 5 ? 104 : (bgOpt === 7 ? 110 : (bgOpt === 8 || bgOpt === 9 ? 220 : 120)));
+    const off = bgOpt === 8 ? this.distance * 1.15 : this.distance * 0.8;
+    const start = Math.floor(off / sp) - 1;
     for (let idx = start; idx < start + Math.ceil(VW / sp) + 4; idx++) {
-      const x = idx * sp - off + hwNoise(idx + 30) * (sp * 0.32);
+      const x = idx * sp - off + hwNoise(idx + 30) * (sp * 0.28);
       const sc = 0.62 + hwNoise(idx + 60) * 0.48;
       ctx.save(); ctx.translate(x, HW_ROAD_TOP); ctx.scale(sc, sc);
       this.style(ctx, col, p, 0.72, true, fade);
@@ -975,9 +1341,135 @@ export class HorizonWorldEngine {
       else if (bgOpt === 2) this.drawCrowd(ctx, idx, col, p, fade);
       else if (bgOpt === 3) this.drawAnimal(ctx, idx, true);
       else if (bgOpt === 4) this.drawShape(ctx, idx, col, p, fade);
-      else this.drawChoir(ctx, idx, col, p, fade);
+      else if (bgOpt === 5) this.drawChoir(ctx, idx, col, p, fade);
+      else if (bgOpt === 6) this.drawBirdFlock(ctx, idx, col, p, fade);
+      else if (bgOpt === 7) this.drawBunnies(ctx, idx, col, p, fade);
+      else if (bgOpt === 8) this.drawTraffic(ctx, idx, col, p, fade);
+      else this.drawBallToss(ctx, idx, col, p, fade);
       ctx.restore();
     }
+  }
+
+  drawBirdFlock(ctx, idx, col, p, fade) {
+    const baseY = -115 - hwNoise(idx + 201) * 155;
+    for (let b = 0; b < 6; b++) {
+      const colOff = (b - 2.5) * 26, vOff = Math.abs(b - 2.5) * 12;
+      const bx = colOff + Math.sin(this.time * 1.5 + idx + b) * 10;
+      const by = baseY + vOff + Math.sin(this.time * 2.4 + b * 0.9 + idx) * 14 - p * 12;
+      const fl = Math.sin(this.time * 8.5 + b * 1.3 + idx) * 10;
+      this.style(ctx, col, p, 0.5 + (b % 2) * 0.25, b === 2, fade);
+      this.poly(ctx, [[bx - 16, by - fl], [bx - 6, by - 3], [bx, by + 2], [bx + 6, by - 3], [bx + 16, by - fl]]);
+    }
+  }
+
+  drawBunnies(ctx, idx, col, p, fade) {
+    for (let b = 0; b < 2; b++) {
+      const bx = (b === 0 ? -24 : 28) + (hwNoise(idx * 3 + b) - 0.5) * 18;
+      const sc = b === 0 ? 0.95 : 0.72;
+      const hopPhase = hwWrap(this.phase * 1.15 + idx * 0.37 + b * 0.5, 1);
+      const hopY = hopPhase < 0.55 ? Math.sin((hopPhase / 0.55) * Math.PI) * (34 + p * 22) : 0;
+      const earWig = Math.sin(this.time * 5 + idx + b) * 4;
+      ctx.save(); ctx.translate(bx, -hopY); ctx.scale(sc, sc);
+      ctx.globalAlpha = fade; ctx.fillStyle = '#080f14';
+      this.oval(ctx, 0, -16, 18, 13, true);
+      this.style(ctx, col, p, 0.78, true, fade);
+      this.oval(ctx, 0, -16, 18, 13);
+      this.oval(ctx, 16, -26, 9, 8);
+      // Long bunny ears
+      this.oval(ctx, 13 + earWig * 0.4, -44, 3.5, 13);
+      this.oval(ctx, 19 + earWig * 0.6, -42, 3.5, 12);
+      // Fluffy cotton tail & hind foot
+      this.oval(ctx, -19, -15, 5, 5);
+      this.poly(ctx, [[-8, -5], [-16, 0], [4, 0]]);
+      this.oval(ctx, 20, -27, 1.5, 1.5, true);
+      ctx.restore();
+    }
+  }
+
+  drawTraffic(ctx, idx, col, p, fade) {
+    const kind = hwWrap(idx, 5);
+    const dir = (idx % 3 === 0) ? -1 : 1;
+    const bounce = Math.sin(this.time * 12 + idx) * 1.5 - p * 4;
+    ctx.save(); ctx.translate(0, bounce); ctx.scale(dir, 1);
+    ctx.globalAlpha = fade; ctx.fillStyle = '#080f14';
+    if (kind === 0) {
+      // Boxy delivery truck
+      const body = [[-68,-12],[-68,-74],[18,-74],[18,-56],[52,-56],[66,-34],[66,-12]];
+      this.poly(ctx, body, true, true);
+      this.style(ctx, col, p, 0.78, true, fade);
+      this.poly(ctx, body, true);
+      this.poly(ctx, [[18,-74],[18,-12]]);
+      this.poly(ctx, [[24,-52],[46,-52],[56,-34],[24,-34]], true);
+      for (const wx of [-44, 42]) { this.oval(ctx, wx, -12, 13); this.oval(ctx, wx, -12, 5); }
+    } else if (kind === 1) {
+      // Compact hatchback
+      const body = [[-46,-10],[-42,-36],[-22,-54],[14,-54],[30,-34],[48,-28],[48,-10]];
+      this.poly(ctx, body, true, true);
+      this.style(ctx, col, p, 0.78, true, fade);
+      this.poly(ctx, body, true);
+      this.poly(ctx, [[-20,-50],[12,-50],[24,-34],[-32,-34]], true);
+      for (const wx of [-28, 28]) { this.oval(ctx, wx, -10, 11); this.oval(ctx, wx, -10, 4); }
+    } else if (kind === 2) {
+      // Pickup truck
+      const body = [[-62,-12],[-62,-36],[-8,-36],[-4,-62],[28,-62],[40,-38],[64,-34],[64,-12]];
+      this.poly(ctx, body, true, true);
+      this.style(ctx, col, p, 0.78, true, fade);
+      this.poly(ctx, body, true);
+      this.poly(ctx, [[2,-56],[24,-56],[34,-38],[2,-38]], true);
+      for (const wx of [-40, 40]) { this.oval(ctx, wx, -12, 12); this.oval(ctx, wx, -12, 5); }
+    } else if (kind === 3) {
+      // Commuter scooter / bicycle with rider
+      this.style(ctx, col, p, 0.78, true, fade);
+      for (const wx of [-24, 24]) { this.oval(ctx, wx, -13, 13); this.oval(ctx, wx, -13, 4); }
+      this.poly(ctx, [[-24,-13],[0,-36],[24,-13],[14,-52],[26,-52]]);
+      this.poly(ctx, [[-4,-36],[-2,-62],[14,-52]]);
+      this.oval(ctx, -2, -72, 8);
+    } else {
+      // Classic sedan
+      const body = [[-56,-10],[-54,-32],[-28,-36],[-16,-54],[18,-54],[32,-36],[58,-30],[58,-10]];
+      this.poly(ctx, body, true, true);
+      this.style(ctx, col, p, 0.78, true, fade);
+      this.poly(ctx, body, true);
+      this.poly(ctx, [[-14,-50],[16,-50],[26,-36],[-24,-36]], true);
+      for (const wx of [-34, 34]) { this.oval(ctx, wx, -10, 11); this.oval(ctx, wx, -10, 4); }
+    }
+    // Headlight beam
+    this.style(ctx, col, p, 0.25, false, fade);
+    this.poly(ctx, [[56, -24], [104, -34], [104, -12], [56, -18]], true);
+    ctx.restore();
+  }
+
+  drawBallToss(ctx, idx, col, p, fade) {
+    // Two facing figures tossing a glowing ball back and forth along a parabolic arc
+    const span = 62;
+    const cyc = hwWrap(this.phase * 0.5 + idx * 0.37, 2);
+    const goingRight = cyc < 1;
+    const u = goingRight ? cyc : (2 - cyc);
+    const throwL = goingRight ? Math.sin(Math.min(1, u * 3) * Math.PI) : 0;
+    const throwR = !goingRight ? Math.sin(Math.min(1, (1 - u) * 3) * Math.PI) : 0;
+    const drawPlayer = (px, dir, armLift) => {
+      this.style(ctx, col, p, 0.76, true, fade);
+      this.oval(ctx, px, -92, 9, 10);
+      this.poly(ctx, [[px, -82], [px, -40]]);
+      this.poly(ctx, [[px, -40], [px - 10, 0]]);
+      this.poly(ctx, [[px, -40], [px + 10, 0]]);
+      // Throwing / catching arms reaching inward
+      this.poly(ctx, [[px, -74], [px + dir * 22, -68 - armLift * 28]]);
+      this.poly(ctx, [[px, -72], [px - dir * 14, -56 + armLift * 10]]);
+    };
+    drawPlayer(-span, 1, throwL);
+    drawPlayer(span, -1, throwR);
+    // Glowing tossed ball + subtle dotted arc trail
+    const bx = -span + 18 + u * (span * 2 - 36);
+    const peak = 115 + p * 38;
+    const by = -80 - Math.sin(u * Math.PI) * peak;
+    this.style(ctx, col, p, 0.28, false, fade);
+    for (let t = 1; t <= 3; t++) {
+      const tu = Math.max(0, Math.min(1, u + (goingRight ? -t * 0.06 : t * 0.06)));
+      this.oval(ctx, -span + 18 + tu * (span * 2 - 36), -80 - Math.sin(tu * Math.PI) * peak, 3, 3, true);
+    }
+    this.style(ctx, col, p, 0.95, true, fade);
+    this.oval(ctx, bx, by, 8 + p * 3, 8 + p * 3, true);
   }
 
   drawChoir(ctx, idx, col, p, fade) {
@@ -1219,7 +1711,11 @@ export class HorizonWorldEngine {
     else if (mainOpt === 2) { ctx.scale(1.5, 1.5); this.drawGroover(ctx, col, p, fade); }
     else if (mainOpt === 3) this.drawHorse(ctx);
     else if (mainOpt === 4) this.drawBike(ctx, col, p, fade);
-    else this.drawDirtBike(ctx, col, p, fade);
+    else if (mainOpt === 5) this.drawDirtBike(ctx, col, p, fade);
+    else if (mainOpt === 6) this.drawPennyFarthing(ctx, col, p, fade);
+    else if (mainOpt === 7) this.drawCloudRider(ctx, col, p, fade);
+    else if (mainOpt === 8) this.drawCapybara(ctx, col, p, fade);
+    else this.drawRobot(ctx, col, p, fade);
     ctx.restore();
   }
 
@@ -1332,5 +1828,214 @@ export class HorizonWorldEngine {
     this.poly(ctx, [[-3,-194],[5,-196],[10,-207],[28,-207],[35,-195],[45,-194]]);
     this.poly(ctx, [[29,-157],[42,-143],[70,-139],[82,-143]]);
     this.oval(ctx, 88, -156, 1.5, 1.5, true);
+  }
+
+  drawPennyFarthing(ctx, col, p, fade) {
+    // Special action (beats 13..18 of 20): tumbles forward off high wheel & scrambles back up
+    const beat = hwWrap(this.phase, 20);
+    let fall = 0, stand = 0;
+    if (beat >= 13 && beat < 18) {
+      const t = (beat - 13) / 5;
+      if (t < 0.25) fall = t / 0.25;
+      else if (t < 0.68) fall = 1;
+      else { fall = 1 - (t - 0.68) / 0.32; stand = (t - 0.68) / 0.32; }
+    }
+    const bigX = 28, bigY = -66, bigR = 66, smX = -72, smY = -18, smR = 18;
+    const pedA = this.distance / 28;
+    ctx.save();
+    if (fall > 0) {
+      ctx.translate(bigX + fall * 20, 0);
+      ctx.rotate(fall * 1.12);
+      ctx.translate(-bigX, 0);
+    }
+    // Giant spoked front wheel & tiny rear wheel
+    for (const [wx, wy, wr, sp] of [[bigX, bigY, bigR, 16], [smX, smY, smR, 8]]) {
+      ctx.fillStyle = '#080e13'; ctx.globalAlpha = fade; this.oval(ctx, wx, wy, wr, wr, true);
+      this.style(ctx, col, p, 0.95, true, fade); this.oval(ctx, wx, wy, wr); this.oval(ctx, wx, wy, wr * 0.88);
+      for (let s = 0; s < sp; s++) {
+        const a = (s / sp) * Math.PI * 2 + pedA * (66 / wr);
+        this.poly(ctx, [[wx, wy], [wx + Math.cos(a) * wr * 0.88, wy + Math.sin(a) * wr * 0.88]]);
+      }
+    }
+    // Curved Victorian backbone, tall fork, handlebars & saddle
+    this.poly(ctx, [[bigX, bigY], [bigX - 2, -148], [bigX + 24, -148]]);
+    this.poly(ctx, [[bigX - 2, -140], [-18, -120], [-52, -76], [smX, smY]]);
+    this.poly(ctx, [[-18, -138], [8, -138]]);
+    // Rider (tumbles slightly forward during fall, hops back on during stand)
+    ctx.save();
+    ctx.translate(fall * 48, fall * 16 - Math.sin(stand * Math.PI) * 18);
+    ctx.rotate(fall * 0.55);
+    const px = bigX + Math.cos(pedA) * 18, py = bigY + Math.sin(pedA) * 18;
+    this.poly(ctx, [[-6, -142], [12, -108], [px, py]]); // pedaling leg
+    this.poly(ctx, [[-12, -142], [-6, -196], [10, -194], [6, -142]], true); // coat torso
+    this.poly(ctx, [[4, -186], [24, -162], [bigX + 18, -148]]); // arms to bars
+    this.oval(ctx, 2, -210, 13, 14); // head
+    this.poly(ctx, [[12, -206], [22, -204]]); // handlebar moustache
+    // Top hat (pops upward slightly during tumble!)
+    const hatOff = fall * 24;
+    this.poly(ctx, [[-14, -222 - hatOff], [18, -222 - hatOff]]);
+    this.poly(ctx, [[-9, -222 - hatOff], [-11, -248 - hatOff], [13, -248 - hatOff], [11, -222 - hatOff]], true);
+    if (fall > 0.6) {
+      // Dizzy stars orbiting head during spill
+      for (let st = 0; st < 3; st++) {
+        const sa = this.time * 6 + st * 2.1;
+        this.oval(ctx, 4 + Math.cos(sa) * 24, -236 + Math.sin(sa) * 8, 3, 3, true);
+      }
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  drawCloudRider(ctx, col, p, fade) {
+    // Woman floating on a small cumulus cloud; special action: lightning strikes underneath cloud!
+    const beat = hwWrap(this.phase, 18);
+    const strike = beat >= 12.2 && beat < 15.0;
+    const hover = Math.sin(this.time * 2.4) * 10 - 68;
+    ctx.save();
+    ctx.translate(0, hover);
+    // Lightning strike shooting underneath the cloud down to the road!
+    if (strike) {
+      const flick = Math.sin((beat - 12.2) * 32) > -0.35;
+      this.style(ctx, col, p, flick ? 1 : 0.45, true, fade);
+      const j = Math.sin(this.time * 40) * 12;
+      this.poly(ctx, [[0, 14], [-18 + j, 58], [10 - j, 70], [-14 + j, 118], [8, 134 - hover]]);
+      this.style(ctx, col, p, 0.65, true, fade);
+      this.poly(ctx, [[-18 + j, 58], [-48, 92]]);
+      this.poly(ctx, [[10 - j, 70], [42, 108]]);
+      // Ground impact spark ring
+      this.oval(ctx, 8, 134 - hover, 28 + p * 18, 8);
+    }
+    // Puffy little cloud beneath her
+    const puffs = [[-54, -4, 24], [-26, -16, 30], [10, -18, 32], [44, -8, 25], [64, 4, 18], [-68, 6, 17]];
+    ctx.globalAlpha = fade; ctx.fillStyle = '#080f14';
+    for (const [cx, cy, r] of puffs) this.oval(ctx, cx, cy, r, r * 0.82, true);
+    ctx.fillRect(-68, -4, 132, 20);
+    this.style(ctx, col, p, 0.95, true, fade);
+    for (const [cx, cy, r] of puffs) { ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.95, Math.PI * 2.05); ctx.stroke(); }
+    this.poly(ctx, [[-74, 16], [72, 16]]);
+    // Woman perched gracefully atop the cloud with flowing hair & trailing scarf
+    const flow = Math.sin(this.time * 4.5) * 10;
+    this.poly(ctx, [[-20, -24], [8, -24], [24, -44], [6, -54], [-18, -42]], true); // tucked legs/skirt
+    this.poly(ctx, [[-10, -52], [-14, -104], [12, -104], [10, -52]], true); // torso
+    // Arms (raised gracefully when summoning lightning)
+    const armY = strike ? -128 : -86;
+    this.poly(ctx, [[-12, -96], [-36, armY], [-48, armY - 8]]);
+    this.poly(ctx, [[12, -96], [36, armY], [50, armY - 6]]);
+    this.oval(ctx, 0, -120, 14, 15); // head
+    // Flowing windblown hair & trailing scarf
+    this.poly(ctx, [[-10, -128], [-38, -124 + flow * 0.5], [-66, -112 + flow], [-86, -120 + flow * 1.2]]);
+    this.poly(ctx, [[-12, -118], [-44, -108 + flow * 0.7], [-74, -98 + flow]]);
+    this.style(ctx, col, p, 0.65, false, fade);
+    this.poly(ctx, [[-10, -98], [-46, -88 - flow * 0.6], [-92, -74 - flow]]);
+    ctx.restore();
+  }
+
+  drawCapybara(ctx, col, p, fade) {
+    // Chill capybara; special action: sits back on haunches and happily rubs its belly!
+    const beat = hwWrap(this.phase, 18);
+    let sit = 0;
+    if (beat >= 11.5 && beat < 16.2) {
+      const t = (beat - 11.5) / 4.7;
+      sit = t < 0.2 ? t / 0.2 : (t < 0.8 ? 1 : (1 - t) / 0.2);
+    }
+    const stride = Math.sin(this.phase * Math.PI * 2) * 12 * (1 - sit);
+    ctx.save();
+    if (sit > 0) {
+      ctx.translate(-34, -10);
+      ctx.rotate(-sit * 0.92);
+      ctx.translate(34, 10);
+    }
+    // Chunky round body + boxy capybara snout
+    const body = [[-74,-44],[-64,-78],[-20,-90],[36,-86],[68,-94],[94,-88],[102,-72],[96,-54],[64,-52],[46,-26],[-50,-26],[-74,-34]];
+    ctx.globalAlpha = fade; ctx.fillStyle = '#080f14'; this.poly(ctx, body, true, true);
+    this.style(ctx, col, p, 0.95, true, fade); this.poly(ctx, body, true);
+    // Cute small rounded ear & chill eye
+    this.oval(ctx, 64, -96, 6, 7);
+    if (sit > 0.5) {
+      this.poly(ctx, [[76, -80], [82, -85], [88, -80]]); // blissful closed ^ eye
+    } else {
+      this.oval(ctx, 82, -82, 2.5, 2.5, true);
+    }
+    this.poly(ctx, [[94, -64], [100, -64]]); // chill smile
+    // Legs (hind legs plant; front paws rub belly rhythmically when sitting!)
+    for (const [lx, d] of [[-52, 1], [-34, -1]]) {
+      this.poly(ctx, [[lx, -28], [lx + stride * d, -12], [lx + stride * d - 4, 0], [lx + stride * d + 8, 0]]);
+    }
+    if (sit > 0.5) {
+      const rub = Math.sin(this.time * 11) * 10;
+      this.poly(ctx, [[26, -34], [10 + rub, -54], [-6 + rub, -46]]);
+      this.poly(ctx, [[38, -32], [22 - rub, -50], [8 - rub, -42]]);
+      // Happy belly-rub sparkles
+      this.style(ctx, col, p, 0.72, true, fade);
+      for (let s = 0; s < 3; s++) {
+        const sx = 6 + (s - 1) * 26 + rub * 0.4, sy = -104 - s * 10 - Math.abs(rub);
+        this.poly(ctx, [[sx - 5, sy], [sx + 5, sy]]); this.poly(ctx, [[sx, sy - 5], [sx, sy + 5]]);
+      }
+    } else {
+      for (const [lx, d] of [[24, -1], [40, 1]]) {
+        this.poly(ctx, [[lx, -28], [lx + stride * d, -12], [lx + stride * d - 4, 0], [lx + stride * d + 8, 0]]);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawRobot(ctx, col, p, fade) {
+    // Retro humanoid robot; special action: drops into a spinning headstand / windmill breakdance!
+    const beat = hwWrap(this.phase, 20);
+    const dancing = beat >= 12.5 && beat < 17.5;
+    if (dancing) {
+      const spin = this.time * 9.5;
+      const cs = Math.cos(spin), sn = Math.sin(spin);
+      // Floor spin shockwave rings
+      this.style(ctx, col, p, 0.35 + p * 0.3, false, fade);
+      this.oval(ctx, 0, 2, 54 + Math.abs(sn) * 28, 12);
+      this.oval(ctx, 0, 2, 30 + Math.abs(cs) * 18, 7);
+      // Upside-down head/hand planted, torso tilted, windmill flaring legs!
+      this.style(ctx, col, p, 0.95, true, fade);
+      ctx.save();
+      ctx.translate(0, -18);
+      ctx.rotate(Math.sin(spin * 0.5) * 0.22);
+      // Planted head + antenna on road
+      ctx.fillStyle = '#080f14'; ctx.globalAlpha = fade; ctx.fillRect(-16, -24, 32, 26);
+      this.style(ctx, col, p, 0.95, true, fade); ctx.strokeRect(-16, -24, 32, 26);
+      this.poly(ctx, [[-11, -12], [11, -12]]); // glowing visor
+      // Inverted chest box
+      ctx.fillStyle = '#080f14'; ctx.globalAlpha = fade; ctx.fillRect(-24, -84, 48, 56);
+      this.style(ctx, col, p, 0.95, true, fade); ctx.strokeRect(-24, -84, 48, 56);
+      // Balancing arms
+      this.poly(ctx, [[-24, -36], [-48, -14], [-34, 16]]);
+      this.poly(ctx, [[24, -36], [52, -56 + sn * 18], [68, -44]]);
+      // Fast spinning windmill legs splayed overhead!
+      const lx1 = cs * 76, ly1 = -132 + sn * 24;
+      const lx2 = -cs * 76, ly2 = -124 - sn * 24;
+      this.poly(ctx, [[-12, -84], [lx1 * 0.55, -112], [lx1, ly1]]);
+      this.poly(ctx, [[12, -84], [lx2 * 0.55, -108], [lx2, ly2]]);
+      this.oval(ctx, lx1, ly1, 7); this.oval(ctx, lx2, ly2, 7);
+      ctx.restore();
+      return;
+    }
+    // Normal marching retro robot
+    const stride = Math.sin(this.phase * Math.PI * 2);
+    for (const side of [-1, 1]) {
+      const s = stride * side * 26;
+      this.style(ctx, col, p, side === -1 ? 0.48 : 0.95, true, fade);
+      this.poly(ctx, [[side * 12, -62], [side * 12 + s * 0.5, -30], [side * 12 + s, 0], [side * 12 + s + 16, 0]]);
+    }
+    ctx.fillStyle = '#080f14'; ctx.globalAlpha = fade; ctx.fillRect(-26, -132, 52, 70);
+    this.style(ctx, col, p, 0.95, true, fade); ctx.strokeRect(-26, -132, 52, 70);
+    // Chest audio VU bars
+    for (let b = 0; b < 3; b++) {
+      const w = 10 + p * 24 * (1 - b * 0.2);
+      this.poly(ctx, [[-16, -114 + b * 14], [-16 + w, -114 + b * 14]]);
+    }
+    // Articulated arms
+    this.poly(ctx, [[-26, -122], [-44 - stride * 14, -92], [-34 - stride * 24, -68]]);
+    this.poly(ctx, [[26, -122], [44 + stride * 14, -92], [56 + stride * 20, -72]]);
+    // Square robot head + glowing visor + bobbing antenna
+    ctx.fillStyle = '#080f14'; ctx.globalAlpha = fade; ctx.fillRect(-20, -172, 40, 34);
+    this.style(ctx, col, p, 0.95, true, fade); ctx.strokeRect(-20, -172, 40, 34);
+    this.poly(ctx, [[-12, -156], [14, -156]]);
+    this.poly(ctx, [[0, -172], [Math.sin(this.time * 6) * 6, -192]]);
+    this.oval(ctx, Math.sin(this.time * 6) * 6, -196, 4 + p * 2, 4 + p * 2, true);
   }
 }

@@ -128,13 +128,13 @@ void flash_store_seed_factory_presets(void) {
         uint8_t params[8];
         uint8_t flags;
     } k_factory[VIZ_FACTORY_PRESETS] = {
-        /* K1:Main(0-5) K2:BG(0-5) K3:Land(0-4) K4:Sky(0-5) K5:Viz(0-7) K6:Speed K7:Opac K8:Theme(0-15) */
-        { "OUTRUN CRUISE",  0, {  64,  64,  76,  64, 112, 128, 216, 136 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "RAINY GROOVE",   0, { 106, 106, 128, 106,  48, 112, 216,  24 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "DIRTBIKE SNOW",  0, { 236, 236,  76, 236, 208, 144, 200,  40 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "NEON MOTORBIKE", 0, { 192, 192, 128, 192, 176, 168, 200, 200 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
-        { "COASTAL DRIFT",  0, {  64,  64, 178,  64, 144, 108, 216, 152 }, VIZ_FLAG_FX_TRAILS },
-        { "PURE HORIZON",   0, {   0,   0, 228, 150, 240,  96, 170, 232 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_LFO_DRIFT  },
+        /* K1:Main(0-9) K2:BG(0-9) K3:Land(0-8) K4:Sky(0-8) K5:Viz(0-8) K6:Speed K7:Opac K8:Theme(0-15) */
+        { "OUTRUN CRUISE",  0, {  38,  38,  42,  42, 100, 128, 216, 136 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "RAINY GROOVE",   0, {  64,  64,  71,  71,  42, 112, 216,  24 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "DIRTBIKE SNOW",  0, { 141, 141,  42, 156, 185, 144, 200,  40 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "NEON MOTORBIKE", 0, { 115, 115,  71, 128, 156, 168, 200, 200 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "CLOUD & DROPS",  0, { 192, 166, 156, 242, 242, 112, 208, 152 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
+        { "ALIEN BREAKBOT", 0, { 243, 218, 185, 185, 242, 128, 192, 232 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_LFO_DRIFT  },
     };
 
     for (uint8_t i = 0; i < VIZ_FACTORY_PRESETS; i++) {
