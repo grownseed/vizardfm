@@ -947,10 +947,32 @@ function initUi() {
     }
   });
 
+  const urlParams = new URLSearchParams(location.search);
+  const reqScene = urlParams.get('scene');
+  if (reqScene !== null && reqScene !== '' && Number.isFinite(Number(reqScene))) {
+    const idx = Math.max(0, Math.min(SCENE_NAMES.length - 1, Number(reqScene) | 0));
+    state.sceneId = idx;
+    if (idx === 5) { state.paletteId = 20; state.params = [192, 166, 185, 185, 242, 128, 200, 128]; }
+    else if (idx === 6) { state.paletteId = 21; state.params = [42, 71, 156, 42, 99, 144, 216, 128]; }
+    else if (idx === 7) { state.paletteId = 20; state.params = [156, 71, 42, 213, 128, 136, 210, 128]; }
+  }
+
   syncUiFromState();
   updateRecBadge();
   bumpHudActivity();
-  transport.connectWebSocket();
+
+  // Only auto-connect local WebSocket when served from FM-1 (SoftAP/STA) or local vizard_host bench.
+  // When hosted publicly (e.g. Cloudflare Pages /playground/), default cleanly to Playground + USB WebMIDI.
+  const isPlaygroundPath = /\/playground(\/|$)/i.test(location.pathname);
+  const isLocalDevice = !isPlaygroundPath && (
+    /^(localhost|127\.0\.0\.1|192\.168\.4\.1|.*\.local)$/i.test(location.hostname) || location.protocol === 'file:'
+  );
+  if (isLocalDevice) {
+    transport.connectWebSocket();
+  } else {
+    const st = $('conn-status');
+    if (st) st.textContent = 'Playground · USB WebMIDI';
+  }
 }
 
 function frameLoop(nowMs) {

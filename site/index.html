@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VizardFM — Tactile Audio-Reactive Visual Synth for M-VAVE FM-1</title>
+<meta name="description" content="Turn your M-VAVE FM-1 into a tactile hardware visual synthesizer paired with a browser-based 1080p/4K companion, MP4 auto-recorder, and live WebMIDI firmware flasher.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060a0e'/%3E%3Ctext x='4' y='22' font-family='monospace' font-weight='800' font-size='16' fill='%2352f2c8'%3EV%3C/text%3E%3Ctext x='15' y='22' font-family='monospace' font-weight='800' font-size='14' fill='%23ffb84d'%3EFM%3C/text%3E%3C/svg%3E">
+<!--CF_ANALYTICS_SCRIPT-->
+<style>
+:root{
+  --bg:#060a0e;
+  --bg2:#0b1218;
+  --panel:#0e171f;
+  --panel-hi:#12202a;
+  --border:#1e353a;
+  --border-hi:#346060;
+  --fg:#dcf2ec;
+  --muted:#87aba3;
+  --mint:#52f2c8;
+  --amber:#ffb84d;
+  --danger:#ff5c73;
+  --ok:#3de887;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;background:var(--bg);color:var(--fg)}
+body{
+  font:15px/1.6 var(--sans);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% -10%, rgba(82,242,200,.11), transparent 60%),
+    radial-gradient(ellipse 60% 35% at 88% 12%, rgba(255,184,77,.07), transparent 55%),
+    var(--bg);
+  color:var(--fg);
+  overflow-x:hidden;
+}
+a{color:var(--mint);text-decoration:none}
+a:hover{text-decoration:underline}
+img{max-width:100%;display:block}
+code{font-family:var(--mono);font-size:.9em;background:#112028;color:#9ef7df;padding:1px 5px;border-radius:4px;border:1px solid #1d353b}
+
+/* Top navigation */
+header.nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(6,10,14,.86);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border);
+}
+.nav-inner{
+  max-width:1160px;margin:0 auto;padding:12px 20px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.brand{
+  display:inline-flex;align-items:baseline;gap:10px;text-decoration:none;
+}
+.brand-word{
+  font:800 19px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mint);
+}
+.brand-word .fm{color:var(--amber)}
+.brand-tag{font:11px var(--mono);color:var(--muted);letter-spacing:.05em}
+.nav-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font:13px var(--mono)}
+.nav-links a{color:var(--muted)}
+.nav-links a:hover{color:var(--fg);text-decoration:none}
+.nav-links a.btn-primary{color:#041510}
+.nav-links a.btn-primary:hover{color:#03120d}
+
+/* Buttons */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:10px 18px;border-radius:7px;font:700 13px/1 var(--mono);letter-spacing:.03em;
+  border:1px solid var(--border-hi);background:var(--panel-hi);color:var(--fg);
+  cursor:pointer;text-decoration:none;transition:transform .08s,border-color .15s,background .15s;
+}
+.btn:hover{border-color:var(--mint);background:#163038;text-decoration:none}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn-primary{
+  background:linear-gradient(135deg,#2ad4a8,#52f2c8);color:#041510;border-color:var(--mint);
+  box-shadow:0 0 24px rgba(82,242,200,.22);
+}
+.btn-primary:hover{background:linear-gradient(135deg,#42e6bc,#73f8d5);color:#03120d;border-color:#98fde4}
+.btn-amber{
+  background:rgba(255,184,77,.14);border-color:var(--amber);color:#ffd58f;
+}
+.btn-amber:hover{background:rgba(255,184,77,.24);color:#fff0d4;border-color:#ffd07c}
+.btn-sm{padding:7px 12px;font-size:12px}
+
+/* Sections & layout */
+main{max-width:1160px;margin:0 auto;padding:0 20px 80px}
+section{padding:64px 0 0}
+.eyebrow{
+  font:700 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;
+  color:var(--amber);margin-bottom:10px;display:inline-block;
+}
+h1{font:800 clamp(32px,5vw,52px)/1.08 var(--sans);letter-spacing:-.02em;margin-bottom:16px}
+h1 .mint{color:var(--mint)}
+h1 .amber{color:var(--amber)}
+h2{font:800 clamp(24px,3.2vw,34px)/1.18 var(--sans);letter-spacing:-.015em;margin-bottom:12px}
+h3{font:700 16px/1.3 var(--mono);color:var(--mint);margin-bottom:8px}
+.lead{font-size:17px;color:#b8d6ce;max-width:700px;margin-bottom:24px}
+.sublead{color:var(--muted);max-width:740px;margin-bottom:26px}
+
+/* Hero */
+.hero{padding-top:46px}
+.hero-meta{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px;
+}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  font:700 11px/1 var(--mono);border:1px solid var(--border-hi);background:var(--panel);color:var(--mint);
+}
+.pill.amber{border-color:rgba(255,184,77,.45);color:var(--amber)}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:32px}
+.frame{
+  border-radius:12px;overflow:hidden;border:1px solid var(--border-hi);
+  background:#04070a;box-shadow:0 24px 70px rgba(0,0,0,.65);
+}
+.frame-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 14px;background:#0a1218;border-bottom:1px solid var(--border);
+  font:11px var(--mono);color:var(--muted);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:#23393e}
+.dots span:nth-child(1){background:#ff5f6d}
+.dots span:nth-child(2){background:#ffb84d}
+.dots span:nth-child(3){background:#3de887}
+
+/* Interactive Engine Showcase */
+.tabs{
+  display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px;
+}
+.tab{
+  padding:8px 13px;border-radius:6px;border:1px solid var(--border);
+  background:var(--panel);color:var(--muted);font:700 12px/1 var(--mono);
+  cursor:pointer;transition:all .15s;
+}
+.tab:hover{border-color:var(--border-hi);color:var(--fg)}
+.tab.active{background:#12342e;border-color:var(--mint);color:#fff;box-shadow:0 0 14px rgba(82,242,200,.15)}
+.engine-card{
+  display:grid;grid-template-columns:1fr;gap:0;
+}
+.engine-info{
+  padding:18px 20px;background:var(--panel);border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
+}
+.engine-info p{color:#bcd6cf;max-width:740px;font-size:14px;margin-top:4px}
+.engine-knobs{
+  display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;
+}
+.kchip{
+  font:11px var(--mono);padding:3px 7px;border-radius:4px;
+  background:#091117;border:1px solid var(--border);color:#9cc7be;
+}
+.tft-showcase{
+  margin-top:28px;display:grid;grid-template-columns:minmax(260px,430px) 1fr;gap:24px;align-items:center;
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:22px;
+}
+.tft-showcase img{border-radius:8px;border:1px solid var(--border-hi)}
+
+/* Cards & Grids */
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:20px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.card p,.card li{color:#b7d3cc;font-size:14px}
+.card ul{padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.stingers-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.stinger-tag{
+  font:11px var(--mono);padding:3px 7px;border-radius:4px;
+  background:#151624;border:1px solid #383c5e;color:#d6c6ff;
+}
+
+/* Warning Callout */
+.callout-warn{
+  background:linear-gradient(135deg,rgba(255,184,77,.12),rgba(255,92,115,.08));
+  border:1px solid rgba(255,184,77,.55);border-left:4px solid var(--amber);
+  border-radius:10px;padding:18px 20px;margin-bottom:22px;
+}
+.callout-warn > strong{color:#ffd285;font-family:var(--mono);font-size:13px;letter-spacing:.04em;text-transform:uppercase;display:block;margin-bottom:6px}
+.callout-warn p strong{color:#ffe0a3}
+.callout-warn p{color:#f2dfbe;font-size:14px;margin-bottom:8px}
+.callout-warn p:last-child{margin-bottom:0}
+.callout-warn a{color:#ffe0a3;text-decoration:underline;font-weight:700}
+
+/* Flasher Panel */
+.flasher-box{
+  background:var(--panel);border:1px solid var(--border-hi);border-radius:12px;padding:22px;
+  display:flex;flex-direction:column;gap:14px;
+}
+.flash-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.src-toggle{
+  display:flex;gap:8px;flex-wrap:wrap;
+}
+.src-toggle label{
+  display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:6px;
+  border:1px solid var(--border);background:var(--bg2);cursor:pointer;font:12px var(--mono);color:var(--fg);
+}
+.src-toggle input[type=radio]{accent-color:var(--mint)}
+.dropzone{
+  border:1px dashed var(--border-hi);border-radius:8px;padding:14px;text-align:center;
+  background:var(--bg2);font:12px var(--mono);color:var(--muted);cursor:pointer;
+}
+.dropzone.drag{border-color:var(--mint);background:#0f2422;color:var(--fg)}
+.confirm-row{
+  display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:7px;
+  background:rgba(255,184,77,.07);border:1px solid rgba(255,184,77,.3);
+  font-size:13px;color:#ead9bc;cursor:pointer;
+}
+.confirm-row input{margin-top:3px;accent-color:var(--amber);flex-shrink:0}
+.progress-wrap{display:flex;flex-direction:column;gap:6px}
+.progress-track{
+  width:100%;height:10px;border-radius:999px;background:#081016;border:1px solid var(--border);overflow:hidden;
+}
+.progress-fill{
+  height:100%;width:0%;background:linear-gradient(90deg,var(--mint),var(--amber));
+  transition:width .2s ease;
+}
+.progress-status{font:12px var(--mono);color:var(--mint);display:flex;justify-content:space-between;gap:10px}
+.progress-status.err{color:var(--danger)}
+.progress-status.ok{color:var(--ok)}
+.log-box{
+  height:132px;overflow:auto;padding:10px 12px;border-radius:7px;
+  background:#04080c;border:1px solid var(--border);
+  font:11px/1.45 var(--mono);color:#9fd3c6;white-space:pre-wrap;
+}
+.dl-list{display:flex;flex-direction:column;gap:10px}
+.dl-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 14px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);
+}
+.dl-item .name{font:700 13px var(--mono);color:var(--fg)}
+.dl-item .desc{font-size:12px;color:var(--muted)}
+.sha-line{font:11px var(--mono);color:var(--muted);word-break:break-all;margin-top:4px}
+
+/* Footer */
+footer{
+  max-width:1160px;margin:40px auto 0;padding:28px 20px 54px;
+  border-top:1px solid var(--border);color:var(--muted);font-size:13px;
+  display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+
+@media (max-width: 860px){
+  .grid-3,.grid-2,.tft-showcase{grid-template-columns:1fr}
+  .nav-links{gap:12px}
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#">
+      <span class="brand-word">Vizard<span class="fm">FM</span></span>
+      <span class="brand-tag">Visual Synth for M-VAVE FM-1</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#engines">Engines</a>
+      <a href="#controls">Controls</a>
+      <a href="#modes">Modes</a>
+      <a href="#download">Flash &amp; Download</a>
+      <a href="./playground/?docs=1">User Guide</a>
+      <a class="btn btn-primary btn-sm" href="./playground/">Launch Playground &rarr;</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-meta">
+      <span class="pill" id="hero-ver">Latest Firmware</span>
+      <span class="pill amber">M-VAVE FM-1 &middot; AC7911B</span>
+      <span class="pill">Zero Menu Diving &middot; 60 FPS</span>
+    </div>
+    <h1>Turn your M-VAVE FM-1 into a <span class="mint">tactile</span> <span class="amber">visual synth</span>.</h1>
+    <p class="lead">
+      <strong>VizardFM</strong> replaces your FM-1's firmware with 8 native 240&times;240 audio-reactive visual engines
+      and a self-hosted <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> for 1080p/4K projection, custom GLSL shaders,
+      and automatic H.264/AAC MP4 recording. Every knob, button, and backlit key becomes a live performance visual instrument.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="./playground/">Try Live Playground (BBS) &rarr;</a>
+      <a class="btn btn-amber" href="#download">Flash / Download Firmware</a>
+      <a class="btn" href="./playground/?docs=1">Read User Guide</a>
+    </div>
+
+    <div class="frame">
+      <div class="frame-bar">
+        <div class="dots"><span></span><span></span><span></span></div>
+        <span>Split Bench &mdash; Virtual M-VAVE FM-1 (Native C Firmware) &harr; Live BBS 1080p/4K Workspace</span>
+        <span>USB-C WebMIDI + Wi-Fi WS</span>
+      </div>
+      <img src="./screenshots/bench-workspace.png" alt="VizardFM Bench showing Virtual M-VAVE FM-1 hardware C firmware synchronized with Browser-Based Sister workspace">
+    </div>
+  </section>
+
+  <!-- INTERACTIVE VISUAL ENGINES SHOWCASE -->
+  <section id="engines">
+    <span class="eyebrow">9 Visual Engines</span>
+    <h2>Native on the 240&times;240 TFT &amp; crisp 4K in the browser.</h2>
+    <p class="sublead">
+      Every built-in engine runs standalone on the FM-1's screen using pure fixed-point C and mirrors in real time
+      in BBS at full display resolution with smooth color-palette crossfades across 28 global palettes.
+    </p>
+
+    <div class="tabs" id="engine-tabs" role="tablist"></div>
+    <div class="frame engine-card">
+      <div class="frame-bar">
+        <div class="dots"><span></span><span></span><span></span></div>
+        <span id="eng-bar-title">Horizon World &mdash; Split Bench View</span>
+        <span id="eng-bar-tag">Scene 6</span>
+      </div>
+      <img id="eng-img" src="./screenshots/bench-horizon-world.png" alt="VizardFM visual engine screenshot">
+      <div class="engine-info">
+        <div>
+          <h3 id="eng-title">Horizon World</h3>
+          <p id="eng-desc"></p>
+          <div class="engine-knobs" id="eng-knobs"></div>
+        </div>
+        <a id="eng-try" class="btn btn-primary btn-sm" href="./playground/?scene=5">Try in Playground &rarr;</a>
+      </div>
+    </div>
+
+    <div class="tft-showcase">
+      <img src="./screenshots/fm1-tft-scenes.png" alt="3x3 montage of native 240x240 RGB565 FM-1 hardware TFT renders across all 9 presets">
+      <div>
+        <span class="eyebrow">Real Hardware Output</span>
+        <h3>Native 240&times;240 RGB565 TFT Renders</h3>
+        <p style="color:#b7d3cc;font-size:14px;margin-bottom:12px">
+          Direct framebuffer captures from the FM-1 C engine — zero browser required. All 9 presets run right in your pocket:
+        </p>
+        <ul style="padding-left:18px;color:#b7d3cc;font-size:13px;display:flex;flex-direction:column;gap:4px">
+          <li><strong>Top row:</strong> EYESY Orbit &middot; Tek P31 Scope &middot; Atari C240</li>
+          <li><strong>Middle row:</strong> LZX Rasterizer &middot; DX7 Wireframe &middot; Horizon World</li>
+          <li><strong>Bottom row:</strong> Zenith World &middot; Talking Head &middot; Custom GLSL 60&times;60 Preview</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- HARDWARE CONTROLS & FEATURES -->
+  <section id="controls">
+    <span class="eyebrow">Zero Menu Diving</span>
+    <h2>Every knob, button, and key performs live.</h2>
+    <p class="sublead">
+      The TFT stays full-screen visuals at all times — turning any knob pops up a clean 1.5-second bottom setting card
+      displaying the actual selected option (never meaningless raw numbers), and knobs wrap seamlessly around both ends.
+    </p>
+
+    <div class="grid-3">
+      <div class="card">
+        <h3>7 Endless Encoders + Master</h3>
+        <ul>
+          <li><strong>PRESETS:</strong> Cycle all 8 built-in engines + Custom GLSL Shader.</li>
+          <li><strong>ALGO:</strong> Smoothly crossfade (~0.75 s) between <strong>28 global palettes</strong> + custom user palettes.</li>
+          <li><strong>SELECT:</strong> Flip between Knob Page 1 (<code>K1&ndash;K4</code>) and Page 2 (<code>K5&ndash;K8</code>).</li>
+          <li><strong>KNOB 1&ndash;4:</strong> 1-click option stepping on composable worlds with wrap-around; hold <code>EDIT</code> for Brightness, Sync Delay (<code>0&ndash;250 ms</code>), FFT Smooth, and Cycle Bars.</li>
+          <li><strong>MASTER Pot:</strong> <code>0%</code> ambient drift to <code>200%</code> high-gain reactivity.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>14 Tactile Function Buttons</h3>
+        <ul>
+          <li><strong>FX / ENV / LFO:</strong> Feedback trails &amp; CRT scanlines, Beat Punch vs Smooth RMS, and autonomous LFO drift.</li>
+          <li><strong>ARP:</strong> Kaleidoscope mirror symmetry (<code>Off &rarr; 2-Way &rarr; 4-Way</code>).</li>
+          <li><strong>SEQ:</strong> 8-mode Auto-Randomize bitmask (Presets, Options, Colors, or any combination) synced to Auto-BPM or seconds; <code>EDIT+SEQ/PLAY/REC</code> for instant one-shot randomization.</li>
+          <li><strong>PLAY / REC:</strong> Freeze frame &amp; Tap Tempo (REC LED turns solid red during BBS MP4 recording).</li>
+          <li><strong>SAVE / HOME / GLO:</strong> Save 24 flash presets, Graphics-Only projection toggle, and System/QR screen.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>27 Backlit Silicone Keys</h3>
+        <p><strong>Lower 12 Keys (F3&ndash;E4):</strong> 1-press scene hot-select on Bank 1, or 12 curated factory/user flash presets on Bank 2 (<code>OCT+</code>).</p>
+        <p><strong>Upper 15 Keys (F4&ndash;G5):</strong> Hold for instant momentary <strong>VJ Stingers</strong>:</p>
+        <div class="stingers-list">
+          <span class="stinger-tag">Invert</span><span class="stinger-tag">Flash</span><span class="stinger-tag">Zoom Burst</span>
+          <span class="stinger-tag">Scan Glitch</span><span class="stinger-tag">360&deg; Spin</span><span class="stinger-tag">Strobe</span>
+          <span class="stinger-tag">Solarize</span><span class="stinger-tag">Mosaic</span><span class="stinger-tag">RGB Split</span>
+          <span class="stinger-tag">Mirror X</span><span class="stinger-tag">Mirror Y</span><span class="stinger-tag">Trail Smear</span>
+          <span class="stinger-tag">CRT Noise</span><span class="stinger-tag">Hue Rotate</span><span class="stinger-tag">Beat Drop</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-3" style="margin-top:16px">
+      <div class="card">
+        <h3>Automatic MP4 Recording</h3>
+        <p>
+          Capture clean 60 fps H.264/AAC MP4 videos directly from the browser canvas with zero HUD overlays burned in.
+          <strong>Auto-Record</strong> watches the live waveform monitor, starts recording the moment music crosses your draggable dBFS threshold, and auto-saves when you stop playing.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Live Custom GLSL Shaders</h3>
+        <p>
+          Write or paste WebGL fragment shaders right inside BBS with live audio and hardware uniforms
+          (<code>u_bands[16]</code>, <code>u_rms</code>, <code>u_beat</code>, <code>u_knob1..8</code>) and stream a live 60&times;60 indexed preview straight back onto your FM-1's screen.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Audio-Master Reconnect Sync</h3>
+        <p>
+          Reconnect your FM-1 over USB-C or Wi-Fi mid-set without losing your look: whichever side is currently processing audio automatically becomes sync master and restores presets, options, and palettes seamlessly.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- THREE OPERATING MODES -->
+  <section id="modes">
+    <span class="eyebrow">Three Ways to Play</span>
+    <h2>Pocket standalone, wired USB-C, or wireless stage hotspot.</h2>
+    <div class="grid-3">
+      <div class="card">
+        <h3>1. Standalone USB-C Direct</h3>
+        <p>
+          Plug a stock FM-1, groovebox, or synth directly into your VizardFM unit with a passive USB-C cable.
+          Wi-Fi stays off for battery life while VizardFM runs local Q15 fixed-point FFT visuals on its TFT and passes audio to headphones.
+        </p>
+      </div>
+      <div class="card">
+        <h3>2. Wired USB-C WebMIDI + Audio</h3>
+        <p>
+          Plug VizardFM into your laptop or desktop over USB-C and open the <a href="./playground/">Playground (BBS)</a> —
+          zero-latency bidirectional knob, key, stinger, and audio sync directly in Chrome/Edge over WebMIDI.
+        </p>
+      </div>
+      <div class="card">
+        <h3>3. Studio Wi-Fi &amp; Gig Hotspot</h3>
+        <p>
+          Connect to your studio router (<code>http://vizardfm.local</code>) or let VizardFM spin up its built-in
+          <code>VizardFM</code> hotspot (<code>192.168.4.1</code>, with an on-screen QR code under <code>GLO</code>) to serve BBS completely offline.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD & IN-BROWSER WEBMIDI FIRMWARE FLASHER -->
+  <section id="download">
+    <span class="eyebrow">Install on Your M-VAVE FM-1</span>
+    <h2>WebMIDI Firmware Flasher &amp; Downloads</h2>
+    <p class="sublead">
+      Flash VizardFM directly from Chrome, Edge, Brave, or Opera over a standard USB-C data cable — or download the
+      <code>.fwsc</code> package and Python installer hosted right here on Cloudflare.
+    </p>
+
+    <div class="callout-warn" role="alert">
+      <strong>&#9888; Important Bootloader Warning &mdash; Install m-bootloader via M-Flasher First</strong>
+      <p>
+        Before flashing custom firmware onto an M-VAVE FM-1, we <strong>strongly recommend</strong> backing up your stock flash
+        and installing <a href="https://github.com/jvitkauskas/m-bootloader" target="_blank" rel="noopener">m-bootloader</a>
+        using <a href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher</a> (by Julius Vitkauskas).
+      </p>
+      <p>
+        The stock M-VAVE bootloader has no physical recovery menu if an update is interrupted or goes wrong, whereas
+        <code>m-bootloader</code> adds pre-boot checksum verification, a hardware recovery menu, and safe USB-MIDI restore.
+        VizardFM also includes a 2-failed-boot UBOOT watchdog guard and supports flashing back to the official M-VAVE V15
+        <code>FM-1.fwsc</code> at any time, but having <strong>M-Flasher + m-bootloader</strong> installed first is your best safety net.
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <!-- Interactive In-Browser WebMIDI Flasher -->
+      <div class="flasher-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <h3 style="margin:0">In-Browser WebMIDI Flasher</h3>
+          <span class="pill" id="midi-support-pill">Checking WebMIDI…</span>
+        </div>
+        <p style="font-size:13px;color:var(--muted)">
+          Connect your FM-1 via a USB data cable (close any DAW/MIDI apps first), click <strong>Detect FM-1</strong>, choose your firmware source, and flash.
+        </p>
+
+        <div class="flash-row">
+          <button id="btn-detect" class="btn btn-sm" type="button">1. Detect Connected FM-1</button>
+          <span id="dev-status" style="font:12px var(--mono);color:var(--muted)">Not detected yet</span>
+        </div>
+
+        <div class="src-toggle">
+          <label><input type="radio" name="fw-src" value="latest" checked> Latest VizardFM (Cloudflare)</label>
+          <label><input type="radio" name="fw-src" value="local"> Local <code>.fwsc</code> File (e.g. Stock V15)</label>
+        </div>
+
+        <div id="local-drop" class="dropzone" style="display:none">
+          Drop a <code>.fwsc</code> file here or click to browse
+          <input id="file-input" type="file" accept=".fwsc" style="display:none">
+        </div>
+
+        <label class="confirm-row">
+          <input id="chk-confirm" type="checkbox">
+          <span>I have backed up my FM-1 (recommended via <a href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher</a> / <a href="https://github.com/jvitkauskas/m-bootloader" target="_blank" rel="noopener">m-bootloader</a>) and will not unplug USB while flashing.</span>
+        </label>
+
+        <div class="flash-row">
+          <button id="btn-flash" class="btn btn-primary" type="button" disabled>Flash Firmware to FM-1</button>
+          <label style="font:11px var(--mono);color:var(--muted);display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Skip fast 4 KiB sector-diff and stream full package">
+            <input id="chk-classic" type="checkbox" style="accent-color:var(--mint)"> Classic mode
+          </label>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-status" id="flash-status"><span>Idle</span><span id="flash-pct">0%</span></div>
+          <div class="progress-track"><div class="progress-fill" id="flash-bar"></div></div>
+        </div>
+
+        <pre class="log-box" id="flash-log">Ready. Click "Detect Connected FM-1" to verify USB-MIDI communication.</pre>
+      </div>
+
+      <!-- Direct Downloads (Hosted on Cloudflare Pages) -->
+      <div class="card" style="justify-content:space-between">
+        <div>
+          <h3>Direct Downloads (Cloudflare CDN)</h3>
+          <p style="margin-bottom:14px">
+            All firmware binaries and helper scripts are hosted directly on Cloudflare alongside this page.
+          </p>
+          <div class="dl-list" id="dl-list">
+            <div class="dl-item">
+              <div>
+                <div class="name" id="dl-fwsc-name">vizard-latest.fwsc</div>
+                <div class="desc" id="dl-fwsc-meta">Flashable M-VAVE FM-1 firmware package</div>
+                <div class="sha-line" id="dl-fwsc-sha"></div>
+              </div>
+              <a class="btn btn-amber btn-sm" id="dl-fwsc-btn" href="./downloads/vizard-latest.fwsc" download>Download .fwsc</a>
+            </div>
+            <div class="dl-item">
+              <div>
+                <div class="name">fm1_install.py</div>
+                <div class="desc">Python CLI USB-MIDI flasher (<code>python3 fm1_install.py vizard.fwsc</code>)</div>
+              </div>
+              <a class="btn btn-sm" id="dl-py-btn" href="./downloads/fm1_install.py" download>Download .py</a>
+            </div>
+            <div class="dl-item">
+              <div>
+                <div class="name">vizard-latest-app.bin</div>
+                <div class="desc">Raw XIP application binary (for M-Flasher / advanced recovery)</div>
+              </div>
+              <a class="btn btn-sm" id="dl-bin-btn" href="./downloads/vizard-latest-app.bin" download>Download .bin</a>
+            </div>
+            <div class="dl-item">
+              <div>
+                <div class="name">SHA256SUMS.txt</div>
+                <div class="desc">Cryptographic checksums for verifying downloads</div>
+              </div>
+              <a class="btn btn-sm" id="dl-sha-btn" href="./downloads/SHA256SUMS.txt" download>Checksums</a>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);font-size:13px;color:var(--muted)">
+          <strong style="color:var(--fg);font-family:var(--mono);font-size:12px">CLI Flashing Alternative:</strong><br>
+          <code>pip install mido python-rtmidi</code><br>
+          <code>python3 fm1_install.py vizard-latest.fwsc</code>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>
+    <strong style="color:var(--mint);font-family:var(--mono)">VIZARD<span style="color:var(--amber)">FM</span></strong>
+    &mdash; Open tactile visual synth firmware for M-VAVE FM-1.
+  </div>
+  <div>
+    Built with <a href="https://github.com/hugelton/felucca-bsp" target="_blank" rel="noopener">felucca-bsp</a> (MPL-2.0) &middot;
+    Bootloader tools: <a href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher</a> &amp;
+    <a href="https://github.com/jvitkauskas/m-bootloader" target="_blank" rel="noopener">m-bootloader</a> &middot;
+    <a href="./playground/">Playground</a> &middot;
+    <a href="./playground/?docs=1">User Guide</a>
+  </div>
+</footer>
+
+<script type="module">
+import { WebMidiFm1Flasher, parsePackage } from './flasher.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---- Interactive 9-Engine Gallery ----
+const ENGINES = [
+  {
+    id: 5, name: 'Horizon World', tag: 'Scene 6 · Composable',
+    img: './screenshots/bench-horizon-world.png',
+    desc: '5-layer horizontal retro-phosphor parallax world with signature animated special actions (Muscle Car, Groover, Cowboy, Motorbike, Dirt Bike wheelies, Penny-Farthing tumbles, Cloud Rider lightning, Capybara, Breakdancing Robot), 9 backgrounds, 8 landscapes, 8 skies, 8 visualizers, and Camera Zoom.',
+    knobs: ['K1 Main (10)', 'K2 BG (10)', 'K3 Landscape (9)', 'K4 Sky (9)', 'K5 Visualizer (9)', 'K6 Speed', 'K7 Opacity', 'K8 Zoom'],
+  },
+  {
+    id: 6, name: 'Zenith World', tag: 'Scene 7 · Composable',
+    img: './screenshots/bench-zenith-world.png',
+    desc: 'Top-down vertical scrolling aerial world featuring 8 flying heroes with animated special actions (Plane barrel-roll lasers, Helicopter spin, UFO warp rings, Phoenix flare, Big Bee, Flying Pig, 3 Circles, Groover), pixelated Alien Invaders, Conway’s Game of Life, Cityscape, Giant Spaceship, Matrix Text, and 8 vertical visualizers.',
+    knobs: ['K1 Hero (9)', 'K2 BG (9)', 'K3 Tropo (9)', 'K4 Ground (9)', 'K5 Visualizer (9)', 'K6 Speed', 'K7 Opacity', 'K8 Zoom'],
+  },
+  {
+    id: 7, name: 'Talking Head', tag: 'Scene 8 · Composable',
+    img: './screenshots/bench-talking-head.png',
+    desc: 'Bold, simple-graphics 5-layer broadcast scene rendered Backdrop → Host → Desk → Ad Screen → Atmosphere: 8 audio-reactive hosts (News Anchor, Charlie, Monster, Robot, Clown, Frog, Giant Baby, Ghost), 8 desks, chunky large-pixel bottom Ad Screens, 8 backdrops (including audio-lit Brick Wall), and 8 foreground atmospheres.',
+    knobs: ['K1 Host (9)', 'K2 Desk (9)', 'K3 Ad Screen (9)', 'K4 Backdrop (9)', 'K5 Atmo (9)', 'K6 Speed', 'K7 Opacity', 'K8 Zoom'],
+  },
+  {
+    id: 0, name: 'EYESY Orbit', tag: 'Scene 1 · Classic',
+    img: './screenshots/bench-eyesy-orbit.png',
+    desc: 'Procedural audio-reactive geometric orbits with zoom-feedback trails, dynamic polygon morphing, and transient beat punch.',
+    knobs: ['K1 Shapes', 'K2 Radius', 'K3 Spin', 'K4 Trails', 'K5 Zoom', 'K6 Size', 'K7 Color', 'K8 Morph'],
+  },
+  {
+    id: 1, name: 'Tek P31 Scope', tag: 'Scene 2 · Classic',
+    img: './screenshots/bench-tek-scope.png',
+    desc: 'Phosphor Lissajous X–Y oscilloscope with harmonic frequency ratios, FM phase modulation, persistence bloom, and toggleable graticule.',
+    knobs: ['K1 Freq X', 'K2 Freq Y', 'K3 Phase', 'K4 Persist', 'K5 Drift', 'K6 FM Mod', 'K7 Bloom', 'K8 Grid'],
+  },
+  {
+    id: 2, name: 'Atari C240', tag: 'Scene 3 · Classic',
+    img: './screenshots/bench-atari-c240.png',
+    desc: 'Symmetrical pulsing concentric diamonds and orbiting satellites inspired by classic 1970s hardware video music synthesizers.',
+    knobs: ['K1 Width', 'K2 Height', 'K3 Rings', 'K4 Trails', 'K5 Cycle', 'K6 Shape', 'K7 Bold', 'K8 Pulse'],
+  },
+  {
+    id: 3, name: 'LZX Rasterizer', tag: 'Scene 4 · Classic',
+    img: './screenshots/bench-lzx-rasterizer.png',
+    desc: 'Analog video-synth inspired horizontal scanline warp, posterized color bands, and fluid feedback scrolling.',
+    knobs: ['K1 Warp', 'K2 Lines', 'K3 Poster', 'K4 Key', 'K5 Feedback', 'K6 Scroll', 'K7 Freq', 'K8 Sync'],
+  },
+  {
+    id: 4, name: 'DX7 Wireframe', tag: 'Scene 5 · Classic',
+    img: './screenshots/bench-dx7-wireframe.png',
+    desc: '3D-projected FM carrier/modulator wireframe waves sweeping across a perspective horizon grid.',
+    knobs: ['K1 Ratio', 'K2 Index', 'K3 Tilt', 'K4 Trails', 'K5 Speed', 'K6 Spread', 'K7 Depth', 'K8 Glow'],
+  },
+  {
+    id: 8, name: 'Custom GLSL Shader', tag: 'Scene 9 · WebGL',
+    img: './screenshots/bench-custom-glsl.png',
+    desc: 'Live WebGL fragment shader editor inside BBS with full audio & hardware uniforms (u_bands[16], u_rms, u_beat, u_knob1..8) plus real-time 60×60 indexed preview streaming back to the FM-1 TFT.',
+    knobs: ['u_knob1..4', 'u_knob5..8', 'u_bands[16]', 'u_rms', 'u_beat', 'u_time', '60×60 TFT Stream'],
+  },
+];
+
+const tabsEl = $('engine-tabs');
+function selectEngine(idx) {
+  const e = ENGINES[idx];
+  Array.from(tabsEl.children).forEach((b, i) => b.classList.toggle('active', i === idx));
+  $('eng-img').src = e.img;
+  $('eng-img').alt = `${e.name} Split Bench View`;
+  $('eng-title').textContent = e.name;
+  $('eng-desc').textContent = e.desc;
+  $('eng-bar-title').textContent = `${e.name} — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode`;
+  $('eng-bar-tag').textContent = e.tag;
+  $('eng-try').href = `./playground/?scene=${e.id}`;
+  $('eng-knobs').innerHTML = e.knobs.map((k) => `<span class="kchip">${k}</span>`).join('');
+}
+ENGINES.forEach((e, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tab' + (i === 0 ? ' active' : '');
+  b.textContent = e.name;
+  b.onclick = () => selectEngine(i);
+  tabsEl.appendChild(b);
+});
+selectEngine(0);
+
+// ---- Hydrate latest Cloudflare-hosted firmware manifest ----
+let latestManifest = null;
+async function loadManifest() {
+  try {
+    const res = await fetch('./downloads/latest.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const m = await res.json();
+    latestManifest = m;
+    if (m.version) $('hero-ver').textContent = `Firmware ${m.version}`;
+    if (m.fwscAvailable && m.fwscFile) {
+      $('dl-fwsc-name').textContent = m.fwscFile;
+      $('dl-fwsc-btn').href = `./downloads/${m.fwscFile}`;
+      $('dl-fwsc-btn').setAttribute('download', m.fwscFile);
+      const sz = m.fwscBytes ? `${(m.fwscBytes / 1024).toFixed(1)} KiB` : '';
+      $('dl-fwsc-meta').textContent = `Release ${m.version || ''}${m.date ? ` · ${m.date}` : ''}${sz ? ` · ${sz}` : ''}`;
+      if (m.fwscSha256) $('dl-fwsc-sha').textContent = `SHA-256: ${m.fwscSha256}`;
+    } else {
+      $('dl-fwsc-meta').textContent = 'Pending first tagged release build (local .fwsc upload works now)';
+      $('dl-fwsc-btn').classList.add('disabled');
+      $('dl-fwsc-btn').removeAttribute('href');
+    }
+    if (!m.installerAvailable) { $('dl-py-btn').style.opacity = '0.45'; $('dl-py-btn').removeAttribute('href'); }
+    if (!m.binAvailable) { $('dl-bin-btn').style.opacity = '0.45'; $('dl-bin-btn').removeAttribute('href'); }
+    if (!m.checksumsAvailable) { $('dl-sha-btn').style.opacity = '0.45'; $('dl-sha-btn').removeAttribute('href'); }
+  } catch {}
+}
+loadManifest();
+
+// ---- In-Browser WebMIDI Flasher UI ----
+const flasher = new WebMidiFm1Flasher();
+let localFileBytes = null;
+let localFileName = '';
+let busy = false;
+
+const logLines = [];
+function addLog(msg) {
+  const ts = new Date().toISOString().slice(11, 19);
+  logLines.push(`[${ts}] ${msg}`);
+  if (logLines.length > 80) logLines.shift();
+  const box = $('flash-log');
+  box.textContent = logLines.join('\n');
+  box.scrollTop = box.scrollHeight;
+}
+
+function setProgress(pct, text, cls = '') {
+  $('flash-bar').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  $('flash-pct').textContent = `${Math.round(pct)}%`;
+  const st = $('flash-status');
+  st.className = 'progress-status' + (cls ? ` ${cls}` : '');
+  st.firstElementChild.textContent = text;
+}
+
+const midiPill = $('midi-support-pill');
+if (WebMidiFm1Flasher.isSupported()) {
+  midiPill.textContent = 'WebMIDI Ready';
+} else {
+  midiPill.textContent = 'WebMIDI Unsupported';
+  midiPill.className = 'pill amber';
+  $('btn-detect').disabled = true;
+}
+
+function selectedSource() {
+  return document.querySelector('input[name="fw-src"]:checked')?.value || 'latest';
+}
+
+function updateFlashBtn() {
+  const ok = !busy && WebMidiFm1Flasher.isSupported() && $('chk-confirm').checked &&
+    (selectedSource() === 'latest' || !!localFileBytes);
+  $('btn-flash').disabled = !ok;
+}
+
+document.querySelectorAll('input[name="fw-src"]').forEach((r) => {
+  r.onchange = () => {
+    $('local-drop').style.display = selectedSource() === 'local' ? 'block' : 'none';
+    updateFlashBtn();
+  };
+});
+$('chk-confirm').onchange = updateFlashBtn;
+
+const drop = $('local-drop');
+const fileIn = $('file-input');
+drop.onclick = () => fileIn.click();
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag'); };
+drop.ondragleave = () => drop.classList.remove('drag');
+const handleFile = async (file) => {
+  if (!file) return;
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const pkg = await parsePackage(buf);
+    localFileBytes = buf;
+    localFileName = file.name;
+    drop.textContent = `Loaded: ${file.name} — ${pkg.product} (${(buf.length / 1024).toFixed(1)} KiB)`;
+    addLog(`Loaded local package ${file.name} (${pkg.product}, SHA-256 ${pkg.sha256.slice(0, 12)}…)`);
+  } catch (err) {
+    localFileBytes = null;
+    drop.textContent = `Invalid file: ${err.message}`;
+    addLog(`ERROR: ${err.message}`);
+  }
+  updateFlashBtn();
+};
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('drag'); handleFile(e.dataTransfer?.files?.[0]); };
+fileIn.onchange = (e) => handleFile(e.target.files?.[0]);
+
+$('btn-detect').onclick = async () => {
+  if (busy) return;
+  $('dev-status').textContent = 'Probing USB-MIDI ports…';
+  addLog('Requesting WebMIDI SysEx access & probing FM-1 handshake…');
+  try {
+    const info = await flasher.detect();
+    const mode = info.id.loader ? 'UPDATE LOADER' : 'running';
+    $('dev-status').textContent = `${info.id.text} [${mode}] (${info.portName})`;
+    $('dev-status').style.color = 'var(--ok)';
+    addLog(`Detected ${info.id.text} [${mode}] on "${info.portName}"`);
+  } catch (err) {
+    $('dev-status').textContent = 'Not found';
+    $('dev-status').style.color = 'var(--danger)';
+    addLog(`Detect failed: ${err.message}`);
+  }
+};
+
+$('btn-flash').onclick = async () => {
+  if (busy) return;
+  busy = true;
+  updateFlashBtn();
+  $('btn-detect').disabled = true;
+  try {
+    let rawBytes = localFileBytes;
+    if (selectedSource() === 'latest') {
+      const fwFile = latestManifest?.fwscFile || 'vizard-latest.fwsc';
+      setProgress(1, `Downloading ${fwFile}…`);
+      addLog(`Fetching ./downloads/${fwFile} from Cloudflare…`);
+      const res = await fetch(`./downloads/${fwFile}`, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`No hosted firmware file found yet at ./downloads/${fwFile} (HTTP ${res.status}). Switch to "Local .fwsc File" or publish a release tag first.`);
+      rawBytes = new Uint8Array(await res.arrayBuffer());
+    }
+    const classic = $('chk-classic').checked;
+    const id = await flasher.install(rawBytes, {
+      classic,
+      onStep: (_stage, pct, msg) => setProgress(pct, msg),
+      onLog: addLog,
+    });
+    setProgress(100, `Success! FM-1 is now running ${id.text}`, 'ok');
+  } catch (err) {
+    setProgress(0, `Error: ${err.message}`, 'err');
+    addLog(`FAILED: ${err.message}`);
+  } finally {
+    busy = false;
+    $('btn-detect').disabled = !WebMidiFm1Flasher.isSupported();
+    updateFlashBtn();
+  }
+};
+</script>
+</body>
+</html>

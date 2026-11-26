@@ -1,0 +1,48 @@
+name: Deploy Website (Cloudflare Pages)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "site/**"
+      - "bbs/**"
+      - "docs/**"
+      - "scripts/pack_bbs.py"
+      - "scripts/build_site.py"
+      - ".gitea/workflows/site.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy-site:
+    name: Build & Deploy VizardFM Site to Cloudflare Pages
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build BBS & static website
+        env:
+          CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
+          CF_SITE_URL: ${{ vars.CF_SITE_URL }}
+        run: |
+          python3 scripts/pack_bbs.py
+          python3 scripts/build_site.py --preserve-from-url "${CF_SITE_URL}"
+
+      - name: Verify BBS & WebMIDI flasher tests
+        run: |
+          node tests/test_bbs.mjs
+          node tests/test_flasher.mjs
+
+      - name: Deploy build/site to Cloudflare Pages
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'vizardfm' }}
+        run: |
+          npx --yes wrangler@latest pages deploy build/site \
+            --project-name="${CF_PAGES_PROJECT}" \
+            --branch=main \
+            --commit-dirty=true

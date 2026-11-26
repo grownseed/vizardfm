@@ -53,9 +53,9 @@ ALL_WL82_SRCS := $(COMMON_SRCS) $(NET_SRCS) $(M4_SRCS) src/platform/wl82/hal_wl8
 WL82_CHECK_OBJS := $(patsubst %.c,$(BUILD_DIR)/wl82_check/%.o,$(ALL_WL82_SRCS))
 WL82_OBJS       := $(patsubst %.c,$(BUILD_DIR)/wl82/%.o,$(ALL_WL82_SRCS))
 
-.PHONY: all bbs emulator wl82-check firmware-wl82 firmware-fm1 dist docker-build test test-m1 test-m2 test-m3 test-m4 clean
+.PHONY: all bbs site emulator wl82-check firmware-wl82 firmware-fm1 dist docker-build test test-m1 test-m2 test-m3 test-m4 clean
 
-all: bbs emulator wl82-check test
+all: bbs site emulator wl82-check test
 
 $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)
@@ -64,6 +64,9 @@ bbs: src/net/bbs_assets.h
 
 src/net/bbs_assets.h: bbs/index.html $(wildcard bbs/src/*.js) $(wildcard bbs/src/scenes/*.js) docs/USER_GUIDE.md scripts/pack_bbs.py
 	python3 scripts/pack_bbs.py
+
+site: bbs
+	python3 scripts/build_site.py
 
 emulator: $(BUILD_DIR)/vizard_host
 
@@ -129,8 +132,9 @@ $(BUILD_DIR)/test_milestone4: src/net/bbs_assets.h $(ALL_HOST_SRCS) tests/test_m
 test-m1: $(BUILD_DIR)/test_milestone1
 	./$(BUILD_DIR)/test_milestone1
 
-test-m2: bbs
+test-m2: bbs site
 	node tests/test_bbs.mjs
+	node tests/test_flasher.mjs
 
 test-m3: $(BUILD_DIR)/test_milestone3
 	./$(BUILD_DIR)/test_milestone3
