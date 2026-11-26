@@ -59,6 +59,12 @@ export class AudioHub {
     if (this.sourceNode) { try { this.sourceNode.disconnect(); } catch { } this.sourceNode = null; }
     if (this.processorNode) { try { this.processorNode.disconnect(); } catch { } this.processorNode = null; }
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
+    this.bands.fill(0);
+    if (this.waveBuf) this.waveBuf.fill(0);
+    this.rms = 0;
+    this.rmsDb = -96;
+    this.beatPulse = 0;
+    this.prevFlux = 0;
   }
 
   setMonitor(enabled) {

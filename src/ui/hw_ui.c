@@ -62,31 +62,10 @@ static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
 }
 
 static void hw_randomize_preset(hw_ui_t *ui, viz_frame_t *frame) {
-    /* Choose randomly across built-in scenes (0..5) and factory preset slots (0..5) */
-    uint8_t total = (uint8_t)(VIZ_BUILTIN_SCENES + (ui->cb.on_load_preset ? VIZ_FACTORY_PRESETS : 0u));
-    uint8_t pick = (uint8_t)(hw_rand32(ui) % total);
-    if (pick >= VIZ_BUILTIN_SCENES && ui->cb.on_load_preset) {
-        uint8_t slot = (uint8_t)(pick - VIZ_BUILTIN_SCENES);
-        char pname[24] = {0};
-        uint8_t saved_flags = frame->flags;
-        if (ui->cb.on_load_preset(slot, frame, pname, sizeof(pname), ui->cb.ctx)) {
-            /* Preserve SEQ_AUTO and REC_ACTIVE flags across preset recall */
-            frame->flags = (uint8_t)((frame->flags & ~(VIZ_FLAG_SEQ_AUTO | VIZ_FLAG_REC_ACTIVE)) |
-                                     (saved_flags & (VIZ_FLAG_SEQ_AUTO | VIZ_FLAG_REC_ACTIVE)));
-            emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
-            emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
-            for (uint8_t p = 0; p < 8u; p++) emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
-            return;
-        }
-    }
-    uint8_t next_sc = (uint8_t)(pick % VIZ_BUILTIN_SCENES);
+    /* Strictly switch ONLY the active scene/preset (preserving current knobs & palette) */
+    uint8_t next_sc = (uint8_t)(hw_rand32(ui) % VIZ_BUILTIN_SCENES);
     if (next_sc == frame->scene_id) next_sc = (uint8_t)((next_sc + 1u) % VIZ_BUILTIN_SCENES);
     frame->scene_id = next_sc;
-    uint8_t np = viz_palettes_count();
-    if (np > 1u) {
-        frame->palette_id = (uint8_t)(next_sc == VIZ_SCENE_HORIZON ? 0u : (hw_rand32(ui) % np));
-        emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
-    }
     emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
 }
 
@@ -433,14 +412,13 @@ void hw_ui_tick(hw_ui_t *ui,
     if ((now_ms - ui->last_beat_ms) >= beat_ms) {
         ui->last_beat_ms = now_ms;
         ui->beat_count++;
-        if ((frame->flags & VIZ_FLAG_SEQ_AUTO) && !(frame->flags & VIZ_FLAG_FREEZE)) {
+        if ((frame->flags & VIZ_FLAG_SEQ_AUTO) && !(frame->flags & VIZ_FLAG_FREEZE) && ui->auto_rand_mode != VIZ_AUTO_OFF) {
             uint32_t beats_per_cycle = (uint32_t)(gcfg->auto_cycle_bars ? gcfg->auto_cycle_bars : 4u) * 4u;
             if (ui->beat_count % beats_per_cycle == 0) {
                 ui->rng_state ^= now_ms ^ (ui->beat_count * 2654435761u);
-                uint8_t mode = ui->auto_rand_mode ? ui->auto_rand_mode : (uint8_t)VIZ_AUTO_PRESETS;
-                if (mode == VIZ_AUTO_PRESETS) {
+                if (ui->auto_rand_mode == VIZ_AUTO_PRESETS) {
                     hw_randomize_preset(ui, frame);
-                } else if (mode == VIZ_AUTO_OPTIONS) {
+                } else if (ui->auto_rand_mode == VIZ_AUTO_OPTIONS) {
                     hw_randomize_options(ui, frame);
                 } else {
                     hw_randomize_preset(ui, frame);

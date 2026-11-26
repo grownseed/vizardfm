@@ -320,17 +320,11 @@ function randomizeCurrentOptions(quiet = false) {
 }
 
 function randomizePresetOrScene(quiet = false) {
+  // Strictly switch ONLY the active scene/preset (never mutate knobs or palette here)
   const builtin = 6; // Scenes 0..5
-  const total = builtin + HORIZON_FACTORY_PRESETS.length;
-  const pick = Math.floor(Math.random() * total);
-  if (pick >= builtin) {
-    loadFactoryPreset(HORIZON_FACTORY_PRESETS[pick - builtin], quiet);
-    return;
-  }
-  let next = pick;
+  let next = Math.floor(Math.random() * builtin);
   if (next === state.sceneId) next = (next + 1) % builtin;
   state.sceneId = next;
-  state.paletteId = next === 5 ? 0 : Math.floor(Math.random() * engine.palettes.length);
   controlDirtyMask |= 1;
   if (!quiet) showToast(`Scene: ${SCENE_NAMES[state.sceneId]}`, 1300);
   syncUiFromState();
@@ -577,7 +571,7 @@ function initUi() {
     if (isEditActive()) { randomizePresetOrScene(); return; }
     state.flags ^= VIZ_FLAG.FREEZE; controlDirtyMask |= 4; syncUiFromState();
   };
-  $('sel-rand-mode').onchange = (e) => setAutoRandMode(+e.target.value);
+  $('sel-rand-mode').onchange = (e) => { setAutoRandMode(+e.target.value); e.target.blur(); };
   $('sel-rand-interval').onchange = (e) => {
     const [unit, raw] = e.target.value.split(':');
     const n = Math.max(1, Number(raw) || 4);
@@ -590,6 +584,7 @@ function initUi() {
     lastAutoRandMs = performance.now();
     showToast(`Auto-Randomize Timer: every ${autoRandTimerUnit === 'sec' ? `${n}s` : `${n} bars`}`, 1400);
     syncUiFromState();
+    e.target.blur();
   };
   $('btn-tap').onclick = () => handleTapTempo();
   $('btn-edit').onclick = () => { state.editLatch = !state.editLatch; syncUiFromState(); };
@@ -609,10 +604,19 @@ function initUi() {
   $('btn-rand-opts').onclick = () => randomizeCurrentOptions();
   $('btn-rand-preset').onclick = () => randomizePresetOrScene();
 
-  // Audio Input section
+  // Audio Input section (clicking Test Synth again stops it cleanly)
   $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
   $('btn-audio-sys').onclick = () => audio.startSystemAudio().then(() => { applyFftSmoothing(); setAudioSourceUi('sys', 'System'); }).catch((e) => alert(e.message));
-  $('btn-audio-synth').onclick = () => { audio.startTestSynth(); applyFftSmoothing(); setAudioSourceUi('synth', 'Test Synth'); };
+  $('btn-audio-synth').onclick = () => {
+    if (activeAudioMode === 'synth') {
+      audio.stopSource();
+      setAudioSourceUi('', 'Silent');
+      return;
+    }
+    audio.startTestSynth();
+    applyFftSmoothing();
+    setAudioSourceUi('synth', 'Test Synth');
+  };
   $('btn-audio-monitor').onclick = () => { audio.setMonitor(!audio.monitorEnabled); syncMonitorUi(); };
 
   // Connectivity section
@@ -768,6 +772,8 @@ function initUi() {
     else if (k === 'k') { $('btn-save').click(); }
     else if (k === 'o') { toggleGraphicsOnly(); }
     else if (k === 'l') { $('btn-glo').click(); }
+    else if (e.key === ';') { $('btn-rand-opts').click(); }
+    else if (e.key === "'") { $('btn-rand-preset').click(); }
     else if (e.key === 'PageUp') { e.preventDefault(); $('btn-oct-minus').click(); }
     else if (e.key === 'PageDown') { e.preventDefault(); $('btn-oct-plus').click(); }
     else if (e.key === '?') { toggleDocs(); }
