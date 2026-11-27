@@ -721,7 +721,13 @@ function initUi() {
 
   // Audio Input section (clicking Test Synth again stops it cleanly)
   $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
-  $('btn-audio-sys').onclick = () => audio.startSystemAudio().then(() => { applyFftSmoothing(); setAudioSourceUi('sys', 'System'); }).catch((e) => alert(e.message));
+  $('btn-audio-sys').onclick = () => audio.startSystemAudio().then(() => {
+    autoBpmEnabled = true;
+    audio.bpmTracker?.reset();
+    applyFftSmoothing();
+    setAudioSourceUi('sys', 'System');
+    syncUiFromState();
+  }).catch((e) => alert(e.message));
   $('btn-audio-synth').onclick = () => {
     if (activeAudioMode === 'synth') {
       audio.stopSource();
@@ -845,7 +851,7 @@ function initUi() {
   if (!$('docs-content').innerHTML.trim() || $('docs-content').innerHTML.includes('BBS_USER_GUIDE_HTML')) {
     fetch('../docs/USER_GUIDE.md').then((r) => (r.ok ? r.text() : '')).then((md) => {
       if (md) $('docs-content').innerHTML = `<section><pre style="white-space:pre-wrap;font:inherit">${md.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</pre></section>`;
-    }).catch(() => {});
+    }).catch(() => { });
   }
   if (new URLSearchParams(location.search).get('docs') === '1') {
     toggleDocs(true);

@@ -344,6 +344,26 @@ static void th_draw_backdrop(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_f
     }
 }
 
+static void th_fill_top_semicircle(uint16_t *fb, int cx, int cy, int r,
+                                   uint16_t fill_col, uint16_t out_col) {
+    if (r <= 0) return;
+    int r2 = r * r;
+    int ir2 = (r > 2) ? (r - 2) * (r - 2) : 0;
+    for (int dy = -r; dy <= 0; dy++) {
+        int y = cy + dy;
+        if (y < 0 || y >= VIZ_DISP_HEIGHT) continue;
+        int dx = 0;
+        while ((dx + 1) * (dx + 1) + dy * dy <= r2) dx++;
+        gfx_hline(fb, cx - dx, cx + dx, y, fill_col);
+        for (int x = -dx; x <= dx; x++) {
+            if (x * x + dy * dy >= ir2) {
+                int px = cx + x;
+                if (px >= 0 && px < VIZ_DISP_WIDTH) fb[y * VIZ_DISP_WIDTH + px] = out_col;
+            }
+        }
+    }
+}
+
 /* ============================================================================
  * LAYER 2: HOST (K1: 1..8) — Broad unmistakable audio-reactive silhouettes
  * ============================================================================ */
@@ -370,10 +390,24 @@ static void th_draw_host(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_frame
         /* Suit V-neck & tie */
         th_fill_tri(fb, cx - 18, cy + 40, cx + 18, cy + 40, cx, cy + 84, cDark);
         th_fill_tri(fb, cx - 7, cy + 44, cx + 7, cy + 44, cx, cy + 84, cAcc);
-        /* Broad square-jaw head */
-        gfx_fill_rect(fb, cx - 36, cy - 40, 72, 82, cMain);
-        th_fill_ellipse(fb, cx, cy - 34, 38, 18, cDark); /* Hair wave */
-        gfx_draw_circle(fb, cx, cy - 32, 36, cMain, false);
+        /* Broad square-jaw head (top sits cleanly under the hair cap) */
+        gfx_fill_rect(fb, cx - 36, cy - 30, 72, 72, cMain);
+        /* Sculpted swooped anchor hair cap (cleanly above forehead, no stray circle) */
+        for (int u = -40; u <= 40; u++) {
+            int rem = 1600 - u * u;
+            int dy = 0;
+            while ((dy + 1) * (dy + 1) * 1600 <= rem * 1024) dy++;
+            int swoop = (u > 0) ? (u * (40 - u)) / 140 : 0;
+            int top_y = cy - 18 - dy - swoop;
+            int bot_y = cy - 30 + (u * u * 12) / 1600;
+            if (bot_y > cy - 18) bot_y = cy - 18;
+            if (top_y <= bot_y) {
+                int px = cx + u;
+                gfx_vline(fb, px, top_y, bot_y, cDark);
+                gfx_vline(fb, px, top_y, top_y + 1, cMain);
+                if (u <= -39 || u >= 39) gfx_vline(fb, px, top_y, bot_y, cMain);
+            }
+        }
         /* Thick reactive brows + eyes */
         int blift = (voice * 7) >> 8;
         gfx_fill_rect(fb, cx - 26, cy - 16 - blift, 18, 6, cDark);
@@ -384,17 +418,17 @@ static void th_draw_host(uint16_t *fb, uint8_t opt, uint32_t tk, const viz_frame
         int mh = 5 + ((voice * 24) >> 8);
         gfx_fill_rect(fb, cx - 18, cy + 12, 36, mh, cDark);
         if (mh > 11) gfx_fill_rect(fb, cx - 14, cy + 14, 28, 4, cMain);
-    } else if (opt == 2u) { /* 2. Charlie Chaplin */
+    } else if (opt == 2u) { /* 2. Charlie */
         /* Bow-tie */
         th_fill_tri(fb, cx, cy + 46, cx - 18, cy + 36, cx - 18, cy + 56, cDark);
         th_fill_tri(fb, cx, cy + 46, cx + 18, cy + 36, cx + 18, cy + 56, cDark);
         /* Round-oval head */
         th_fill_ellipse(fb, cx, cy, 36, 42, cMain);
-        /* Bouncing bowler hat */
+        /* Bouncing bowler hat (top half dome + brim, matching BBS) */
         int hpop = (bass * 15) >> 8;
-        gfx_fill_circle(fb, cx, cy - 32 - hpop, 30, cDark);
-        gfx_draw_circle(fb, cx, cy - 32 - hpop, 30, cMain, false);
-        gfx_fill_rect(fb, cx - 46, cy - 36 - hpop, 92, 8, cMain);
+        int hy = cy - 32 - hpop;
+        th_fill_top_semicircle(fb, cx, hy, 30, cDark, cMain);
+        gfx_fill_rect(fb, cx - 46, hy - 3, 92, 7, cMain);
         /* Big round eyes */
         gfx_fill_circle(fb, cx - 14, cy - 8, 6, cDark);
         gfx_fill_circle(fb, cx + 14, cy - 8, 6, cDark);
