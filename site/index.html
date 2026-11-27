@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VizardFM — Tactile Audio-Reactive Visual Synth for M-VAVE FM-1</title>
-<meta name="description" content="Turn your M-VAVE FM-1 into a tactile hardware visual synthesizer paired with a browser-based 1080p/4K companion, MP4 auto-recorder, and live WebMIDI firmware flasher.">
+<meta name="description" content="Turn your M-VAVE FM-1 into a tactile hardware visual synthesizer paired with a high-resolution browser companion, MP4 auto-recorder, and live WebMIDI firmware flasher.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060a0e'/%3E%3Ctext x='4' y='22' font-family='monospace' font-weight='800' font-size='16' fill='%2352f2c8'%3EV%3C/text%3E%3Ctext x='15' y='22' font-family='monospace' font-weight='800' font-size='14' fill='%23ffb84d'%3EFM%3C/text%3E%3C/svg%3E">
 <style>
 :root{
@@ -190,25 +190,6 @@ h3{font:700 16px/1.3 var(--mono);color:var(--mint);margin-bottom:8px}
   display:flex;flex-direction:column;gap:14px;
 }
 .flash-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.src-toggle{
-  display:flex;gap:8px;flex-wrap:wrap;
-}
-.src-toggle label{
-  display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:6px;
-  border:1px solid var(--border);background:var(--bg2);cursor:pointer;font:12px var(--mono);color:var(--fg);
-}
-.src-toggle input[type=radio]{accent-color:var(--mint)}
-.dropzone{
-  border:1px dashed var(--border-hi);border-radius:8px;padding:14px;text-align:center;
-  background:var(--bg2);font:12px var(--mono);color:var(--muted);cursor:pointer;
-}
-.dropzone.drag{border-color:var(--mint);background:#0f2422;color:var(--fg)}
-.confirm-row{
-  display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:7px;
-  background:rgba(255,184,77,.07);border:1px solid rgba(255,184,77,.3);
-  font-size:13px;color:#ead9bc;cursor:pointer;
-}
-.confirm-row input{margin-top:3px;accent-color:var(--amber);flex-shrink:0}
 .progress-wrap{display:flex;flex-direction:column;gap:6px}
 .progress-track{
   width:100%;height:10px;border-radius:999px;background:#081016;border:1px solid var(--border);overflow:hidden;
@@ -276,7 +257,7 @@ footer{
     <h1>Turn your M-VAVE FM-1 into a <span class="mint">tactile</span> <span class="amber">visual synth</span>.</h1>
     <p class="lead">
       <strong>VizardFM</strong> replaces your FM-1's firmware with 8 native 240&times;240 audio-reactive visual engines
-      and a self-hosted <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> for 1080p/4K projection, custom GLSL shaders,
+      and a self-hosted <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> for high-resolution projection, custom GLSL shaders,
       and automatic H.264/AAC MP4 recording. Every knob, button, and backlit key becomes a live performance visual instrument.
     </p>
     <div class="hero-actions">
@@ -288,7 +269,7 @@ footer{
     <div class="frame">
       <div class="frame-bar">
         <div class="dots"><span></span><span></span><span></span></div>
-        <span>Split Bench &mdash; Virtual M-VAVE FM-1 (Native C Firmware) &harr; Live BBS 1080p/4K Workspace</span>
+        <span>Split Bench &mdash; Virtual M-VAVE FM-1 (Native C Firmware) &harr; Live BBS Workspace</span>
         <span>USB-C WebMIDI + Wi-Fi WS</span>
       </div>
       <img src="./screenshots/bench-workspace.png" alt="VizardFM Bench showing Virtual M-VAVE FM-1 hardware C firmware synchronized with Browser-Based Sister workspace">
@@ -298,7 +279,7 @@ footer{
   <!-- INTERACTIVE VISUAL ENGINES SHOWCASE -->
   <section id="engines">
     <span class="eyebrow">9 Visual Engines</span>
-    <h2>Native on the 240&times;240 TFT &amp; crisp 4K in the browser.</h2>
+    <h2>Native on the 240&times;240 TFT &amp; high resolution in the browser.</h2>
     <p class="sublead">
       Every built-in engine runs standalone on the FM-1's screen using pure fixed-point C and mirrors in real time
       in BBS at full display resolution with smooth color-palette crossfades across 28 global palettes.
@@ -444,7 +425,7 @@ footer{
     <h2>WebMIDI Firmware Flasher &amp; Downloads</h2>
     <p class="sublead">
       Flash VizardFM directly from Chrome, Edge, Brave, or Opera over a standard USB-C data cable — or download the
-      <code>.fwsc</code> package and Python installer hosted right here on Cloudflare.
+      <code>.fwsc</code> package and Python installer below.
     </p>
 
     <div class="callout-warn" role="alert">
@@ -470,7 +451,7 @@ footer{
           <span class="pill" id="midi-support-pill">Checking WebMIDI…</span>
         </div>
         <p style="font-size:13px;color:var(--muted)">
-          Connect your FM-1 via a USB data cable (close any DAW/MIDI apps first), click <strong>Detect FM-1</strong>, choose your firmware source, and flash.
+          Connect your FM-1 via a USB data cable (close any DAW/MIDI apps first), click <strong>Detect Connected FM-1</strong>, then flash the latest VizardFM firmware. Do not unplug USB while flashing.
         </p>
 
         <div class="flash-row">
@@ -478,26 +459,8 @@ footer{
           <span id="dev-status" style="font:12px var(--mono);color:var(--muted)">Not detected yet</span>
         </div>
 
-        <div class="src-toggle">
-          <label><input type="radio" name="fw-src" value="latest" checked> Latest VizardFM (Cloudflare)</label>
-          <label><input type="radio" name="fw-src" value="local"> Local <code>.fwsc</code> File (e.g. Stock V15)</label>
-        </div>
-
-        <div id="local-drop" class="dropzone" style="display:none">
-          Drop a <code>.fwsc</code> file here or click to browse
-          <input id="file-input" type="file" accept=".fwsc" style="display:none">
-        </div>
-
-        <label class="confirm-row">
-          <input id="chk-confirm" type="checkbox">
-          <span>I have backed up my FM-1 (recommended via <a href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher</a> / <a href="https://github.com/jvitkauskas/m-bootloader" target="_blank" rel="noopener">m-bootloader</a>) and will not unplug USB while flashing.</span>
-        </label>
-
         <div class="flash-row">
-          <button id="btn-flash" class="btn btn-primary" type="button" disabled>Flash Firmware to FM-1</button>
-          <label style="font:11px var(--mono);color:var(--muted);display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Skip fast 4 KiB sector-diff and stream full package">
-            <input id="chk-classic" type="checkbox" style="accent-color:var(--mint)"> Classic mode
-          </label>
+          <button id="btn-flash" class="btn btn-primary" type="button">2. Flash VizardFM to FM-1</button>
         </div>
 
         <div class="progress-wrap">
@@ -508,12 +471,12 @@ footer{
         <pre class="log-box" id="flash-log">Ready. Click "Detect Connected FM-1" to verify USB-MIDI communication.</pre>
       </div>
 
-      <!-- Direct Downloads (Hosted on Cloudflare Pages) -->
+      <!-- Direct Downloads -->
       <div class="card" style="justify-content:space-between">
         <div>
-          <h3>Direct Downloads (Cloudflare CDN)</h3>
+          <h3>Direct Downloads</h3>
           <p style="margin-bottom:14px">
-            All firmware binaries and helper scripts are hosted directly on Cloudflare alongside this page.
+            Download the latest firmware binaries, checksums, and Python CLI installer directly.
           </p>
           <div class="dl-list" id="dl-list">
             <div class="dl-item">
@@ -573,7 +536,7 @@ footer{
 </footer>
 
 <script type="module">
-import { WebMidiFm1Flasher, parsePackage } from './flasher.js';
+import { WebMidiFm1Flasher } from './flasher.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -658,7 +621,7 @@ ENGINES.forEach((e, i) => {
 });
 selectEngine(0);
 
-// ---- Hydrate latest Cloudflare-hosted firmware manifest ----
+// ---- Hydrate latest firmware manifest ----
 let latestManifest = null;
 async function loadManifest() {
   try {
@@ -675,7 +638,7 @@ async function loadManifest() {
       $('dl-fwsc-meta').textContent = `Release ${m.version || ''}${m.date ? ` · ${m.date}` : ''}${sz ? ` · ${sz}` : ''}`;
       if (m.fwscSha256) $('dl-fwsc-sha').textContent = `SHA-256: ${m.fwscSha256}`;
     } else {
-      $('dl-fwsc-meta').textContent = 'Pending first tagged release build (local .fwsc upload works now)';
+      $('dl-fwsc-meta').textContent = 'Pending first tagged release build';
       $('dl-fwsc-btn').classList.add('disabled');
       $('dl-fwsc-btn').removeAttribute('href');
     }
@@ -688,8 +651,6 @@ loadManifest();
 
 // ---- In-Browser WebMIDI Flasher UI ----
 const flasher = new WebMidiFm1Flasher();
-let localFileBytes = null;
-let localFileName = '';
 let busy = false;
 
 const logLines = [];
@@ -711,6 +672,10 @@ function setProgress(pct, text, cls = '') {
 }
 
 const midiPill = $('midi-support-pill');
+function updateFlashBtn() {
+  $('btn-flash').disabled = busy || !WebMidiFm1Flasher.isSupported();
+}
+
 if (WebMidiFm1Flasher.isSupported()) {
   midiPill.textContent = 'WebMIDI Ready';
 } else {
@@ -718,48 +683,7 @@ if (WebMidiFm1Flasher.isSupported()) {
   midiPill.className = 'pill amber';
   $('btn-detect').disabled = true;
 }
-
-function selectedSource() {
-  return document.querySelector('input[name="fw-src"]:checked')?.value || 'latest';
-}
-
-function updateFlashBtn() {
-  const ok = !busy && WebMidiFm1Flasher.isSupported() && $('chk-confirm').checked &&
-    (selectedSource() === 'latest' || !!localFileBytes);
-  $('btn-flash').disabled = !ok;
-}
-
-document.querySelectorAll('input[name="fw-src"]').forEach((r) => {
-  r.onchange = () => {
-    $('local-drop').style.display = selectedSource() === 'local' ? 'block' : 'none';
-    updateFlashBtn();
-  };
-});
-$('chk-confirm').onchange = updateFlashBtn;
-
-const drop = $('local-drop');
-const fileIn = $('file-input');
-drop.onclick = () => fileIn.click();
-drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag'); };
-drop.ondragleave = () => drop.classList.remove('drag');
-const handleFile = async (file) => {
-  if (!file) return;
-  try {
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const pkg = await parsePackage(buf);
-    localFileBytes = buf;
-    localFileName = file.name;
-    drop.textContent = `Loaded: ${file.name} — ${pkg.product} (${(buf.length / 1024).toFixed(1)} KiB)`;
-    addLog(`Loaded local package ${file.name} (${pkg.product}, SHA-256 ${pkg.sha256.slice(0, 12)}…)`);
-  } catch (err) {
-    localFileBytes = null;
-    drop.textContent = `Invalid file: ${err.message}`;
-    addLog(`ERROR: ${err.message}`);
-  }
-  updateFlashBtn();
-};
-drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('drag'); handleFile(e.dataTransfer?.files?.[0]); };
-fileIn.onchange = (e) => handleFile(e.target.files?.[0]);
+updateFlashBtn();
 
 $('btn-detect').onclick = async () => {
   if (busy) return;
@@ -784,18 +708,13 @@ $('btn-flash').onclick = async () => {
   updateFlashBtn();
   $('btn-detect').disabled = true;
   try {
-    let rawBytes = localFileBytes;
-    if (selectedSource() === 'latest') {
-      const fwFile = latestManifest?.fwscFile || 'vizard-latest.fwsc';
-      setProgress(1, `Downloading ${fwFile}…`);
-      addLog(`Fetching ./downloads/${fwFile} from Cloudflare…`);
-      const res = await fetch(`./downloads/${fwFile}`, { cache: 'no-cache' });
-      if (!res.ok) throw new Error(`No hosted firmware file found yet at ./downloads/${fwFile} (HTTP ${res.status}). Switch to "Local .fwsc File" or publish a release tag first.`);
-      rawBytes = new Uint8Array(await res.arrayBuffer());
-    }
-    const classic = $('chk-classic').checked;
+    const fwFile = latestManifest?.fwscFile || 'vizard-latest.fwsc';
+    setProgress(1, `Downloading ${fwFile}…`);
+    addLog(`Downloading ./downloads/${fwFile}…`);
+    const res = await fetch(`./downloads/${fwFile}`, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`No firmware release file found yet at ./downloads/${fwFile} (HTTP ${res.status}).`);
+    const rawBytes = new Uint8Array(await res.arrayBuffer());
     const id = await flasher.install(rawBytes, {
-      classic,
       onStep: (_stage, pct, msg) => setProgress(pct, msg),
       onLog: addLog,
     });
