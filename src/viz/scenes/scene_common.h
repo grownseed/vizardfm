@@ -20,6 +20,7 @@ static inline uint8_t effective_energy(const viz_frame_t *f, const viz_scene_ctx
     return base;
 }
 
+extern const viz_scene_t g_scene_logo;
 extern const viz_scene_t g_scene_eyesy;
 extern const viz_scene_t g_scene_scope;
 extern const viz_scene_t g_scene_atari;

@@ -11,12 +11,12 @@ export const HORIZON_SKY_NAMES  = ['None', 'Sun & Clouds', 'Rainy Night', 'Deep 
 export const HORIZON_VIZ_NAMES  = ['None', 'Bars', 'Waveform', '3D Mesh', 'Vectorscope', 'Radial Halo', '3D Tunnel', 'Waterfall', 'Liquid Mesh'];
 
 export const HORIZON_FACTORY_PRESETS = [
-  { slot: 0, name: 'Outrun Cruise',  sceneId: 5, paletteId: 20, params: [38,  38,  42,  42, 100, 128, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 1, name: 'Rainy Groove',   sceneId: 5, paletteId: 13, params: [64,  64,  71,  71,  42, 112, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 2, name: 'Dirtbike Snow',  sceneId: 5, paletteId: 14, params: [141, 141, 42, 156, 185, 144, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 3, name: 'Neon Motorbike', sceneId: 5, paletteId: 24, params: [115, 115, 71, 128, 156, 168, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 4, name: 'Cloud & Drops',  sceneId: 5, paletteId: 21, params: [192, 166, 156, 242, 242, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 5, name: 'Alien Breakbot', sceneId: 5, paletteId: 26, params: [243, 218, 185, 185, 242, 128, 192, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
+  { slot: 0, name: 'Outrun Cruise',  sceneId: 6, paletteId: 20, params: [38,  38,  42,  42, 100, 128, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 1, name: 'Rainy Groove',   sceneId: 6, paletteId: 13, params: [64,  64,  71,  71,  42, 112, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 2, name: 'Dirtbike Snow',  sceneId: 6, paletteId: 14, params: [141, 141, 42, 156, 185, 144, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 3, name: 'Neon Motorbike', sceneId: 6, paletteId: 24, params: [115, 115, 71, 128, 156, 168, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 4, name: 'Cloud & Drops',  sceneId: 6, paletteId: 21, params: [192, 166, 156, 242, 242, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 5, name: 'Alien Breakbot', sceneId: 6, paletteId: 26, params: [243, 218, 185, 185, 242, 128, 192, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.LFO_DRIFT },
 ];
 
 export function worldZoomPct(rawVal) {

@@ -134,6 +134,23 @@ static void test_renderer_and_all_scenes(void) {
         assert(non_zero > 200);
     }
 
+    /* Test Vizard Hat (Scene 0) across all 8 motion, color, backdrop, and style modes */
+    f.scene_id = VIZ_SCENE_LOGO;
+    for (uint8_t opt = 0; opt < 8u; opt++) {
+        uint8_t bv = (uint8_t)((opt * 256u + 128u) / 8u);
+        f.palette_id = (uint8_t)((opt * 3u) % VIZ_BUILTIN_PALETTES);
+        f.params[0] = bv;
+        f.params[1] = bv;
+        f.params[2] = bv;
+        f.params[3] = bv;
+        f.params[4] = 160; f.params[5] = 140; f.params[6] = 64; f.params[7] = 128;
+        gfx_clear(r.framebuffer, 0);
+        viz_renderer_render_frame(&r, &f, 0, 160, 150 + opt * 16);
+        uint32_t nz = 0;
+        for (int i = 0; i < VIZ_DISP_PIXELS; i++) if (r.framebuffer[i] != 0) nz++;
+        assert(nz > 500);
+    }
+
     /* Test Horizon World across all layer choices, merged ALGO palettes (0..27), and K8 Zoom (50%..200%) */
     f.scene_id = VIZ_SCENE_HORIZON;
     for (uint8_t opt = 0; opt < 16u; opt++) {
@@ -278,7 +295,20 @@ static void test_hw_ui_and_usb_device(void) {
     assert(f.params[0] == 140);
     assert(viz_frame_get_symmetry(&f) == VIZ_SYM_2WAY);
     assert(ui.hud_kind == HUD_KNOB_ARC);
-    assert(strcmp(ui.hud_sublabel, "5X") == 0); /* Readable setting instead of raw 0..255 number */
+    assert(strcmp(ui.hud_sublabel, "7 SHAPES") == 0); /* Readable setting instead of raw 0..255 number */
+
+    /* Verify Vizard Hat (Scene 0) discrete 8-option K1-K4 stepping & wrap-around */
+    f.scene_id = VIZ_SCENE_LOGO;
+    f.params[0] = 144; /* Bucket 4: EQ PULSE */
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.encoder_delta[ENC_KNOB1] = 1; /* -> Bucket 5: ORBIT FAN */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1002);
+    assert(strcmp(ui.hud_sublabel, "ORBIT FAN") == 0);
+    f.params[0] = 16; /* Bucket 0: 3D CAROUSEL */
+    in.encoder_delta[ENC_KNOB1] = -1; /* Wrap backward -> Bucket 7: CASCADE */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1003);
+    assert(strcmp(ui.hud_sublabel, "CASCADE") == 0);
 
     /* Verify Talking Head discrete knob HUD steps 1 option/click AND wraps around both ends */
     f.scene_id = VIZ_SCENE_TALKING_HEAD;

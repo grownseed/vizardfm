@@ -27,6 +27,7 @@ MODULES = [
     "scenes/lzx.js",
     "scenes/dx7.js",
     "scenes/horizon.js",
+    "scenes/logo.js",
     "scenes/zenith.js",
     "scenes/talking_head.js",
     "renderer.js",

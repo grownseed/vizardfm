@@ -10,6 +10,9 @@ import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
 } from '../bbs/src/mediabunny.js';
 import {
+  formatLogoParam, randomizeLogoParams, LogoHatEngine,
+} from '../bbs/src/scenes/logo.js';
+import {
   HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams,
 } from '../bbs/src/scenes/horizon.js';
 import {
@@ -191,9 +194,38 @@ const zrnd = randomizeZenithParams([42, 71, 156, 128, 99, 144, 216, 128], () => 
 assert.equal(zrnd.length, 8);
 assert.equal(zrnd[7], 128); // Rand Opts preserves Zoom knob
 
-// 8c. Verify Talking Head composable broadcast scene layer mapping, presets & runtime render across all 9 states
-assert.equal(SCENE_NAMES[7], 'Talking Head');
-assert.equal(SCENE_NAMES[8], 'Custom GLSL Shader');
+// 8c. Verify Vizard Hat (Scene 0) + Talking Head composable broadcast scene
+assert.equal(SCENE_NAMES[0], 'Vizard Hat');
+assert.equal(SCENE_NAMES[8], 'Talking Head');
+assert.equal(SCENE_NAMES[9], 'Custom GLSL Shader');
+assert.equal(formatLogoParam(0, 16), '3D Carousel');
+assert.equal(formatLogoParam(0, 128), 'EQ Pulse');
+assert.equal(formatLogoParam(0, 240), 'Cascade');
+assert.equal(formatLogoParam(1, 16), 'Cycle Down');
+assert.equal(formatLogoParam(1, 128), 'Logo Classic');
+assert.equal(formatLogoParam(2, 96), 'Deep Slate');
+assert.equal(formatLogoParam(3, 160), 'D3 Extrude');
+assert.equal(formatLogoParam(7, 128), '100%');
+const lrnd = randomizeLogoParams([128, 128, 96, 160, 128, 128, 64, 128], () => 0.42);
+assert.equal(lrnd.length, 8);
+assert.equal(lrnd[7], 128);
+{
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  const mockCtx = {
+    save: noop, restore: noop, translate: noop, scale: noop, rotate: noop,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop,
+    quadraticCurveTo: noop, arc: noop, ellipse: noop, fill: noop, stroke: noop,
+    fillRect: noop, strokeRect: noop,
+    createLinearGradient: () => grad, createRadialGradient: () => grad,
+  };
+  const lh = new LogoHatEngine();
+  const fakeBands = Array.from({ length: 16 }, (_, i) => 0.5 + (i % 4) * 0.1);
+  for (let opt = 0; opt < 8; opt++) {
+    const v = Math.floor(((opt + 0.5) * 256) / 8);
+    lh.render(mockCtx, 1280, 720, () => '#52f2c8', { flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH }, fakeBands, 0.8, [v, v, v, v, 160, 128, 64, 128], 1 + opt * 0.1, BUILTIN_PALETTES[0]);
+  }
+}
 assert.equal(formatTalkingHeadParam(0, 0), 'None');
 assert.equal(formatTalkingHeadParam(0, 42), 'News Anchor');
 assert.equal(formatTalkingHeadParam(0, 71), 'Charlie');
@@ -288,7 +320,7 @@ assert.ok(gz.length > 2000 && gz.length < 96 * 1024, `Unexpected gzipped size: $
 const html = zlib.gunzipSync(gz).toString('utf8');
 assert.ok(html.includes('id="viz-canvas"') && html.includes('id="wave-canvas"'));
 assert.ok(html.includes('id="topbar"') && html.includes('id="sections-strip"') && html.includes('id="fm1-deck"'), 'Missing grouped BBS sections');
-assert.ok(html.includes('Horizon World') && html.includes('Zenith World') && html.includes('Talking Head') && html.includes('id="factory-presets-row"'), 'Missing Horizon/Zenith/Talking Head scenes or factory presets in BBS');
+assert.ok(html.includes('Vizard Hat') && html.includes('Horizon World') && html.includes('Zenith World') && html.includes('Talking Head') && html.includes('id="factory-presets-row"'), 'Missing Vizard Hat/Horizon/Zenith/Talking Head scenes or factory presets in BBS');
 assert.ok(html.includes('id="btn-rand-opts"') && html.includes('id="btn-rand-preset"') && html.includes('id="btn-rand-colors"'), 'Missing universal Randomize buttons in BBS');
 assert.ok(html.includes('id="sel-rand-mode"') && html.includes('Auto: Colors') && html.includes('Auto: All (P+O+C)') && html.includes('id="sel-rand-interval"'), 'Missing Auto-Randomize 8-mode timer controls in BBS');
 // Regression guard: state.bands is a Uint8Array; calling .map() on it truncates 0..1 floats to integer 0!

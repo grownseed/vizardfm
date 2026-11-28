@@ -36,6 +36,7 @@ static uint8_t hw_pick_bucket(hw_ui_t *ui, uint8_t count) {
 }
 
 static uint8_t hw_scene_discrete_count(uint8_t scene_id, uint8_t pidx) {
+    if (scene_id == VIZ_SCENE_LOGO) return (pidx < 4u) ? 8u : 0u;
     if (pidx >= 5u) return 0u;
     if (scene_id == VIZ_SCENE_HORIZON) return (pidx < 2u) ? 10u : 9u;
     if (scene_id == VIZ_SCENE_ZENITH || scene_id == VIZ_SCENE_TALKING_HEAD) return 9u;
@@ -43,6 +44,25 @@ static uint8_t hw_scene_discrete_count(uint8_t scene_id, uint8_t pidx) {
 }
 
 static void hw_format_scene_param(uint8_t scene_id, uint8_t pidx, uint8_t val, char *out, size_t cap) {
+    if (scene_id == VIZ_SCENE_LOGO) {
+        if (pidx < 4u) {
+            static const char *const k_logo[4][8] = {
+                { "3D CAROUSEL","SLIDE OUT","UNDULATE","FLIP STACK","EQ PULSE","ORBIT FAN","ACCORDION","CASCADE" },
+                { "CYCLE DOWN","CYCLE UP","BEAT SHIFT","PALETTE MAP","LOGO CLASSIC","PAL CYCLE","AUDIO HEAT","NEON SPLIT" },
+                { "SYNTH GRID","RADIAL GLOW","STARFIELD","DEEP SLATE","SCANLINES","PULSE RINGS","DIAG STRIPES","SPEC WALL" },
+                { "DOUBLE DEPTH","NEON OUTLINE","SPLIT SHADE","GHOST ECHO","LED BLOCKS","D3 EXTRUDE","FLOOR MIRROR","FLAT CRISP" },
+            };
+            snprintf(out, cap, "%s", k_logo[pidx][((uint16_t)val * 8u) >> 8]);
+            return;
+        }
+        if (pidx == 4u) { snprintf(out, cap, "%u%%", (unsigned)(20u + ((uint32_t)val * 180u) / 255u)); return; }
+        if (pidx == 5u) { snprintf(out, cap, "%u%%", (unsigned)(25u + ((uint32_t)val * 175u) / 255u)); return; }
+        if (pidx == 6u) { snprintf(out, cap, "%u%%", (unsigned)(((uint32_t)val * 100u) / 255u)); return; }
+        unsigned z = (val <= 128u) ? (50u + ((uint32_t)val * 50u) / 128u)
+                                   : (100u + ((uint32_t)(val - 128u) * 100u) / 127u);
+        snprintf(out, cap, "%u%%", z);
+        return;
+    }
     if (scene_id == VIZ_SCENE_HORIZON || scene_id == VIZ_SCENE_ZENITH || scene_id == VIZ_SCENE_TALKING_HEAD) {
         if (pidx == 5u) {
             unsigned pct = 25u + ((uint32_t)val * 175u) / 255u;
@@ -93,18 +113,25 @@ static void hw_format_scene_param(uint8_t scene_id, uint8_t pidx, uint8_t val, c
         snprintf(out, cap, "%s", k_th[pidx][((uint16_t)val * 9u) >> 8]);
         return;
     }
-    if (scene_id == 0u && pidx == 0u) { snprintf(out, cap, "%u SHAPES", (unsigned)(3u + (val >> 5))); return; }
-    if (scene_id == 1u && (pidx == 0u || pidx == 1u)) { snprintf(out, cap, "%uX", (unsigned)(1u + (val >> 5))); return; }
-    if (scene_id == 1u && pidx == 7u) { snprintf(out, cap, "%s", val >= 128u ? "ON" : "OFF"); return; }
-    if (scene_id == 2u && pidx == 2u) { snprintf(out, cap, "%u RINGS", (unsigned)(3u + (val >> 5))); return; }
-    if (scene_id == 3u && pidx == 1u) { snprintf(out, cap, "%u LINES", (unsigned)(8u + (val >> 3))); return; }
-    if (scene_id == 3u && pidx == 2u) { snprintf(out, cap, "%u LVL", (unsigned)(2u + (val >> 5))); return; }
-    if (scene_id == 4u && pidx == 0u) { snprintf(out, cap, "%u:1", (unsigned)(1u + (val >> 5))); return; }
+    if (scene_id == 1u && pidx == 0u) { snprintf(out, cap, "%u SHAPES", (unsigned)(3u + (val >> 5))); return; }
+    if (scene_id == 2u && (pidx == 0u || pidx == 1u)) { snprintf(out, cap, "%uX", (unsigned)(1u + (val >> 5))); return; }
+    if (scene_id == 2u && pidx == 7u) { snprintf(out, cap, "%s", val >= 128u ? "ON" : "OFF"); return; }
+    if (scene_id == 3u && pidx == 2u) { snprintf(out, cap, "%u RINGS", (unsigned)(3u + (val >> 5))); return; }
+    if (scene_id == 4u && pidx == 1u) { snprintf(out, cap, "%u LINES", (unsigned)(8u + (val >> 3))); return; }
+    if (scene_id == 4u && pidx == 2u) { snprintf(out, cap, "%u LVL", (unsigned)(2u + (val >> 5))); return; }
+    if (scene_id == 5u && pidx == 0u) { snprintf(out, cap, "%u:1", (unsigned)(1u + (val >> 5))); return; }
     snprintf(out, cap, "%u%%", (unsigned)(((uint32_t)val * 100u) / 255u));
 }
 
 static void hw_randomize_options(hw_ui_t *ui, viz_frame_t *frame) {
-    if (frame->scene_id == VIZ_SCENE_HORIZON ||
+    if (frame->scene_id == VIZ_SCENE_LOGO) {
+        uint8_t n = (uint8_t)(2u + (hw_rand32(ui) % 3u));
+        for (uint8_t i = 0; i < n; i++) {
+            uint8_t k = (uint8_t)(hw_rand32(ui) % 4u);
+            frame->params[k] = hw_pick_bucket(ui, 8u);
+            emit_ctrl(ui, VIZ_CTRL_KNOB, k, frame->params[k], 0);
+        }
+    } else if (frame->scene_id == VIZ_SCENE_HORIZON ||
         frame->scene_id == VIZ_SCENE_ZENITH ||
         frame->scene_id == VIZ_SCENE_TALKING_HEAD) {
         static const uint8_t k_hor_counts[5] = { 10, 10, 9, 9, 9 };

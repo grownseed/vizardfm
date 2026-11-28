@@ -200,10 +200,11 @@ void viz_renderer_render_frame(viz_renderer_t *r,
     }
 
     /* Apply autonomous LFO drift and momentary beat drop / hue rotate stingers onto local copy.
-     * Note: Composable scenes (Horizon, Zenith, Talking Head) use K1-K5 as discrete layer
-     * selectors, so never oscillate params[0]/params[2] on them. */
+     * Note: Discrete-option scenes (Vizard Hat, Horizon, Zenith, Talking Head) use K1-K4/K5 as
+     * discrete selectors, so never oscillate params[0]/params[2] on them. */
     viz_frame_t eff = *frame;
     if ((eff.flags & VIZ_FLAG_LFO_DRIFT) &&
+        eff.scene_id != VIZ_SCENE_LOGO &&
         eff.scene_id != VIZ_SCENE_HORIZON &&
         eff.scene_id != VIZ_SCENE_ZENITH &&
         eff.scene_id != VIZ_SCENE_TALKING_HEAD) {

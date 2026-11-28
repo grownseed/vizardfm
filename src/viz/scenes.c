@@ -3,6 +3,7 @@
 
 /* Central registry of modular visual scene engines (see src/viz/scenes/) */
 static const viz_scene_t *const k_scenes[] = {
+    &g_scene_logo,
     &g_scene_eyesy,
     &g_scene_scope,
     &g_scene_atari,

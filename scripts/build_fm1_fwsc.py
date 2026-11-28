@@ -32,6 +32,7 @@ VIZARD_C_SRCS = [
     "src/core/protocol.c",
     "src/viz/palettes.c",
     "src/viz/gfx.c",
+    "src/viz/scenes/scene_logo.c",
     "src/viz/scenes/scene_eyesy.c",
     "src/viz/scenes/scene_scope.c",
     "src/viz/scenes/scene_atari.c",

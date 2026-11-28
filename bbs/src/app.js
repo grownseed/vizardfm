@@ -6,6 +6,7 @@ import { CTRL_SUBTYPE, CTRL_MASK, VIZ_FLAG, packRgb565 } from './protocol.js';
 import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
+import { formatLogoParam, randomizeLogoParams } from './scenes/logo.js';
 import { HORIZON_FACTORY_PRESETS, formatHorizonParam, randomizeHorizonParams } from './scenes/horizon.js';
 import { ZENITH_FACTORY_PRESETS, formatZenithParam, randomizeZenithParams } from './scenes/zenith.js';
 import { TALKING_HEAD_FACTORY_PRESETS, formatTalkingHeadParam, randomizeTalkingHeadParams } from './scenes/talking_head.js';
@@ -338,16 +339,17 @@ function buildPresetPayload() {
 }
 
 function formatKnobVal(pidx, val) {
-  if (state.sceneId === 5) return formatHorizonParam(pidx, val);
-  if (state.sceneId === 6) return formatZenithParam(pidx, val);
-  if (state.sceneId === 7) return formatTalkingHeadParam(pidx, val);
-  if (state.sceneId === 0 && pidx === 0) return `${3 + (val >> 5)} shapes`;
-  if (state.sceneId === 1 && (pidx === 0 || pidx === 1)) return `${1 + (val >> 5)}x`;
-  if (state.sceneId === 1 && pidx === 7) return val >= 128 ? 'ON' : 'OFF';
-  if (state.sceneId === 2 && pidx === 2) return `${3 + (val >> 5)} rings`;
-  if (state.sceneId === 3 && pidx === 1) return `${8 + (val >> 3)} lines`;
-  if (state.sceneId === 3 && pidx === 2) return `${2 + (val >> 5)} lvl`;
-  if (state.sceneId === 4 && pidx === 0) return `${1 + (val >> 5)}:1`;
+  if (state.sceneId === 0) return formatLogoParam(pidx, val);
+  if (state.sceneId === 6) return formatHorizonParam(pidx, val);
+  if (state.sceneId === 7) return formatZenithParam(pidx, val);
+  if (state.sceneId === 8) return formatTalkingHeadParam(pidx, val);
+  if (state.sceneId === 1 && pidx === 0) return `${3 + (val >> 5)} shapes`;
+  if (state.sceneId === 2 && (pidx === 0 || pidx === 1)) return `${1 + (val >> 5)}x`;
+  if (state.sceneId === 2 && pidx === 7) return val >= 128 ? 'ON' : 'OFF';
+  if (state.sceneId === 3 && pidx === 2) return `${3 + (val >> 5)} rings`;
+  if (state.sceneId === 4 && pidx === 1) return `${8 + (val >> 3)} lines`;
+  if (state.sceneId === 4 && pidx === 2) return `${2 + (val >> 5)} lvl`;
+  if (state.sceneId === 5 && pidx === 0) return `${1 + (val >> 5)}:1`;
   return `${Math.round((val * 100) / 255)}%`;
 }
 
@@ -365,15 +367,19 @@ function loadFactoryPreset(preset, quiet = false) {
 }
 
 function randomizeCurrentOptions(quiet = false) {
-  if (state.sceneId === 5) {
+  if (state.sceneId === 0) {
+    state.params = randomizeLogoParams(state.params);
+    controlDirtyMask |= 2;
+    if (!quiet) showToast(`Vizard Hat: ${formatLogoParam(0, state.params[0])} / ${formatLogoParam(1, state.params[1])}`, 1400);
+  } else if (state.sceneId === 6) {
     state.params = randomizeHorizonParams(state.params);
     controlDirtyMask |= 2;
     if (!quiet) showToast(`Horizon: ${formatHorizonParam(0, state.params[0])} / ${formatHorizonParam(2, state.params[2])}`, 1400);
-  } else if (state.sceneId === 6) {
+  } else if (state.sceneId === 7) {
     state.params = randomizeZenithParams(state.params);
     controlDirtyMask |= 2;
     if (!quiet) showToast(`Zenith: ${formatZenithParam(0, state.params[0])} / ${formatZenithParam(3, state.params[3])}`, 1400);
-  } else if (state.sceneId === 7) {
+  } else if (state.sceneId === 8) {
     state.params = randomizeTalkingHeadParams(state.params);
     controlDirtyMask |= 2;
     if (!quiet) showToast(`Talking Head: ${formatTalkingHeadParam(0, state.params[0])} / ${formatTalkingHeadParam(1, state.params[1])}`, 1400);
@@ -402,7 +408,7 @@ function randomizeColors(quiet = false) {
 
 function randomizePresetOrScene(quiet = false) {
   // Strictly switch ONLY the active scene/preset (never mutate knobs or palette here)
-  const builtin = 8; // Scenes 0..7
+  const builtin = 9; // Scenes 0..8
   let next = Math.floor(Math.random() * builtin);
   if (next === state.sceneId) next = (next + 1) % builtin;
   state.sceneId = next;
@@ -498,14 +504,15 @@ function syncUiFromState() {
   for (let i = 0; i < SCENE_NAMES.length; i++) {
     const sk = $(`scene-key-${i}`);
     if (!sk) continue;
+    const keyLbl = i === 9 ? '0' : String(i + 1);
     if (state.sceneBank === 1 && i < ALL_FACTORY_PRESETS.length) {
       const fp = ALL_FACTORY_PRESETS[i];
-      sk.innerHTML = `${i + 1} ${fp.name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
-      sk.title = `Bank 2 Preset ${i + 1}: ${fp.name} [${i + 1}]`;
+      sk.innerHTML = `${i + 1} ${fp.name.split(' ')[0]} <kbd>${keyLbl}</kbd>`;
+      sk.title = `Bank 2 Preset ${i + 1}: ${fp.name} [${keyLbl}]`;
       sk.classList.toggle('active', state.sceneId === fp.sceneId && state.params[0] === fp.params[0] && state.params[2] === fp.params[2] && state.params[3] === fp.params[3]);
     } else {
-      sk.innerHTML = `${i + 1} ${SCENE_NAMES[i].split(' ')[0]} <kbd>${i + 1}</kbd>`;
-      sk.title = `Scene ${i + 1}: ${SCENE_NAMES[i]} [${i + 1}]`;
+      sk.innerHTML = `${i + 1} ${SCENE_NAMES[i].split(' ')[0]} <kbd>${keyLbl}</kbd>`;
+      sk.title = `Scene ${i + 1}: ${SCENE_NAMES[i]} [${keyLbl}]`;
       sk.classList.toggle('active', state.sceneId === i);
     }
   }
@@ -571,7 +578,7 @@ function initUi() {
       e.preventDefault();
       const pidx = state.knobPage * 4 + k;
       const step = e.deltaY < 0 ? 1 : -1;
-      const disc = pidx < 5 ? (state.sceneId === 5 ? (pidx < 2 ? 10 : 9) : (state.sceneId === 6 || state.sceneId === 7 ? 9 : 0)) : 0;
+      const disc = state.sceneId === 0 ? (pidx < 4 ? 8 : 0) : (pidx < 5 ? (state.sceneId === 6 ? (pidx < 2 ? 10 : 9) : (state.sceneId === 7 || state.sceneId === 8 ? 9 : 0)) : 0);
       if (disc > 0) {
         const cur = (state.params[pidx] * disc) >> 8;
         const next = ((cur + step) % disc + disc) % disc;
@@ -586,14 +593,15 @@ function initUi() {
     knobsBox.appendChild(cell);
   }
 
-  // Lower keys: Bank 1 = scene hot-select (1..7); Bank 2 = Horizon World factory presets (1..6)
+  // Lower keys: Bank 1 = scene hot-select (1..9, 0); Bank 2 = factory presets
   const sceneKeysRow = $('scene-keys-row');
   SCENE_NAMES.forEach((name, i) => {
     const b = document.createElement('button');
+    const keyLbl = i === 9 ? '0' : String(i + 1);
     b.id = `scene-key-${i}`;
     b.className = 'key-btn';
-    b.title = `Scene ${i + 1}: ${name} [${i + 1}]`;
-    b.innerHTML = `${i + 1} ${name.split(' ')[0]} <kbd>${i + 1}</kbd>`;
+    b.title = `Scene ${i + 1}: ${name} [${keyLbl}]`;
+    b.innerHTML = `${i + 1} ${name.split(' ')[0]} <kbd>${keyLbl}</kbd>`;
     b.onclick = () => {
       if (state.sceneBank === 1 && i < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[i]);
       else setScene(i);
@@ -808,7 +816,7 @@ function initUi() {
   $('btn-shader-apply').onclick = () => {
     const ok = engine.compileCustomShader($('glsl-code').value);
     $('shader-err').textContent = ok ? 'Compiled OK — Streaming 60x60 preview to FM-1 (B)' : engine.glError;
-    if (ok) setScene(8);
+    if (ok) setScene(9);
   };
 
   $('btn-preset-open').onclick = () => $('modal-preset').classList.toggle('hidden');
@@ -904,10 +912,12 @@ function initUi() {
     }
     if (e.repeat && k !== '-' && k !== '=') return;
 
-    if (k >= '1' && k <= String(SCENE_NAMES.length)) {
-      const idx = Number(k) - 1;
-      if (state.sceneBank === 1 && idx < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[idx]);
-      else setScene(idx);
+    if ((k >= '1' && k <= '9') || k === '0') {
+      const idx = k === '0' ? 9 : Number(k) - 1;
+      if (idx < SCENE_NAMES.length) {
+        if (state.sceneBank === 1 && idx < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[idx]);
+        else setScene(idx);
+      }
     }
     else if (e.key === '[') { setScene(state.sceneId - 1); }
     else if (e.key === ']') { setScene(state.sceneId + 1); }
@@ -958,9 +968,9 @@ function initUi() {
   if (reqScene !== null && reqScene !== '' && Number.isFinite(Number(reqScene))) {
     const idx = Math.max(0, Math.min(SCENE_NAMES.length - 1, Number(reqScene) | 0));
     state.sceneId = idx;
-    if (idx === 5) { state.paletteId = 20; state.params = [192, 166, 185, 185, 242, 128, 200, 128]; }
-    else if (idx === 6) { state.paletteId = 21; state.params = [42, 71, 156, 42, 99, 144, 216, 128]; }
-    else if (idx === 7) { state.paletteId = 20; state.params = [156, 71, 42, 213, 128, 136, 210, 128]; }
+    if (idx === 6) { state.paletteId = 20; state.params = [192, 166, 185, 185, 242, 128, 200, 128]; }
+    else if (idx === 7) { state.paletteId = 21; state.params = [42, 71, 156, 42, 99, 144, 216, 128]; }
+    else if (idx === 8) { state.paletteId = 20; state.params = [156, 71, 42, 213, 128, 136, 210, 128]; }
   }
 
   syncUiFromState();
@@ -1069,7 +1079,7 @@ function frameLoop(nowMs) {
   }
 
   // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active
-  if (state.sceneId === 8 && (nowMs - lastPreviewSentMs) >= 66) {
+  if (state.sceneId === 9 && (nowMs - lastPreviewSentMs) >= 66) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }

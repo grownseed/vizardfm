@@ -22,9 +22,9 @@ export const ZENITH_VIZ_NAMES = [
 ];
 
 export const ZENITH_FACTORY_PRESETS = [
-  { slot: 6, name: 'Starfighter', sceneId: 6, paletteId: 20, params: [42, 71, 156, 128, 99, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 7, name: 'Piggy Clouds', sceneId: 6, paletteId: 21, params: [185, 185, 71, 71, 156, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 8, name: 'Matrix Life', sceneId: 6, paletteId: 12, params: [213, 242, 128, 242, 242, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 6, name: 'Starfighter', sceneId: 7, paletteId: 20, params: [42, 71, 156, 128, 99, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 7, name: 'Piggy Clouds', sceneId: 7, paletteId: 21, params: [185, 185, 71, 71, 156, 112, 208, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 8, name: 'Matrix Life', sceneId: 7, paletteId: 12, params: [213, 242, 128, 242, 242, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
 ];
 
 export function formatZenithParam(idx, rawVal) {

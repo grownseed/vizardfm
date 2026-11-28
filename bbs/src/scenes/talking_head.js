@@ -23,9 +23,9 @@ export const TALKING_HEAD_ATMO_NAMES = [
 ];
 
 export const TALKING_HEAD_FACTORY_PRESETS = [
-  { slot: 9, name: 'Late Night', sceneId: 7, paletteId: 14, params: [42, 42, 71, 128, 42, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 10, name: 'Clown Show', sceneId: 7, paletteId: 20, params: [156, 128, 42, 42, 128, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
-  { slot: 11, name: 'Cyber Bot', sceneId: 7, paletteId: 12, params: [128, 213, 99, 242, 156, 136, 210, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 9, name: 'Late Night', sceneId: 8, paletteId: 14, params: [42, 42, 71, 128, 42, 128, 200, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 10, name: 'Clown Show', sceneId: 8, paletteId: 20, params: [156, 128, 42, 42, 128, 144, 216, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
+  { slot: 11, name: 'Cyber Bot', sceneId: 8, paletteId: 12, params: [128, 213, 99, 242, 156, 136, 210, 128], flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH },
 ];
 
 export function formatTalkingHeadParam(idx, rawVal) {

@@ -13,6 +13,7 @@ BUILD_DIR := build
 DIST_DIR  := $(BUILD_DIR)/dist
 
 SCENE_SRCS := \
+	src/viz/scenes/scene_logo.c \
 	src/viz/scenes/scene_eyesy.c \
 	src/viz/scenes/scene_scope.c \
 	src/viz/scenes/scene_atari.c \

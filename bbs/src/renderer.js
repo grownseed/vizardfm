@@ -2,6 +2,7 @@
 // Orchestrates all scenes in ./scenes/ + custom GLSL shader + 60x60 TFT preview downsampler
 
 import { VIZ_FLAG, packRgb565 } from './protocol.js';
+import { LogoHatEngine } from './scenes/logo.js';
 import { drawEyesy } from './scenes/eyesy.js';
 import { drawScope } from './scenes/scope.js';
 import { drawAtari } from './scenes/atari.js';
@@ -67,6 +68,7 @@ export const BUILTIN_PALETTES = [
 ];
 
 export const SCENE_NAMES = [
+  'Vizard Hat',
   'EYESY Orbit',
   'Tek P31 Scope',
   'Atari C240',
@@ -79,6 +81,7 @@ export const SCENE_NAMES = [
 ];
 
 export const SCENE_PARAM_LABELS = [
+  ['Motion', 'Colors', 'Backdrop', 'Style', 'React', 'Speed', 'Gap', 'Scale'],
   ['Shapes', 'Radius', 'Spin', 'Trails', 'Zoom', 'Size', 'Color', 'Morph'],
   ['Freq X', 'Freq Y', 'Phase', 'Persist', 'Drift', 'FM Mod', 'Bloom', 'Grid'],
   ['Width', 'Height', 'Rings', 'Trails', 'Cycle', 'Shape', 'Bold', 'Pulse'],
@@ -200,6 +203,7 @@ export class VizEngine {
     this.lfoPhase = 0;
     this.spinAngle = 0;
     this.smearReady = false;
+    this.logoHat = new LogoHatEngine();
     this.horizon = new HorizonWorldEngine();
     this.zenith = new ZenithWorldEngine();
     this.talkingHead = new TalkingHeadEngine();
@@ -336,14 +340,16 @@ export class VizEngine {
     const trails = !!(state.flags & VIZ_FLAG.FX_TRAILS) || !!(state.stingers & (1 << 11));
 
     const palCss = (t, a = 1) => paletteToCss(pal, t, a);
-    if (state.sceneId === 8 && this.gl && this.glProg) {
+    if (state.sceneId === 9 && this.gl && this.glProg) {
       this.renderCustomGlsl(bands, rms, beat, params, timeSec);
       ctx.drawImage(this.glCanvas, 0, 0, W, H);
-    } else if (state.sceneId === 5) {
-      this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
+    } else if (state.sceneId === 0) {
+      this.logoHat.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else if (state.sceneId === 6) {
-      this.zenith.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
+      this.horizon.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else if (state.sceneId === 7) {
+      this.zenith.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
+    } else if (state.sceneId === 8) {
       this.talkingHead.render(ctx, W, H, palCss, state, bands, beat, state.params, timeSec, pal);
     } else {
       // Background fade / trails
@@ -356,7 +362,7 @@ export class VizEngine {
         ctx.fillRect(0, 0, W, H);
       }
 
-      switch (state.sceneId % 5) {
+      switch ((state.sceneId - 1) % 5) {
         case 0: drawEyesy(ctx, W, H, palCss, bands, energy, beat, params, timeSec, trails, this.canvas); break;
         case 1: drawScope(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
         case 2: drawAtari(ctx, W, H, palCss, bands, energy, beat, params, timeSec); break;
