@@ -92,12 +92,15 @@ static bool send_segment(mini_tcp_server_t *srv,
         memcpy(seg + hlen, payload, payload_len);
     }
     wr_be16(seg + 16, tcp_checksum(srv->local_ip, c->peer_ip, seg, hlen + payload_len));
-    return srv->tx_fn(srv->tx_ctx, c->peer_ip, c->peer_mac, seg, hlen + payload_len);
+    bool ok = srv->tx_fn(srv->tx_ctx, c->peer_ip, c->peer_mac, seg, hlen + payload_len);
+    if (ok) srv->tx_segs++;
+    return ok;
 }
 
 static void send_rst_direct(mini_tcp_server_t *srv,
                             uint32_t peer_ip,
                             const uint8_t peer_mac[6],
+                            uint16_t src_port,
                             uint16_t peer_port,
                             uint32_t seq,
                             uint32_t ack,
@@ -105,7 +108,7 @@ static void send_rst_direct(mini_tcp_server_t *srv,
     if (!srv || !srv->tx_fn) return;
     uint8_t seg[20];
     memset(seg, 0, sizeof(seg));
-    wr_be16(seg + 0, srv->listen_port);
+    wr_be16(seg + 0, src_port);
     wr_be16(seg + 2, peer_port);
     wr_be32(seg + 4, seq);
     wr_be32(seg + 8, ack);
@@ -161,11 +164,12 @@ static void pump_tx(mini_tcp_server_t *srv, mini_tcp_conn_t *c, uint32_t now_ms)
         return;
     }
 
-    /* HTTP response streaming (up to 2 segments in flight for snappy BBS page load) */
+    /* HTTP response streaming (up to 2 segments in flight for reliable Wi-Fi delivery) */
     uint32_t total = c->hdr_len + c->body_len;
     if (total == 0u) return;
 
     uint32_t wnd_cap = c->peer_wnd ? c->peer_wnd : MINI_TCP_MSS;
+    if (wnd_cap < MINI_TCP_MSS) wnd_cap = MINI_TCP_MSS;
     if (wnd_cap > 2u * MINI_TCP_MSS) wnd_cap = 2u * MINI_TCP_MSS;
 
     for (int burst = 0; burst < 2; burst++) {
@@ -293,6 +297,7 @@ static void handle_http_request(mini_tcp_server_t *srv, mini_tcp_conn_t *c, uint
     }
 
     /* Parse request path */
+    srv->http_reqs++;
     char path[96];
     path[0] = '\0';
     const char *sp1 = NULL;
@@ -649,13 +654,14 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
     if (data_off < 20u || data_off > tcp_len) return;
     if (dst_port != srv->listen_port) {
         if (!(flags & TCP_FLAG_RST)) {
-            send_rst_direct(srv, src_ip, src_mac, src_port,
+            send_rst_direct(srv, src_ip, src_mac, dst_port, src_port,
                             (flags & TCP_FLAG_ACK) ? ack : 0u,
                             seq + (tcp_len - data_off) + ((flags & TCP_FLAG_SYN) ? 1u : 0u),
                             TCP_FLAG_RST | TCP_FLAG_ACK);
         }
         return;
     }
+    srv->rx_segs++;
 
     const uint8_t *payload = tcp + data_off;
     uint32_t payload_len = tcp_len - data_off;
@@ -693,7 +699,7 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
     }
 
     if (!c) {
-        send_rst_direct(srv, src_ip, src_mac, src_port, ack, seq, TCP_FLAG_RST);
+        send_rst_direct(srv, src_ip, src_mac, dst_port, src_port, ack, seq, TCP_FLAG_RST);
         return;
     }
 

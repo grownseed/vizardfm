@@ -113,5 +113,6 @@ bool             hal_wifi_start_softap(const char *ssid, const char *ip_addr);
 hal_wifi_state_t hal_wifi_get_state(void);
 bool             hal_wifi_get_ip_str(char *buf, size_t buf_len);
 int8_t           hal_wifi_get_rssi(void);
+void             hal_wifi_get_diag(char *buf, size_t buf_len);
 
 #endif /* FM1_HAL_H */

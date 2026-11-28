@@ -315,4 +315,9 @@ int8_t hal_wifi_get_rssi(void) {
     return (g_wifi_state == HAL_WIFI_STA_CONNECTED) ? (int8_t)wifi_get_rssi() : 0;
 }
 
+void hal_wifi_get_diag(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    snprintf(buf, buf_len, "WL82 WIFI");
+}
+
 #endif /* FM1_TARGET_WL82 */

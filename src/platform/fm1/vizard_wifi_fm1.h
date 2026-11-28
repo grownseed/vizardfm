@@ -77,6 +77,11 @@ static struct {
     uint16_t             net_port;
     bool                 net_captive;
     net_server_cb_t      net_cb;
+
+    /* Live diagnostic counters shown on GLO screen */
+    uint32_t             dhcp_n;
+    uint32_t             dns_n;
+    uint32_t             data_rx_n;
 } g_vw;
 
 static inline uint8_t *vw_frame(void) {
@@ -183,7 +188,8 @@ static void vw_send_frame(uint32_t len) {
         }
         int s = vw_ap_slot_of(f + 4);
         if (s >= 0 && g_vw.keyed[s]) {
-            vw_tx_raw(len, (uint32_t)s + 1u, 1u, FM1_WIFI_RATE_CCK2);
+            /* Use hardware-proven CCK 1 Mbps rate for all AP unicast frames */
+            vw_tx_raw(len, (uint32_t)s + 1u, 1u, FM1_WIFI_RATE_CCK1);
         }
         return;
     }
@@ -191,8 +197,7 @@ static void vw_send_frame(uint32_t len) {
     if (g_vw.sta_up) {
         bool prot = (f[0] == 0x08u && (f[1] & 0x40u));
         uint32_t wcid = prot ? 1u : VIZ_WA_PLAIN;
-        uint32_t rate = prot ? FM1_WIFI_RATE_CCK2 : FM1_WIFI_RATE_CCK1;
-        vw_tx_raw(len, wcid, 1u, rate);
+        vw_tx_raw(len, wcid, 1u, FM1_WIFI_RATE_CCK1);
     }
 }
 
@@ -227,6 +232,7 @@ static void vw_on_udp_rx(void *ctx, int64_t now_us, uint32_t src_ip, uint16_t sr
         uint8_t rep[256];
         size_t rlen = dns_build_captive_reply(p, n, ip4, rep, sizeof(rep));
         if (rlen > 0u) {
+            g_vw.dns_n++;
             uint32_t flen = wifi_ip_send_udp(&g_vw.wip, 53u, src_ip, src_port, rep, (uint32_t)rlen, vw_frame());
             if (flen > 0u) vw_send_frame(flen);
         }
@@ -247,6 +253,7 @@ static uint32_t vw_ap_dhcp_srv(struct wifi_ip *wip, const uint8_t *src_mac,
     uint8_t rep[WIFI_AP_DHCP_MSG_MAX];
     uint32_t rl = wifi_ap_dhcp_reply(&g_vw.dhcp, msg, n, rep);
     if (!rl) return 0u;
+    g_vw.dhcp_n++;
     uint32_t yi = ((uint32_t)rep[16] << 24) | ((uint32_t)rep[17] << 16) |
                   ((uint32_t)rep[18] << 8)  | (uint32_t)rep[19];
     if (yi) {
@@ -384,6 +391,7 @@ static void vw_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_us
         return;
     }
     if (!g_vw.keyed[s] || len < hl + 8u) return;
+    g_vw.data_rx_n++;
 
     /* Accept frames addressed to AP MAC or broadcast/multicast */
     if (memcmp(f + 16, g_vw.ap.mac, 6u) != 0 && !(f[16] & 1u)) {
@@ -522,7 +530,7 @@ static void vizard_wifi_poll(void) {
     }
 
     if (g_vw.ap_up) {
-        vw_drain_rx(16u);
+        vw_drain_rx(32u);
         /* 102 ms SoftAP Beacon */
         if ((now - g_vw.t_beacon) >= VIZ_WA_BEACON_MS) {
             g_vw.t_beacon = now;
@@ -535,7 +543,7 @@ static void vizard_wifi_poll(void) {
         }
         mini_tcp_poll(&g_vw.tcp, now);
     } else if (g_vw.sta_up) {
-        vw_drain_rx(16u);
+        vw_drain_rx(32u);
         uint32_t tx_len = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
         if (tx_len > 0u) vw_send_frame(tx_len);
         mini_tcp_poll(&g_vw.tcp, now);
@@ -711,6 +719,25 @@ bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
 }
 
 int8_t hal_wifi_get_rssi(void) { return g_vw.rssi; }
+
+void hal_wifi_get_diag(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    if (!g_vw.radio_up) {
+        snprintf(buf, buf_len, "RADIO STARTING...");
+        return;
+    }
+    if (g_vw.ap_want && !g_vw.ap_up) {
+        snprintf(buf, buf_len, "AP KEYGEN...");
+        return;
+    }
+    uint32_t cl = 0u;
+    for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+        if (g_vw.keyed[i]) cl++;
+    }
+    snprintf(buf, buf_len, "CL:%u DH:%u TC:%u TX:%u",
+             (unsigned)cl, (unsigned)(g_vw.dhcp_n % 100u),
+             (unsigned)(g_vw.tcp.rx_segs % 1000u), (unsigned)(g_vw.tcp.tx_segs % 1000u));
+}
 
 /* ---- http_ws_server.c bare-metal hooks ---- */
 bool fm1_wifi_net_start(uint16_t port, bool captive_portal, const net_server_cb_t *cb) {

@@ -298,3 +298,8 @@ int8_t hal_wifi_get_rssi(void) {
     ensure_init();
     return (g_host.wifi_state == HAL_WIFI_STA_CONNECTED) ? -54 : 0;
 }
+
+void hal_wifi_get_diag(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    snprintf(buf, buf_len, "HOST SIM WIFI OK");
+}
