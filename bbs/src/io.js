@@ -278,60 +278,114 @@ export class AudioHub {
   startTestSynth() {
     this.ensureContext();
     this.stopSource();
-    const bus = this.ctx.createGain();
+    const ctx = this.ctx;
+    const bus = ctx.createGain();
     bus.gain.value = 0.55;
     this.connectNode(bus, true);
-    let step = 0;
-    const notes = [110, 130.8, 146.8, 164.8, 196, 146.8, 220, 164.8];
-    this.testTimer = setInterval(() => {
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      // Kick on 4-on-the-floor
-      if (step % 2 === 0) {
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
-        g.gain.setValueAtTime(0.9, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        osc.connect(g); g.connect(bus);
-        osc.start(now); osc.stop(now + 0.2);
-      }
-      // FM bass/arp note
-      const car = this.ctx.createOscillator();
-      const mod = this.ctx.createOscillator();
-      const mg = this.ctx.createGain();
-      const cg = this.ctx.createGain();
-      const f = notes[step % notes.length];
-      car.frequency.value = f;
-      mod.frequency.value = f * 2;
-      mg.gain.setValueAtTime(f * 2.5, now);
-      mg.gain.exponentialRampToValueAtTime(10, now + 0.18);
-      cg.gain.setValueAtTime(0.32, now);
-      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    // Pre-generate one shared noise buffer for snares & hi-hats (zero per-step allocations)
+    const nLen = Math.floor(ctx.sampleRate * 0.16);
+    const noiseBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+    const nCh = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) nCh[i] = Math.random() * 2 - 1;
+
+    // 8-bar (128 x 16th-note @ 120 BPM = 16s) evolving FM groove:
+    // Bars 0-3: Am - F - C - G | Bars 4-7: Dm - Am - F - E7 (with builds, fills & melody shift)
+    const m2f = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const roots = [33, 29, 36, 31, 38, 33, 29, 28]; // A1 F1 C2 G1 D2 A1 F1 E1
+    const chords = [
+      [0, 3, 7, 12], [0, 4, 7, 12], [0, 4, 7, 12], [0, 4, 7, 11],
+      [0, 3, 7, 10], [0, 3, 7, 12], [0, 4, 7, 11], [0, 4, 7, 10],
+    ];
+    const bassPat = [0, -1, 12, 0, -1, 7, 12, -1, 0, 0, 12, -1, 7, -1, 10, 12];
+    const arpA = [0, -1, 1, 2, -1, 3, 2, 1, 0, -1, 2, 3, 2, -1, 1, -1];
+    const arpB = [3, 2, -1, 1, 2, 3, 1, -1, 3, -1, 2, 0, 1, 2, 3, 2];
+
+    const fmTone = (now, freq, ratio, idx, dur, amp, endFreq = 0) => {
+      const car = ctx.createOscillator(), mod = ctx.createOscillator();
+      const mg = ctx.createGain(), cg = ctx.createGain();
+      car.frequency.setValueAtTime(freq, now);
+      if (endFreq) car.frequency.exponentialRampToValueAtTime(endFreq, now + dur * 0.7);
+      mod.frequency.setValueAtTime(freq * ratio, now);
+      mg.gain.setValueAtTime(freq * idx, now);
+      mg.gain.exponentialRampToValueAtTime(8, now + dur);
+      cg.gain.setValueAtTime(amp, now);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + dur);
       mod.connect(mg); mg.connect(car.frequency);
       car.connect(cg); cg.connect(bus);
       mod.start(now); car.start(now);
-      mod.stop(now + 0.23); car.stop(now + 0.23);
-      // Crisp metallic hi-hat / upper-band sparkle on alternating steps
-      if (step % 2 === 1) {
-        const len = Math.floor(this.ctx.sampleRate * 0.045);
-        const nb = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-        const ch = nb.getChannelData(0);
-        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
-        const ns = this.ctx.createBufferSource();
-        ns.buffer = nb;
-        const hp = this.ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 5500;
-        const hg = this.ctx.createGain();
-        hg.gain.setValueAtTime(0.24, now);
-        hg.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-        ns.connect(hp); hp.connect(hg); hg.connect(bus);
-        ns.start(now);
+      mod.stop(now + dur + 0.01); car.stop(now + dur + 0.01);
+    };
+
+    const noiseHit = (now, type, freq, dur, amp) => {
+      const ns = ctx.createBufferSource();
+      ns.buffer = noiseBuf;
+      const flt = ctx.createBiquadFilter();
+      flt.type = type; flt.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(amp, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      ns.connect(flt); flt.connect(g); g.connect(bus);
+      ns.start(now); ns.stop(now + dur + 0.01);
+    };
+
+    let step = 0;
+    this.testTimer = setInterval(() => {
+      if (!this.ctx) return;
+      const now = ctx.currentTime;
+      const s = step & 15;
+      const bar = (step >> 4) & 7;
+      const root = roots[bar];
+      const ch = chords[bar];
+      const fill = bar === 7 && s >= 12;
+
+      // 1. Kick (4-on-the-floor + syncopated pickups)
+      if ((s & 3) === 0 || (bar % 2 === 1 && s === 14) || (bar === 3 && s === 10)) {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.frequency.setValueAtTime(145, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.13);
+        g.gain.setValueAtTime(0.92, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(g); g.connect(bus);
+        osc.start(now); osc.stop(now + 0.19);
       }
-      step++;
-    }, 240);
+
+      // 2. Snare / clap on 2 & 4 (enters bar 1) + bar-8 turnaround roll
+      if ((bar >= 1 && (s === 4 || s === 12)) || fill) {
+        const amp = fill ? 0.22 + (s - 12) * 0.07 : 0.34;
+        noiseHit(now, 'bandpass', 1850 + (bar & 1) * 350, 0.11, amp);
+        fmTone(now, 195, 1.5, 0.9, 0.08, amp * 0.65, 110);
+      }
+
+      // 3. Hi-hats (closed 16ths + open hat lift)
+      if ((s & 1) === 1 || (bar >= 2 && (s === 6 || s === 14))) {
+        const open = (s === 14 && (bar & 1) === 1) || (s === 10 && bar >= 4);
+        noiseHit(now, 'highpass', open ? 6200 : 7600, open ? 0.12 : 0.04, open ? 0.24 : (s % 4 === 2 ? 0.2 : 0.13));
+      }
+
+      // 4. Evolving FM bassline (brightens in Section B bars 4..7)
+      const bo = bassPat[s];
+      if (bo >= 0 && !fill) {
+        const f = m2f(root + bo);
+        const modIdx = (bar >= 4 ? 3.2 : 2.1) + (s % 4 === 0 ? 1.0 : 0);
+        fmTone(now, f, 2, modIdx, s % 4 === 0 ? 0.22 : 0.14, 0.3);
+      }
+
+      // 5. Melodic DX7 bell arp (upper mids & highs) + warm chord stab on bar start
+      const ai = (bar >= 4 ? arpB : arpA)[s];
+      if (ai >= 0 && (bar >= 1 || s >= 8)) {
+        const oct = (bar === 5 || bar === 6) ? 36 : 24;
+        const f = m2f(root + oct + ch[ai % ch.length]);
+        fmTone(now, f, bar >= 4 ? 3 : 2, 1.8, 0.18, 0.16);
+      }
+      if (s === 0 && bar >= 2) {
+        for (const deg of [1, 2]) {
+          fmTone(now, m2f(root + 24 + ch[deg]), 1, 0.7, 0.52, 0.1);
+        }
+      }
+
+      step = (step + 1) & 127;
+    }, 125); // 16th note @ exact 120 BPM
   }
 
   analyze(nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
