@@ -148,8 +148,9 @@ bool viz_splash_render(uint16_t *fb, uint32_t elapsed_ms) {
     /* 1. Five D3 hat bars expanding top -> bottom from horizontal center (x = 120) */
     for (uint32_t i = 0; i < 5u; i++) {
         uint32_t start = i * SPLASH_BAR_STAGGER_MS;
-        if (elapsed_ms <= start) continue;
+        if (elapsed_ms < start) continue;
         uint32_t local = elapsed_ms - start;
+        if (i == 0u && local < 16u) local = 16u;
         uint32_t u = (local >= SPLASH_BAR_DUR_MS) ? 256u : ((local * 256u) / SPLASH_BAR_DUR_MS);
         uint32_t p = splash_ease_out(u);
 

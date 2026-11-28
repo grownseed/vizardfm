@@ -7,7 +7,7 @@
  * Page 1 (Discrete 8 options each):
  *   K1 Motion   : 3D Carousel, Slide Out, Undulate, Flip Stack, EQ Pulse, Orbit Fan, Accordion, Cascade
  *   K2 Colors   : Cycle Down, Cycle Up, Beat Shift, Palette Map, Logo Classic, Palette Cycle, Audio Heat, Neon Split
- *   K3 Backdrop : Synth Grid, Radial Glow, Starfield, Deep Slate, Scanlines, Pulse Rings, Diag Stripes, Spectrum Wall
+ *   K3 Backdrop : Synth Grid, Radial Glow, Starfield, Prism Aura, Scanlines, Pulse Rings, Diag Stripes, Spectrum Wall
  *   K4 Style    : Double Depth, Neon Outline, Split Shade, Ghost Echo, LED Blocks, D3 Extrude, Floor Mirror, Flat Crisp
  * Page 2 (Continuous 0..255):
  *   K5 React    : Audio reactivity (20%..200%)
@@ -189,6 +189,16 @@ static void logo_get_bar_colors(int idx, uint8_t color_mode, uint8_t pal_id,
         c_dark = rgb565(k_logo_bars[idx].dr, k_logo_bars[idx].dg, k_logo_bars[idx].db);
     }
 
+    /* Subtle ALGO palette bearing on logo-hue modes: tints D3 shadow & beat highlight
+     * so spinning ALGO visibly warms/cools the hat while keeping the 5 logo hues iconic. */
+    if (color_mode != 3u && color_mode != 5u && color_mode != 7u) {
+        uint16_t pal_hi  = viz_palette_sample(pal_id, (uint8_t)(190u + idx * 14u));
+        uint16_t pal_mid = viz_palette_sample(pal_id, (uint8_t)(108u + idx * 18u));
+        uint8_t main_mix = (uint8_t)(34u + ((uint16_t)beat * 44u) / 255u);
+        c_main = rgb565_lerp(c_main, pal_hi, main_mix);
+        c_dark = rgb565_lerp(c_dark, rgb565_scale(pal_mid, 148u), 72u);
+    }
+
     if (shade < 255u) {
         c_main = rgb565_scale(c_main, shade);
         c_dark = rgb565_scale(c_dark, shade);
@@ -200,23 +210,43 @@ static void logo_get_bar_colors(int idx, uint8_t color_mode, uint8_t pal_id,
 static void logo_draw_backdrop(uint16_t *fb, uint8_t bg_mode, uint8_t pal_id,
                                const viz_frame_t *f, uint8_t master_gain,
                                uint8_t energy, uint8_t beat, bool trails) {
-    uint16_t slate = rgb565(9u, 16u, 22u);
+    (void)trails;
+    uint16_t slate = rgb565(8u, 13u, 19u);
+    uint16_t pal_lo  = viz_palette_sample(pal_id, 52u);
+    uint16_t pal_mid = viz_palette_sample(pal_id, 140u);
+    uint16_t acc     = viz_palette_sample(pal_id, 212u);
+    uint16_t acc_dim = rgb565_scale(acc, 64u);
+    uint16_t base    = rgb565_lerp(slate, rgb565_scale(pal_lo, 58u), 120u);
 
     if (bg_mode == 3u) {
-        /* 3: Deep Slate (boot default) */
-        if (trails) {
-            for (int i = 0; i < VIZ_DISP_PIXELS; i++) {
-                fb[i] = rgb565_lerp(fb[i], slate, 64u);
-            }
-        } else {
-            gfx_clear(fb, slate);
+        /* 3: Prism Aura (boot default) — rich ALGO-tinted vertical twilight + pulsing prism halo & horizon gleam */
+        uint16_t top_c = rgb565_lerp(rgb565(6u, 9u, 15u), rgb565_scale(pal_lo, 62u), 115u);
+        uint16_t mid_c = rgb565_lerp(rgb565(12u, 20u, 30u), rgb565_scale(pal_mid, 96u), (uint8_t)(120u + (energy >> 2)));
+        for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
+            int dy = y - 120;
+            if (dy < 0) dy = -dy;
+            uint8_t t = (uint8_t)(255u - (uint32_t)(dy * 255) / 120u);
+            uint16_t rc = rgb565_lerp(top_c, mid_c, (uint8_t)(((uint32_t)t * t) >> 8));
+            gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rc);
         }
+        /* Layered ALGO radial aura behind the hat */
+        int aura_r = 78 + ((int)energy * 32) / 255 + (beat >> 3);
+        for (int step = 4; step >= 1; step--) {
+            int r = (aura_r * step) / 4;
+            uint16_t tint = (step >= 3) ? pal_mid : acc;
+            uint8_t a = (uint8_t)(26u + (5 - step) * 18u + (beat >> 4));
+            gfx_fill_circle(fb, 120, 120, r, rgb565_lerp(mid_c, tint, a));
+        }
+        /* Crisp pulsing nested prism diamonds + subtle bass shimmer line */
+        int dr = 56 + ((int)energy * 26) / 255 + (beat >> 3);
+        gfx_draw_diamond(fb, 120, 120, dr + 26, dr + 10, rgb565_scale(pal_mid, (uint8_t)(88u + (beat >> 2))), false);
+        gfx_draw_diamond(fb, 120, 120, dr, dr - 8, rgb565_scale(acc, (uint8_t)(108u + (beat >> 2))), false);
+        int sh_y = 186;
+        int sh_hw = 58 + ((int)energy * 52) / 255;
+        gfx_hline(fb, 120 - sh_hw, 120 + sh_hw, sh_y, rgb565_scale(acc, (uint8_t)(90u + (beat >> 1))));
         return;
     }
 
-    uint16_t acc = viz_palette_sample(pal_id, 196u);
-    uint16_t acc_dim = rgb565_scale(acc, 56u);
-    uint16_t base = rgb565_lerp(slate, rgb565_scale(viz_palette_sample(pal_id, 48u), 44u), 96u);
     gfx_clear(fb, base);
 
     if (bg_mode == 0u) {
@@ -615,6 +645,13 @@ static void logo_render(uint16_t *fb, const viz_frame_t *f, const viz_scene_ctx_
         logo_draw_styled_bar(fb, bd->cx, bd->cy, bd->w, bd->h, bd->r, bd->skew_q4,
                              bd->off_x, bd->off_y, style_mode, cm, cd,
                              bd->idx, s_bar_env[bd->idx], beat);
+        /* Subtle ALGO-colored top edge specular glint for extra pop */
+        if (style_mode != 1u && style_mode != 4u && bd->w > 14 && bd->h >= 8) {
+            uint16_t glint = rgb565_lerp(cm, viz_palette_sample(f->palette_id, 244u), (uint8_t)(110u + (beat >> 2)));
+            int gx0 = bd->cx - bd->w / 2 + bd->r + 1;
+            int gx1 = bd->cx + bd->w / 2 - bd->r - 1;
+            if (gx1 > gx0) gfx_hline(fb, gx0, gx1, bd->cy - bd->h / 2 + 1, glint);
+        }
     }
 
     /* 6. Update Ghost Echo ring history */

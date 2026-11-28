@@ -162,7 +162,7 @@ static const char g_sim_page_html[] =
 "    ws.binaryType='arraybuffer';"
 "    ws.onopen=()=>{ simWs=ws; inflight=false; };"
 "    ws.onmessage=e=>{ inflight=false; if(e.data instanceof ArrayBuffer) drawFrame(e.data); };"
-"    ws.onclose=()=>{ if(simWs===ws) simWs=null; inflight=false; setTimeout(connectSimWs,800); };"
+"    ws.onclose=()=>{ if(simWs===ws) simWs=null; inflight=false; setTimeout(connectSimWs,150); };"
 "    ws.onerror=()=>{};"
 "  }catch{}"
 "}"

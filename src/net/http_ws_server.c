@@ -140,8 +140,13 @@ static void close_fd(int fd) {
 static bool send_all(int fd, const void *buf, size_t len) {
     const uint8_t *p = (const uint8_t *)buf;
     size_t sent = 0;
+#ifdef MSG_NOSIGNAL
+    const int flags = MSG_NOSIGNAL;
+#else
+    const int flags = 0;
+#endif
     while (sent < len) {
-        ssize_t n = send(fd, p + sent, len - sent, 0);
+        ssize_t n = send(fd, p + sent, len - sent, flags);
         if (n < 0) {
 #ifndef FM1_TARGET_WL82
             if (errno == EINTR) continue;
@@ -391,13 +396,13 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
             "Upgrade: websocket\r\n"
             "Connection: Upgrade\r\n"
             "Sec-WebSocket-Accept: %s\r\n\r\n", accept);
-        send_all(c->fd, resp, (size_t)rlen);
+        if (!send_all(c->fd, resp, (size_t)rlen)) {
+            drop_client(c);
+            return;
+        }
         c->is_ws = true;
 #ifdef FM1_TARGET_HOST
         c->is_sim_ws = is_sim_ws;
-        if (is_sim_ws) {
-            hal_host_state()->replay_splash_req = true;
-        }
 #endif
 
         size_t consumed = (size_t)((hdr_end + 4) - req);
@@ -561,7 +566,12 @@ bool net_server_start(net_server_t *srv, uint16_t port, bool captive_portal, con
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(port);
 
-    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(fd, 4) < 0) {
+#ifdef FM1_TARGET_HOST
+    const int backlog = 16;
+#else
+    const int backlog = 4;
+#endif
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(fd, backlog) < 0) {
         close_fd(fd);
         return false;
     }

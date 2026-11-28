@@ -43,6 +43,7 @@ int main(int argc, char **argv) {
     }
 
     signal(SIGINT, on_sigint);
+    signal(SIGPIPE, SIG_IGN);
     hal_host_state()->next_input.master_pot = 128;
     static fm1_viz_app_t s_app;
     if (!fm1_viz_app_init(&s_app, port, true)) {

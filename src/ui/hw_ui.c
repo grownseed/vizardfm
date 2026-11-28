@@ -49,7 +49,7 @@ static void hw_format_scene_param(uint8_t scene_id, uint8_t pidx, uint8_t val, c
             static const char *const k_logo[4][8] = {
                 { "3D CAROUSEL","SLIDE OUT","UNDULATE","FLIP STACK","EQ PULSE","ORBIT FAN","ACCORDION","CASCADE" },
                 { "CYCLE DOWN","CYCLE UP","BEAT SHIFT","PALETTE MAP","LOGO CLASSIC","PAL CYCLE","AUDIO HEAT","NEON SPLIT" },
-                { "SYNTH GRID","RADIAL GLOW","STARFIELD","DEEP SLATE","SCANLINES","PULSE RINGS","DIAG STRIPES","SPEC WALL" },
+                { "SYNTH GRID","RADIAL GLOW","STARFIELD","PRISM AURA","SCANLINES","PULSE RINGS","DIAG STRIPES","SPEC WALL" },
                 { "DOUBLE DEPTH","NEON OUTLINE","SPLIT SHADE","GHOST ECHO","LED BLOCKS","D3 EXTRUDE","FLOOR MIRROR","FLAT CRISP" },
             };
             snprintf(out, cap, "%s", k_logo[pidx][((uint16_t)val * 8u) >> 8]);

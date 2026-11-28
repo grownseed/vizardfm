@@ -14,7 +14,7 @@
  */
 
 #ifdef FM1_TARGET_HOST
-#define NET_MAX_WS_CLIENTS  8u
+#define NET_MAX_WS_CLIENTS  32u
 #else
 #define NET_MAX_WS_CLIENTS  2u
 #endif

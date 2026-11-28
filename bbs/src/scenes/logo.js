@@ -13,7 +13,7 @@ export const LOGO_COLOR_NAMES = [
   'Logo Classic', 'Palette Cycle', 'Audio Heat', 'Neon Split',
 ];
 export const LOGO_BG_NAMES = [
-  'Synth Grid', 'Radial Glow', 'Starfield', 'Deep Slate',
+  'Synth Grid', 'Radial Glow', 'Starfield', 'Prism Aura',
   'Scanlines', 'Pulse Rings', 'Diag Stripes', 'Spectrum Wall',
 ];
 export const LOGO_STYLE_NAMES = [
@@ -110,17 +110,58 @@ export class LogoHatEngine {
     } else {
       cm = LOGO_BARS[idx].m; cd = LOGO_BARS[idx].d;
     }
+    // Subtle ALGO palette bearing on logo-hue modes so spinning ALGO visibly tints shadows & highlights
+    if (mode !== 3 && mode !== 5 && mode !== 7) {
+      const palHi = lhSamplePal(pal, 0.75 + idx * 0.055);
+      const palMid = lhSamplePal(pal, 0.42 + idx * 0.07);
+      cm = lhMix(cm, palHi, 0.13 + beat * 0.17);
+      cd = lhMix(cd, lhScale(palMid, 0.58), 0.28);
+    }
     return [lhScale(cm, shade), lhScale(cd, shade)];
   }
 
-  drawBackdrop(ctx, W, H, bgMode, pal, bands, energy, beat, trails) {
+  drawBackdrop(ctx, W, H, bgMode, pal, bands, energy, beat) {
+    const palLo = lhSamplePal(pal, 0.22);
+    const palMid = lhSamplePal(pal, 0.56);
+    const acc = lhSamplePal(pal, 0.84);
     if (bgMode === 3) {
-      ctx.fillStyle = trails ? 'rgba(9,16,22,0.28)' : '#091016';
+      const topC = lhMix([6, 9, 15], lhScale(palLo, 0.28), 0.48);
+      const midC = lhMix([12, 20, 30], lhScale(palMid, 0.42), 0.48 + energy * 0.22);
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, lhCss(topC));
+      bg.addColorStop(0.5, lhCss(midC));
+      bg.addColorStop(1, lhCss(topC));
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
+      const rad = Math.min(W, H) * (0.34 + energy * 0.16 + beat * 0.08);
+      const g = ctx.createRadialGradient(W * 0.5, H * 0.5, rad * 0.04, W * 0.5, H * 0.5, rad);
+      g.addColorStop(0, lhCss(acc, 0.36 + beat * 0.2));
+      g.addColorStop(0.45, lhCss(palMid, 0.2 + energy * 0.12));
+      g.addColorStop(1, lhCss(palMid, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      const m = Math.min(W, H);
+      const dr = m * (0.24 + energy * 0.11 + beat * 0.05);
+      const drawDia = (rx, ry, col, a) => {
+        ctx.strokeStyle = lhCss(col, a);
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5, H * 0.5 - ry); ctx.lineTo(W * 0.5 + rx, H * 0.5);
+        ctx.lineTo(W * 0.5, H * 0.5 + ry); ctx.lineTo(W * 0.5 - rx, H * 0.5);
+        ctx.closePath(); ctx.stroke();
+      };
+      ctx.lineWidth = Math.max(1.5, m * 0.0028);
+      drawDia(dr * 1.38, dr * 1.05, palMid, 0.32 + beat * 0.2);
+      drawDia(dr, dr * 0.82, acc, 0.42 + beat * 0.26);
+      const shY = H * 0.78, shW = m * (0.26 + energy * 0.24);
+      const sg = ctx.createLinearGradient(W * 0.5 - shW, shY, W * 0.5 + shW, shY);
+      sg.addColorStop(0, lhCss(acc, 0));
+      sg.addColorStop(0.5, lhCss(acc, 0.5 + beat * 0.35));
+      sg.addColorStop(1, lhCss(acc, 0));
+      ctx.fillStyle = sg;
+      ctx.fillRect(W * 0.5 - shW, shY, shW * 2, Math.max(2, H * 0.004));
       return;
     }
-    const acc = lhSamplePal(pal, 0.78);
-    const darkBase = lhMix([9, 16, 22], lhScale(lhSamplePal(pal, 0.2), 0.22), 0.45);
+    const darkBase = lhMix([9, 16, 22], lhScale(palLo, 0.26), 0.5);
     ctx.fillStyle = lhCss(darkBase, 1);
     ctx.fillRect(0, 0, W, H);
 
@@ -207,7 +248,7 @@ export class LogoHatEngine {
     }
   }
 
-  drawBar(ctx, bd, style, cm, cd, energy, beat) {
+  drawBar(ctx, bd, style, cm, cd, energy, beat, pal) {
     const { cx, cy, w, h, r, rot, offX, offY, idx } = bd;
     ctx.save();
     ctx.translate(cx, cy);
@@ -282,6 +323,12 @@ export class LogoHatEngine {
       ctx.fillStyle = lhCss(cm);
       lhRoundRect(ctx, x, y, w, h, r); ctx.fill();
     }
+    if (style !== 1 && style !== 4 && w > h * 1.1) {
+      const gl = lhMix(cm, lhSamplePal(pal, 0.96), 0.45 + beat * 0.25);
+      ctx.fillStyle = lhCss(gl, 0.65);
+      const inset = Math.max(r * 0.7, 3);
+      ctx.fillRect(x + inset, y + Math.max(1, h * 0.08), Math.max(2, w - inset * 2), Math.max(1.5, h * 0.09));
+    }
     ctx.restore();
   }
 
@@ -320,7 +367,7 @@ export class LogoHatEngine {
     }
     energy *= 0.2;
 
-    this.drawBackdrop(ctx, W, H, bgMode, pal, bands, energy, effBeat, trails);
+    this.drawBackdrop(ctx, W, H, bgMode, pal, bands, energy, effBeat);
 
     const u = (Math.min(W, H) / 240) * scalePct;
     const baseH = Math.max(4, 16 * u);
@@ -419,7 +466,7 @@ export class LogoHatEngine {
     for (const bd of bars) {
       let [cm, cd] = this.barColors(bd.idx, colMode, pal, this.env[bd.idx], effBeat, bd.shade);
       if (bd.flipBack) { const t = cm; cm = lhMix(cd, [255, 255, 255], 0.2); cd = lhScale(t, 0.48); }
-      this.drawBar(ctx, bd, style, cm, cd, this.env[bd.idx], effBeat);
+      this.drawBar(ctx, bd, style, cm, cd, this.env[bd.idx], effBeat, pal);
     }
 
     this.hist[1] = this.hist[0];

@@ -203,7 +203,7 @@ assert.equal(formatLogoParam(0, 128), 'EQ Pulse');
 assert.equal(formatLogoParam(0, 240), 'Cascade');
 assert.equal(formatLogoParam(1, 16), 'Cycle Down');
 assert.equal(formatLogoParam(1, 128), 'Logo Classic');
-assert.equal(formatLogoParam(2, 96), 'Deep Slate');
+assert.equal(formatLogoParam(2, 96), 'Prism Aura');
 assert.equal(formatLogoParam(3, 160), 'D3 Extrude');
 assert.equal(formatLogoParam(7, 128), '100%');
 const lrnd = randomizeLogoParams([128, 128, 96, 160, 128, 128, 64, 128], () => 0.42);
