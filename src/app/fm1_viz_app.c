@@ -1,6 +1,7 @@
 #include "fm1_viz_app.h"
 #include "../hal/hal.h"
 #include "../viz/palettes.h"
+#include "../viz/splash.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -335,6 +336,11 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
      * - Otherwise -> Mode 2 (STA 5s timeout -> auto-fallback to Mode 3 SoftAP) */
     hal_input_state_t boot_in;
     hal_input_poll(&boot_in);
+    app->splash_active       = true;
+    app->splash_started      = false;
+    app->splash_start_ms     = 0u;
+    app->splash_prev_buttons = boot_in.buttons_state;
+    app->splash_prev_keys    = boot_in.keys_state;
     bool wireless_override = (boot_in.buttons_state & (1u << BTN_GLO)) != 0;
     bool vbus = hal_usb_vbus_present();
 
@@ -367,7 +373,32 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
 
     hal_input_state_t in;
     hal_input_poll(&in);
-    hw_ui_process_input(&app->ui, &in, &app->frame, &app->config.globals, now_ms);
+
+    bool splash_consumed_press = false;
+    if (app->splash_active) {
+        if (!app->splash_started) {
+            app->splash_started  = true;
+            app->splash_start_ms = now_ms;
+        }
+        uint16_t new_btns = (uint16_t)(in.buttons_state & (uint16_t)(~app->splash_prev_buttons));
+        uint32_t new_keys = in.keys_state & (~app->splash_prev_keys);
+        app->splash_prev_buttons = in.buttons_state;
+        app->splash_prev_keys    = in.keys_state;
+
+        if (new_btns != 0u || new_keys != 0u) {
+            /* Any button/key press skips the splash cleanly without firing that button's action */
+            app->splash_active = false;
+            app->ui.prev_buttons = in.buttons_state;
+            app->ui.prev_keys    = in.keys_state;
+            splash_consumed_press = true;
+        } else if (elapsed_ms_since(now_ms, app->splash_start_ms) >= VIZ_SPLASH_DURATION_MS) {
+            app->splash_active = false;
+        }
+    }
+
+    if (!splash_consumed_press) {
+        hw_ui_process_input(&app->ui, &in, &app->frame, &app->config.globals, now_ms);
+    }
     hw_ui_tick(&app->ui, &app->frame, &app->config.globals, now_ms);
 
     /* 3. Pull unified audio telemetry (local Q15 FFT or browser WS/WebMIDI) with sync delay */
@@ -387,16 +418,24 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
         }
     }
 
-    /* 4. Render 240x240 RGB565 visual engine + symmetry + VJ stingers (HW OR BBS) + HUD / GLO QR */
+    /* 4. Render 240x240 RGB565 boot splash OR visual engine + stingers + HUD / GLO QR */
     uint16_t ext_stingers = (app->last_ext_telemetry_ms > 0u &&
                              elapsed_ms_since(now_ms, app->last_ext_telemetry_ms) < 500u)
                                 ? app->ext_stinger_mask
                                 : 0u;
-    uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);
-    viz_renderer_render_frame(&app->renderer, &app->frame, eff_stingers,
-                              app->config.globals.master_gain, now_ms);
-    hw_ui_render_overlay(&app->ui, viz_renderer_fb(&app->renderer),
-                         &app->frame, &app->config.globals, now_ms);
+    if (app->splash_active && app->ui.screen == UI_SCREEN_CANVAS) {
+        uint32_t elapsed = elapsed_ms_since(now_ms, app->splash_start_ms);
+        if (!viz_splash_render(viz_renderer_fb(&app->renderer), elapsed)) {
+            app->splash_active = false;
+        }
+    }
+    if (!app->splash_active || app->ui.screen != UI_SCREEN_CANVAS) {
+        uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);
+        viz_renderer_render_frame(&app->renderer, &app->frame, eff_stingers,
+                                  app->config.globals.master_gain, now_ms);
+        hw_ui_render_overlay(&app->ui, viz_renderer_fb(&app->renderer),
+                             &app->frame, &app->config.globals, now_ms);
+    }
 
     /* 5. Flush 240x240 framebuffer to ST7789 SPI TFT & update 14 button + 27 key LEDs */
     hal_display_flush(viz_renderer_fb(&app->renderer), 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);

@@ -261,11 +261,64 @@ static void test_reconnect_audio_master_sync(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static void test_boot_splash(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->vbus_present = true;
+
+    fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    assert(app.splash_active == true);
+
+    /* Frame at t=0: starts splash clock */
+    fm1_viz_app_step(&app, 1000u);
+    assert(app.splash_active == true);
+
+    /* At t=+450ms: all 5 bars expanded, VizardFM fading in below brim */
+    fm1_viz_app_step(&app, 1450u);
+    assert(app.splash_active == true);
+    uint16_t bg = viz_renderer_fb(&app.renderer)[0];
+    /* Center of top mint bar (x=120, y=50) & bottom violet brim (x=120, y=134) must be lit */
+    assert(viz_renderer_fb(&app.renderer)[50 * VIZ_DISP_WIDTH + 120] != bg);
+    assert(viz_renderer_fb(&app.renderer)[134 * VIZ_DISP_WIDTH + 120] != bg);
+
+    /* At t=+1000ms: wordmark region (y=154..180, x=42..197) must contain non-bg pixels */
+    fm1_viz_app_step(&app, 2000u);
+    assert(app.splash_active == true);
+    int wm_lit = 0;
+    for (int y = 154; y < 181; y++) {
+        for (int x = 42; x < 198; x++) {
+            if (viz_renderer_fb(&app.renderer)[y * VIZ_DISP_WIDTH + x] != bg) wm_lit++;
+        }
+    }
+    assert(wm_lit > 400);
+
+    /* At t=+2000ms: splash ends cleanly */
+    fm1_viz_app_step(&app, 3000u);
+    assert(app.splash_active == false);
+    fm1_viz_app_shutdown(&app);
+
+    /* Button skip test: pressing PLAY skips splash immediately WITHOUT toggling FREEZE */
+    hal_host_reset();
+    hs = hal_host_state();
+    hs->vbus_present = true;
+    assert(fm1_viz_app_init(&app, 0, false));
+    fm1_viz_app_step(&app, 100u);
+    assert(app.splash_active == true);
+    uint8_t flags_before = app.frame.flags;
+    hs->next_input.buttons_state = (1u << BTN_PLAY);
+    fm1_viz_app_step(&app, 200u);
+    assert(app.splash_active == false);
+    assert(app.frame.flags == flags_before);
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
     test_standalone_usb_host_boot_and_mode_switching();
     test_reconnect_audio_master_sync();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching, audio-master sync)\n");
+    test_boot_splash();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching, audio-master sync, boot splash)\n");
     return 0;
 }

@@ -36,6 +36,13 @@ typedef struct {
     /* Cached QR code for GLO screen */
     qr_matrix_t         qr_cache;
     char                qr_cached_url[48];
+
+    /* 2.0s Startup boot splash (skippable on any button/key press) */
+    bool                splash_active;
+    bool                splash_started;
+    uint32_t            splash_start_ms;
+    uint16_t            splash_prev_buttons;
+    uint32_t            splash_prev_keys;
 } fm1_viz_app_t;
 
 bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrough);

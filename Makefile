@@ -30,6 +30,7 @@ COMMON_SRCS := \
 	$(SCENE_SRCS) \
 	src/viz/scenes.c \
 	src/viz/renderer.c \
+	src/viz/splash.c \
 	src/ui/hw_ui.c \
 	src/usb/usb_device_viz.c \
 	src/drivers/st7789.c

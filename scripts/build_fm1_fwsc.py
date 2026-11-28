@@ -43,6 +43,7 @@ VIZARD_C_SRCS = [
     "src/viz/scenes/scene_preview.c",
     "src/viz/scenes.c",
     "src/viz/renderer.c",
+    "src/viz/splash.c",
     "src/viz/qr_code.c",
     "src/ui/hw_ui.c",
     "src/storage/flash_store.c",
