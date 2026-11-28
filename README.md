@@ -1,3 +1,7 @@
+<p>
+  <img src="docs/assets/vizardfm-logo.svg" alt="VizardFM" height="68">
+</p>
+
 # VizardFM — Tactile Audio-Reactive Visual Synth for the M-VAVE FM-1
 
 **VizardFM** turns an **M-VAVE FM-1** into a dedicated, hands-on **hardware visual synthesizer** and live VJ controller — paired with a self-hosted **Browser-Based "Sister" (BBS)** web app for full-screen 1080p/4K projection, live shader authoring, and automatic MP4 video recording.

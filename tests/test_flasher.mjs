@@ -81,7 +81,8 @@ await assert.rejects(() => parsePackage(new Uint8Array(100)));
 
 // 7. Verify built static site output in build/site/
 const siteHtml = fs.readFileSync('build/site/index.html', 'utf8');
-assert.ok(siteHtml.includes('Vizard<span class="fm">FM</span>'), 'Missing VizardFM branding in site');
+assert.ok(siteHtml.includes('<span class="brand-word" aria-label="VizardFM"><svg'), 'Missing VizardFM SVG logo in site');
+assert.ok(siteHtml.includes('viewBox=\'0 0 120 120\''), 'Missing new D3 hat SVG favicon in site');
 assert.ok(siteHtml.includes('https://github.com/jvitkauskas/m-flasher'), 'Missing M-Flasher link');
 assert.ok(siteHtml.includes('https://github.com/jvitkauskas/m-bootloader'), 'Missing m-bootloader link');
 assert.ok(siteHtml.includes('./playground/'), 'Missing Playground link');

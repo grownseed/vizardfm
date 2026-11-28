@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VizardFM — Tactile Audio-Reactive Visual Synth for M-VAVE FM-1</title>
 <meta name="description" content="Turn your M-VAVE FM-1 into a tactile hardware visual synthesizer paired with a high-resolution browser companion, MP4 auto-recorder, and live WebMIDI firmware flasher.">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060a0e'/%3E%3Ctext x='4' y='22' font-family='monospace' font-weight='800' font-size='16' fill='%2352f2c8'%3EV%3C/text%3E%3Ctext x='15' y='22' font-family='monospace' font-weight='800' font-size='14' fill='%23ffb84d'%3EFM%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='22' fill='%23091016'/%3E%3Crect x='55.5' y='22.5' width='16' height='13' rx='3' fill='%231a9e7c'/%3E%3Crect x='52' y='19' width='16' height='13' rx='3' fill='%2352f2c8'/%3E%3Crect x='47.5' y='39.5' width='32' height='13' rx='3' fill='%230e6fa8'/%3E%3Crect x='44' y='36' width='32' height='13' rx='3' fill='%2338bdf8'/%3E%3Crect x='39.5' y='56.5' width='48' height='13' rx='3' fill='%23a8184e'/%3E%3Crect x='36' y='53' width='48' height='13' rx='3' fill='%23ff4d8d'/%3E%3Crect x='31.5' y='73.5' width='64' height='13' rx='3' fill='%23bd6d0a'/%3E%3Crect x='28' y='70' width='64' height='13' rx='3' fill='%23ffb84d'/%3E%3Crect x='17.5' y='90.5' width='92' height='13' rx='4' fill='%237335ba'/%3E%3Crect x='14' y='87' width='92' height='13' rx='4' fill='%23c084fc'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#060a0e;
@@ -50,12 +50,12 @@ header.nav{
   display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
 }
 .brand{
-  display:inline-flex;align-items:baseline;gap:10px;text-decoration:none;
+  display:inline-flex;align-items:center;gap:12px;text-decoration:none;
 }
 .brand-word{
-  font:800 19px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mint);
+  display:inline-flex;align-items:center;line-height:0;
 }
-.brand-word .fm{color:var(--amber)}
+.brand-word svg{height:26px;width:auto;display:block}
 .brand-tag{font:11px var(--mono);color:var(--muted);letter-spacing:.05em}
 .nav-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font:13px var(--mono)}
 .nav-links a{color:var(--muted)}
@@ -233,7 +233,7 @@ footer{
 <header class="nav">
   <div class="nav-inner">
     <a class="brand" href="#">
-      <span class="brand-word">Vizard<span class="fm">FM</span></span>
+      <span class="brand-word" aria-label="VizardFM"><svg viewBox="12 16 584 90" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VizardFM"><rect x="55.5" y="22.5" width="16" height="13" rx="3" fill="#1a9e7c"/><rect x="52" y="19" width="16" height="13" rx="3" fill="#52f2c8"/><rect x="47.5" y="39.5" width="32" height="13" rx="3" fill="#0e6fa8"/><rect x="44" y="36" width="32" height="13" rx="3" fill="#38bdf8"/><rect x="39.5" y="56.5" width="48" height="13" rx="3" fill="#a8184e"/><rect x="36" y="53" width="48" height="13" rx="3" fill="#ff4d8d"/><rect x="31.5" y="73.5" width="64" height="13" rx="3" fill="#bd6d0a"/><rect x="28" y="70" width="64" height="13" rx="3" fill="#ffb84d"/><rect x="17.5" y="90.5" width="92" height="13" rx="4" fill="#7335ba"/><rect x="14" y="87" width="92" height="13" rx="4" fill="#c084fc"/><path d="M92 19 L108 19 L136 80 L164 19 L180 19 L144 99 L128 99 Z" transform="translate(3.5,3.5)" fill="#1a9e7c"/><path d="M92 19 L108 19 L136 80 L164 19 L180 19 L144 99 L128 99 Z" fill="#52f2c8"/><g fill="#52f2c8" fill-rule="evenodd"><path d="M182 35 H195 V99 H182 Z"/><path d="M208 35 H254 V46.5 L223 87.5 H254 V99 H208 V87.5 L239 46.5 H208 Z"/><path d="M282 35 H296 L316 99 H302.5 L298 83 H280 L275.5 99 H262 Z M289 50 L294.5 72 H283.5 Z"/><path d="M327 35 H357 C368.5 35 374.5 42 374.5 53 C374.5 62 369 68 360.5 70 L376 99 H361.5 L348 71.5 H339.5 V99 H327 Z M339.5 46.5 H355 C360 46.5 362 49 362 53 C362 57 360 60 355 60 H339.5 Z"/><path d="M388 35 H411 C428 35 436.5 46.5 436.5 67 C436.5 87.5 428 99 411 99 H388 Z M400.5 46.5 H410.5 C419.5 46.5 423.5 53 423.5 67 C423.5 81 419.5 87.5 410.5 87.5 H400.5 Z"/></g><g fill="#ffb84d"><path d="M456 19 H507 V33 H471 V53 H500 V66.5 H471 V99 H456 Z"/><path d="M520 19 H536.5 L556 59 L575.5 19 H592 V99 H577.5 V46.5 L561 79 H551 L534.5 46.5 V99 H520 Z"/></g></svg></span>
       <span class="brand-tag">Visual Synth for M-VAVE FM-1</span>
     </a>
     <nav class="nav-links" aria-label="Primary">

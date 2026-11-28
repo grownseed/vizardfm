@@ -1,0 +1,13 @@
+<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VizardFM">
+  <rect width="120" height="120" rx="22" fill="#091016"/>
+  <rect x="55.5" y="22.5" width="16" height="13" rx="3" fill="#1a9e7c"/>
+  <rect x="52" y="19" width="16" height="13" rx="3" fill="#52f2c8"/>
+  <rect x="47.5" y="39.5" width="32" height="13" rx="3" fill="#0e6fa8"/>
+  <rect x="44" y="36" width="32" height="13" rx="3" fill="#38bdf8"/>
+  <rect x="39.5" y="56.5" width="48" height="13" rx="3" fill="#a8184e"/>
+  <rect x="36" y="53" width="48" height="13" rx="3" fill="#ff4d8d"/>
+  <rect x="31.5" y="73.5" width="64" height="13" rx="3" fill="#bd6d0a"/>
+  <rect x="28" y="70" width="64" height="13" rx="3" fill="#ffb84d"/>
+  <rect x="17.5" y="90.5" width="92" height="13" rx="4" fill="#7335ba"/>
+  <rect x="14" y="87" width="92" height="13" rx="4" fill="#c084fc"/>
+</svg>
