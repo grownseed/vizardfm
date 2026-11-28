@@ -354,6 +354,14 @@ static void vw_ap_on_eapol(uint32_t i, const uint8_t *pkt, uint32_t n) {
 }
 
 static void vw_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_us) {
+    /* 802.11 PS-Poll control frame (16 bytes): sleeping client woke up to fetch buffered frames */
+    if (len >= 16u && (f[0] & 0xFCu) == 0xA4u && memcmp(f + 4, g_vw.ap.mac, 6u) == 0) {
+        int s = vw_ap_slot_of(f + 10);
+        if (s >= 0 && g_vw.keyed[s]) {
+            mini_tcp_poke_mac(&g_vw.tcp, f + 10, fm1_ms);
+        }
+        return;
+    }
     if (len < 24u) return;
     /* Management frames */
     if ((f[0] & 0x0Cu) == 0u) {
@@ -402,7 +410,15 @@ static void vw_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_us
         }
         return;
     }
-    if (!g_vw.keyed[s] || len < hl + 8u) return;
+    if (!g_vw.keyed[s]) return;
+    /* Null Data (0x48) / QoS Null (0xC8) with PM=0 means client just woke from 802.11 power-save */
+    if ((f[0] & 0x7Cu) == 0x48u) {
+        if ((f[1] & 0x10u) == 0u) {
+            mini_tcp_poke_mac(&g_vw.tcp, f + 10, fm1_ms);
+        }
+        return;
+    }
+    if (len < hl + 8u) return;
     g_vw.data_rx_n++;
 
     /* Accept frames addressed to AP MAC or broadcast/multicast */
@@ -560,9 +576,16 @@ static void vizard_wifi_poll(void) {
 
     if (g_vw.ap_up) {
         vw_drain_rx(32u);
-        /* 102 ms SoftAP Beacon */
+        /* 102 ms SoftAP Beacon (set TIM PVB bit AID=i+1 whenever client has pending TX data) */
         if ((now - g_vw.t_beacon) >= VIZ_WA_BEACON_MS) {
             g_vw.t_beacon = now;
+            uint8_t tim = 0u;
+            for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+                if (g_vw.keyed[i] && mini_tcp_has_pending_mac(&g_vw.tcp, g_vw.ap.clients[i].mac)) {
+                    tim |= (uint8_t)(1u << (i + 1u));
+                }
+            }
+            g_vw.ap.tim_pvb = tim;
             uint32_t blen = wifi_ap_build_beacon(&g_vw.ap, (uint64_t)vw_now_us(), vw_frame());
             vw_tx_raw(blen, VIZ_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
         }

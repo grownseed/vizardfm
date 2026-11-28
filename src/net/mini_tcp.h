@@ -32,6 +32,7 @@ typedef struct {
     uint16_t         peer_wnd;
 
     uint32_t         last_tx_ms;
+    uint32_t         rto_start_ms;
     uint32_t         last_rx_ms;
     uint8_t          retries;
     uint8_t          dup_acks;
@@ -106,5 +107,9 @@ uint8_t mini_tcp_ws_client_count(const mini_tcp_server_t *srv);
 
 /* True while an HTTP response body > 1 KB is actively streaming (lets main loop prioritize Wi-Fi) */
 bool mini_tcp_is_streaming(const mini_tcp_server_t *srv);
+
+/* 802.11 power-save helpers: check if client MAC has pending TX bytes (for beacon TIM) and poke on wakeup */
+bool mini_tcp_has_pending_mac(const mini_tcp_server_t *srv, const uint8_t mac[6]);
+void mini_tcp_poke_mac(mini_tcp_server_t *srv, const uint8_t mac[6], uint32_t now_ms);
 
 #endif /* FM1_MINI_TCP_H */

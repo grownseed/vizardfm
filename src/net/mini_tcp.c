@@ -11,6 +11,7 @@
 #define TCP_FLAG_ACK 0x10u
 
 #define MINI_TCP_RTO_MS      320u
+#define MINI_TCP_WS_RTO_MS   120u
 #define MINI_TCP_PACE_MS     3u
 #define MINI_TCP_MAX_RETRIES 10u
 #define MINI_TCP_HTTP_IDLE   15000u
@@ -151,16 +152,18 @@ static void pump_tx(mini_tcp_server_t *srv, mini_tcp_conn_t *c, uint32_t now_ms)
     if (c->state != MINI_TCP_ESTABLISHED) return;
 
     if (c->is_ws) {
-        /* Pump unmasked WebSocket server frames (1 segment per call) */
+        /* Pump unmasked WebSocket server frames (coalesced into 1 segment per call) */
         uint32_t total = c->ws_tx_len;
         uint32_t sent = c->snd_nxt - c->ws_tx_base_seq;
         if (sent < total) {
             uint32_t n = total - sent;
             if (n > MINI_TCP_MSS) n = MINI_TCP_MSS;
+            bool was_idle = (c->snd_nxt == c->snd_una);
             if (send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_ACK | TCP_FLAG_PSH,
                              c->ws_tx + sent, n, false)) {
                 c->snd_nxt += n;
                 c->last_tx_ms = now_ms;
+                if (was_idle) c->rto_start_ms = now_ms;
             }
         }
         return;
@@ -188,10 +191,12 @@ static void pump_tx(mini_tcp_server_t *srv, mini_tcp_conn_t *c, uint32_t now_ms)
         uint32_t n = stream_read_chunk(c, sent, chunk, want);
         if (n > 0u) {
             bool is_last = (sent + n >= total);
+            bool was_idle = (c->snd_nxt == c->snd_una);
             uint8_t fl = TCP_FLAG_ACK | (is_last ? TCP_FLAG_PSH : 0u);
             if (send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, chunk, n, false)) {
                 c->snd_nxt += n;
                 c->last_tx_ms = now_ms;
+                if (was_idle) c->rto_start_ms = now_ms;
             }
         }
     }
@@ -777,6 +782,7 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
             c->snd_una = ack;
             c->retries = 0u;
             c->dup_acks = 0u;
+            c->rto_start_ms = now_ms;
             if (c->is_ws) compact_ws_tx(c);
             if (c->state == MINI_TCP_SYN_RCVD && c->snd_una == c->snd_nxt) {
                 c->state = MINI_TCP_ESTABLISHED;
@@ -792,10 +798,12 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
                 return;
             }
         } else if (adv == 0 && max_adv > 0 && payload_len == 0u && c->state == MINI_TCP_ESTABLISHED) {
-            /* Fast retransmit on 3 duplicate ACKs (no 320 ms RTO wait) */
-            if (++c->dup_acks >= 3u) {
+            /* Fast retransmit on duplicate ACKs (2 for interactive WS, 3 for HTTP) */
+            uint8_t thresh = c->is_ws ? 2u : 3u;
+            if (++c->dup_acks >= thresh) {
                 c->dup_acks = 0u;
                 c->snd_nxt = c->snd_una;
+                c->rto_start_ms = now_ms;
                 pump_tx(srv, c, now_ms);
                 return;
             }
@@ -892,10 +900,12 @@ void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t max_w = c->is_ws ? MINI_TCP_WS_TX_CAP : (3u * MINI_TCP_MSS);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
-            if (c->snd_nxt != c->snd_una && (now_ms - c->last_tx_ms) >= MINI_TCP_RTO_MS) {
+            uint32_t rto_ms = c->is_ws ? MINI_TCP_WS_RTO_MS : MINI_TCP_RTO_MS;
+            if (c->snd_nxt != c->snd_una && (now_ms - c->rto_start_ms) >= rto_ms) {
                 if (++c->retries > MINI_TCP_MAX_RETRIES) { conn_reset(c); continue; }
-                /* Rewind snd_nxt to snd_una and retransmit */
+                /* Rewind snd_nxt to snd_una and retransmit (coalescing any queued WS bytes) */
                 c->snd_nxt = c->snd_una;
+                c->rto_start_ms = now_ms;
                 pump_tx(srv, c, now_ms);
             } else if (total > 0u && sent < total && inflight < wnd_cap &&
                        (now_ms - c->last_tx_ms) >= MINI_TCP_PACE_MS) {
@@ -937,4 +947,33 @@ bool mini_tcp_is_streaming(const mini_tcp_server_t *srv) {
         }
     }
     return false;
+}
+
+bool mini_tcp_has_pending_mac(const mini_tcp_server_t *srv, const uint8_t mac[6]) {
+    if (!srv || !srv->running || !mac) return false;
+    for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
+        const mini_tcp_conn_t *c = &srv->conns[i];
+        if (c->state == MINI_TCP_CLOSED || memcmp(c->peer_mac, mac, 6u) != 0) continue;
+        if (c->snd_nxt != c->snd_una) return true;
+        if (c->state == MINI_TCP_ESTABLISHED) {
+            uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len : (c->hdr_len + c->body_len);
+            uint32_t base  = c->is_ws ? c->ws_tx_base_seq : c->stream_base_seq;
+            if ((c->snd_nxt - base) < total) return true;
+        }
+    }
+    return false;
+}
+
+void mini_tcp_poke_mac(mini_tcp_server_t *srv, const uint8_t mac[6], uint32_t now_ms) {
+    if (!srv || !srv->running || !mac) return;
+    for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
+        mini_tcp_conn_t *c = &srv->conns[i];
+        if (c->state != MINI_TCP_ESTABLISHED || !c->is_ws) continue;
+        if (memcmp(c->peer_mac, mac, 6u) != 0) continue;
+        if (c->snd_nxt != c->snd_una && (now_ms - c->last_tx_ms) >= 25u) {
+            c->snd_nxt = c->snd_una;
+            c->rto_start_ms = now_ms;
+            pump_tx(srv, c, now_ms);
+        }
+    }
 }

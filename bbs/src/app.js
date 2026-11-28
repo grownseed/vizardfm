@@ -1027,8 +1027,8 @@ function frameLoop(nowMs) {
   // - Over Wi-Fi WS: full rAF rate (~60 Hz)
   // Stream telemetry + state flags:
   // - Immediate (0 ms latency) on any control, stinger, or reconnect sync change
-  // - Over Wi-Fi WebSocket: 15 Hz (66 ms) while BBS audio is active, 2 Hz (500 ms) keepalive when silent
-  //   (keeps bare-metal 1-2 Mbps FM-1 SoftAP Wi-Fi rock-solid without flooding 60-120 Hz frames!)
+  // - Over Wi-Fi WebSocket: 15 Hz (66 ms) while BBS audio is active, ~6.7 Hz (150 ms) keepalive when silent
+  //   (keeps Android/iOS Wi-Fi radio out of 802.11 power-save sleep so FM-1 knob/button pushes arrive in <20 ms!)
   // - Over USB WebMIDI: 20 Hz (50 ms) while BBS audio is active, 4 Hz (250 ms) keepalive when silent
   let txMask = controlDirtyMask;
   if (activeAudioMode) txMask |= CTRL_MASK.BBS_AUDIO;
@@ -1039,7 +1039,7 @@ function frameLoop(nowMs) {
   }
   const urgent = (controlDirtyMask !== 0) || (state.stingers !== lastTxStingers) || (pendingReconnectSync > 0);
   const telemIntervalMs = (transport.mode === 'WS')
-    ? (activeAudioMode ? 66 : 500)
+    ? (activeAudioMode ? 66 : 150)
     : (activeAudioMode ? 50 : 250);
   if (urgent || (nowMs - lastMidiTelemMs) >= telemIntervalMs) {
     transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask, urgent);
