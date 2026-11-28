@@ -37,15 +37,15 @@ typedef struct {
 
 typedef struct {
     ui_screen_t       screen;
-    uint8_t           knob_page;        /* 0..1 (4-dot indicator shows page & sub-state) */
-    uint8_t           scene_bank;       /* 0..1 (OCT-/OCT+ shifts banks of 12 scenes) */
+    uint8_t           knob_page;        /* 0..1 (2-square indicator shows Page 1 / Page 2) */
+    uint8_t           scene_bank;       /* 0..1 (OCT-/OCT+ switches Bank 1 scenes / Bank 2 flash presets) */
     uint16_t          prev_buttons;
     uint32_t          prev_keys;
     uint8_t           prev_master_pot;
     uint32_t          glo_press_ms;
     bool              glo_long_fired;
 
-    /* Active momentary VJ stingers (bits 0..14 from upper 15 keys) */
+    /* Active momentary VJ stingers (bits 0..14 from white keys 1..15) */
     uint16_t          stinger_mask;
 
     /* Tap tempo state (REC button) */
@@ -105,5 +105,9 @@ void hw_ui_render_overlay(const hw_ui_t *ui,
 void hw_ui_set_network_status(hw_ui_t *ui, fm1_op_mode_t mode, const char *net_info, const char *url);
 void hw_ui_set_recording_state(hw_ui_t *ui, viz_frame_t *frame, bool recording);
 void hw_ui_show_toast(hw_ui_t *ui, const char *title, const char *subtitle, uint32_t now_ms);
+
+/* Map preset/scene index (0..9) -> black key index (0..26), or stinger index (0..14) -> white key index (0..26) */
+uint8_t hw_ui_preset_key_index(uint8_t preset_idx);
+uint8_t hw_ui_stinger_key_index(uint8_t stinger_idx);
 
 #endif /* FM1_HW_UI_H */

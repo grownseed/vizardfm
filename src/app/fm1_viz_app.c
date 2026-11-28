@@ -431,11 +431,14 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
         }
     }
 
-    /* 4. Render 240x240 RGB565 boot splash OR visual engine + stingers + HUD / GLO QR */
+    /* 4. Render 240x240 RGB565 boot splash OR visual engine + stingers + HUD / GLO QR.
+     * Composite UI overlays (page squares, HUD card, GLO screen) onto the separate display
+     * scratch buffer so feedback trails, symmetry, and VJ stingers NEVER affect UI chrome. */
     uint16_t ext_stingers = (app->last_ext_telemetry_ms > 0u &&
                              elapsed_ms_since(now_ms, app->last_ext_telemetry_ms) < 500u)
                                 ? app->ext_stinger_mask
                                 : 0u;
+    const uint16_t *flush_fb = viz_renderer_fb(&app->renderer);
     if (app->splash_active && app->ui.screen == UI_SCREEN_CANVAS) {
         uint32_t elapsed = elapsed_ms_since(now_ms, app->splash_start_ms);
         if (!viz_splash_render(viz_renderer_fb(&app->renderer), elapsed)) {
@@ -443,20 +446,26 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
         }
     }
     if (!app->splash_active || app->ui.screen != UI_SCREEN_CANVAS) {
-        uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);
-        viz_renderer_render_frame(&app->renderer, &app->frame, eff_stingers,
-                                  app->config.globals.master_gain, now_ms);
-        hw_ui_render_overlay(&app->ui, viz_renderer_fb(&app->renderer),
+        uint16_t *disp_fb = viz_renderer_display_fb(&app->renderer);
+        if (app->ui.screen == UI_SCREEN_CANVAS) {
+            uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);
+            viz_renderer_render_frame(&app->renderer, &app->frame, eff_stingers,
+                                      app->config.globals.master_gain, now_ms);
+            memcpy(disp_fb, viz_renderer_fb(&app->renderer), VIZ_DISP_FB_BYTES);
+        }
+        hw_ui_render_overlay(&app->ui, disp_fb,
                              &app->frame, &app->config.globals, now_ms);
+        flush_fb = disp_fb;
     }
 
     /* 5. Flush 240x240 framebuffer to ST7789 SPI TFT & update 14 button + 27 key LEDs */
-    hal_display_flush(viz_renderer_fb(&app->renderer), 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
+    hal_display_flush(flush_fb, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
     hw_ui_update_leds(&app->ui, &app->frame, now_ms);
     if (ext_stingers) {
         for (uint8_t s = 0; s < FM1_UPPER_KEYS_COUNT; s++) {
             if (ext_stingers & (1u << s)) {
-                hal_led_set_key((uint8_t)(FM1_LOWER_KEYS_COUNT + s), 255u);
+                uint8_t kidx = hw_ui_stinger_key_index(s);
+                if (kidx < FM1_NUM_KEYS) hal_led_set_key(kidx, 255u);
             }
         }
         hal_led_commit();

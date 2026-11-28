@@ -22,5 +22,6 @@ void      viz_renderer_render_frame(viz_renderer_t *r,
                                     uint8_t master_gain,
                                     uint32_t now_ms);
 uint16_t *viz_renderer_fb(viz_renderer_t *r);
+uint16_t *viz_renderer_display_fb(viz_renderer_t *r);
 
 #endif /* FM1_VIZ_RENDERER_H */

@@ -19,11 +19,11 @@ const PH_RGB = [
   [246, 201, 120], // 3: Amber terminal
   [179, 160, 238], // 4: Violet haze
   [224, 229, 221], // 5: Paper white
-  [255,  61, 127], // 6: Neon coral
-  [  0, 240, 255], // 7: Electric cyan
-  [200, 255,  46], // 8: Acid lime
-  [255, 138,  43], // 9: Tangerine flare
-  [255, 216,  59], // 10: Solar yellow
+  [255, 61, 127], // 6: Neon coral
+  [0, 240, 255], // 7: Electric cyan
+  [200, 255, 46], // 8: Acid lime
+  [255, 138, 43], // 9: Tangerine flare
+  [255, 216, 59], // 10: Solar yellow
   [217, 102, 255], // 11: Hyper magenta
 ];
 const mkWorldPal = (name, bd, main, bg, mid, viz, far) => {
@@ -49,22 +49,22 @@ export const BUILTIN_PALETTES = [
   { name: 'Solar Flare', stops: [[16, 4, 8], [150, 18, 28], [255, 86, 16], [255, 212, 48], [255, 252, 224]] },
   { name: 'Bioluminescent', stops: [[4, 10, 24], [18, 74, 178], [18, 214, 220], [122, 255, 156], [238, 255, 250]] },
   { name: 'Sakura Pop', stops: [[24, 8, 28], [204, 48, 128], [255, 138, 188], [146, 242, 216], [255, 246, 250]] },
-  mkWorldPal('Phosphor Classic', [[0, 0, 0]],                           0,  3,  1,  5,  2),
-  mkWorldPal('Midnight Neon',    [[8, 11, 18]],                         2,  4,  1,  0,  3),
-  mkWorldPal('Blue Hour',        [[16, 44, 70], [23, 61, 72], [8, 11, 18]],   1,  5,  0,  1,  3),
-  mkWorldPal('Afterglow',        [[53, 20, 36], [105, 46, 40], [22, 16, 26]], 3,  2,  4,  5,  3),
-  mkWorldPal('Arcade Dusk',      [[39, 27, 60], [32, 57, 76], [11, 21, 24]],  2,  1,  4,  3,  2),
-  mkWorldPal('Aurora',           [[7, 48, 44], [21, 76, 73], [16, 30, 43]],   0,  1,  0,  5,  4),
-  mkWorldPal('Deep Teal',        [[9, 35, 41]],                         0,  5,  1,  0,  3),
-  mkWorldPal('Paper CRT',        [[0, 0, 0]],                           5,  5,  1,  5,  5),
-  mkWorldPal('Miami Vice',       [[44, 11, 58], [110, 22, 80], [18, 26, 48]], 6,  7, 11, 10,  9),
-  mkWorldPal('Tropical Neon',    [[7, 46, 58], [16, 84, 86], [10, 28, 42]],   8,  6,  7, 10,  9),
-  mkWorldPal('Acid Candy',       [[34, 8, 54], [74, 18, 82], [16, 20, 42]],   8, 11,  7,  6, 10),
-  mkWorldPal('Synthwave Gold',   [[42, 10, 36], [110, 32, 40], [20, 12, 30]], 10, 9,  6,  7, 11),
-  mkWorldPal('Prism Pop',        [[20, 16, 56], [36, 44, 92], [14, 20, 36]],  7, 10,  6,  8, 11),
-  mkWorldPal('Cyber Citrus',     [[10, 36, 28], [24, 66, 40], [9, 20, 24]],   8, 10,  9,  7,  6),
-  mkWorldPal('Ultraviolet',      [[24, 6, 56], [62, 18, 104], [12, 8, 32]],  11,  7,  6,  8, 10),
-  mkWorldPal('Coral Reef',       [[10, 44, 68], [22, 82, 96], [28, 24, 48]],  9,  6,  7,  8, 10),
+  mkWorldPal('Phosphor Classic', [[0, 0, 0]], 0, 3, 1, 5, 2),
+  mkWorldPal('Midnight Neon', [[8, 11, 18]], 2, 4, 1, 0, 3),
+  mkWorldPal('Blue Hour', [[16, 44, 70], [23, 61, 72], [8, 11, 18]], 1, 5, 0, 1, 3),
+  mkWorldPal('Afterglow', [[53, 20, 36], [105, 46, 40], [22, 16, 26]], 3, 2, 4, 5, 3),
+  mkWorldPal('Arcade Dusk', [[39, 27, 60], [32, 57, 76], [11, 21, 24]], 2, 1, 4, 3, 2),
+  mkWorldPal('Aurora', [[7, 48, 44], [21, 76, 73], [16, 30, 43]], 0, 1, 0, 5, 4),
+  mkWorldPal('Deep Teal', [[9, 35, 41]], 0, 5, 1, 0, 3),
+  mkWorldPal('Paper CRT', [[0, 0, 0]], 5, 5, 1, 5, 5),
+  mkWorldPal('Miami Vice', [[44, 11, 58], [110, 22, 80], [18, 26, 48]], 6, 7, 11, 10, 9),
+  mkWorldPal('Tropical Neon', [[7, 46, 58], [16, 84, 86], [10, 28, 42]], 8, 6, 7, 10, 9),
+  mkWorldPal('Acid Candy', [[34, 8, 54], [74, 18, 82], [16, 20, 42]], 8, 11, 7, 6, 10),
+  mkWorldPal('Synthwave Gold', [[42, 10, 36], [110, 32, 40], [20, 12, 30]], 10, 9, 6, 7, 11),
+  mkWorldPal('Prism Pop', [[20, 16, 56], [36, 44, 92], [14, 20, 36]], 7, 10, 6, 8, 11),
+  mkWorldPal('Cyber Citrus', [[10, 36, 28], [24, 66, 40], [9, 20, 24]], 8, 10, 9, 7, 6),
+  mkWorldPal('Ultraviolet', [[24, 6, 56], [62, 18, 104], [12, 8, 32]], 11, 7, 6, 8, 10),
+  mkWorldPal('Coral Reef', [[10, 44, 68], [22, 82, 96], [28, 24, 48]], 9, 6, 7, 8, 10),
 ];
 
 export const SCENE_NAMES = [
@@ -94,21 +94,21 @@ export const SCENE_PARAM_LABELS = [
 ];
 
 export const STINGER_DEFS = [
-  { name: 'Invert', note: 'F4', key: 'Q' },
-  { name: 'Flash', note: 'F#4', key: 'W' },
-  { name: 'Zoom', note: 'G4', key: 'E' },
-  { name: 'Glitch', note: 'G#4', key: 'R' },
-  { name: 'Spin', note: 'A4', key: 'T' },
-  { name: 'Strobe', note: 'A#4', key: 'Y' },
-  { name: 'Solar', note: 'B4', key: 'U' },
-  { name: 'Mosaic', note: 'C5', key: 'I' },
-  { name: 'RGB', note: 'C#5', key: 'A' },
-  { name: 'Mir X', note: 'D5', key: 'S' },
-  { name: 'Mir Y', note: 'D#5', key: 'D' },
-  { name: 'Smear', note: 'E5', key: 'F' },
-  { name: 'Noise', note: 'F5', key: 'G' },
-  { name: 'Hue', note: 'F#5', key: 'H' },
-  { name: 'Drop', note: 'G5', key: 'J' },
+  { name: 'Invert', note: 'F3', key: 'Q' },
+  { name: 'Flash', note: 'G3', key: 'W' },
+  { name: 'Zoom', note: 'A3', key: 'E' },
+  { name: 'Glitch', note: 'B3', key: 'R' },
+  { name: 'Spin', note: 'C4', key: 'T' },
+  { name: 'Strobe', note: 'D4', key: 'Y' },
+  { name: 'Solar', note: 'E4', key: 'U' },
+  { name: 'Mosaic', note: 'F4', key: 'I' },
+  { name: 'RGB', note: 'G4', key: 'A' },
+  { name: 'Mir X', note: 'A4', key: 'S' },
+  { name: 'Mir Y', note: 'B4', key: 'D' },
+  { name: 'Smear', note: 'C5', key: 'F' },
+  { name: 'Noise', note: 'D5', key: 'G' },
+  { name: 'Hue', note: 'E5', key: 'H' },
+  { name: 'Drop', note: 'F5', key: 'J' },
 ];
 
 export const DEFAULT_CUSTOM_GLSL = `precision highp float;

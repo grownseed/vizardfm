@@ -354,18 +354,21 @@ static void test_hw_ui_and_usb_device(void) {
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1020);
     assert(gcfg.sync_delay_ms == 40);
 
-    /* Test lower 12 keys scene hot-select & upper 15 keys momentary stinger */
+    /* Test black keys 1..10 preset/scene select, white keys 1..15 momentary effects, and ignored keys */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;
-    in.keys_state = (1u << 2) | (1u << (12 + 0)); /* Scene 2 + INVERT stinger */
+    in.keys_state = (1u << hw_ui_preset_key_index(2)) | (1u << hw_ui_stinger_key_index(0)); /* Black #3 (A#3) -> Scene 2 + White #1 (F3) -> INVERT */
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1040);
     assert(f.scene_id == 2);
     assert((ui.stinger_mask & VIZ_STINGER_INVERT) != 0);
 
-    /* Release stinger key */
-    in.keys_state = 0;
+    /* Release stinger key, verify 11th black key (F#5=25) and 16th white key (G5=26) are ignored */
+    in.keys_state = (1u << 25) | (1u << 26);
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1060);
-    assert((ui.stinger_mask & VIZ_STINGER_INVERT) == 0);
+    assert(f.scene_id == 2);
+    assert(ui.stinger_mask == 0);
+    in.keys_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1070);
 
     /* Test BTN_SEQ cycles Auto-Randomize across all 8 bitmask combinations (0..7) */
     memset(&in, 0, sizeof(in));
@@ -415,7 +418,12 @@ static void test_hw_ui_and_usb_device(void) {
     hw_ui_process_input(&ui, &in, &f, &gcfg, 2800);
     assert(ui.screen == UI_SCREEN_CANVAS);
 
-    /* Test REC LED solid red when BBS recording */
+    /* Test REC LED stays OFF when idle (no beat blinking) and solid red when BBS recording */
+    hw_ui_set_recording_state(&ui, &f, false);
+    ui.last_beat_ms = 2800;
+    hw_ui_update_leds(&ui, &f, 2800);
+    assert(hs->button_leds[BTN_REC] == LED_OFF);
+    assert(hs->key_leds[25] == 0 && hs->key_leds[26] == 0); /* Unused 11th black / 16th white dark */
     hw_ui_set_recording_state(&ui, &f, true);
     hw_ui_update_leds(&ui, &f, 2800);
     assert(hs->button_leds[BTN_REC] == LED_RED);

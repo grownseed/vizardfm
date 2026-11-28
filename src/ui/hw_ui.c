@@ -7,6 +7,30 @@
 
 #define GLO_LONG_PRESS_MS 600u
 
+/* Physical M-VAVE FM-1 27-key layout (F3 = 0 .. G5 = 26):
+ *   11 black keys: F#3(1), G#3(3), A#3(5), C#4(8), D#4(10), F#4(13), G#4(15), A#4(17), C#5(20), D#5(22), F#5(25)
+ *   16 white keys: F3(0), G3(2), A3(4), B3(6), C4(7), D4(9), E4(11), F4(12), G4(14), A4(16), B4(18), C5(19), D5(21), E5(23), F5(24), G5(26)
+ * Presets/scenes map 1-to-1 to black keys 1..10 (11th black key F#5 ignored).
+ * Momentary VJ effects map 1-to-1 to white keys 1..15 (16th white key G5 ignored). */
+#define FM1_PRESET_KEYS_COUNT 10u
+#define FM1_FX_KEYS_COUNT     15u
+
+static const uint8_t k_preset_black_keys[FM1_PRESET_KEYS_COUNT] = {
+    1u, 3u, 5u, 8u, 10u, 13u, 15u, 17u, 20u, 22u
+};
+
+static const uint8_t k_fx_white_keys[FM1_FX_KEYS_COUNT] = {
+    0u, 2u, 4u, 6u, 7u, 9u, 11u, 12u, 14u, 16u, 18u, 19u, 21u, 23u, 24u
+};
+
+uint8_t hw_ui_preset_key_index(uint8_t preset_idx) {
+    return (preset_idx < FM1_PRESET_KEYS_COUNT) ? k_preset_black_keys[preset_idx] : 0xFFu;
+}
+
+uint8_t hw_ui_stinger_key_index(uint8_t stinger_idx) {
+    return (stinger_idx < FM1_FX_KEYS_COUNT) ? k_fx_white_keys[stinger_idx] : 0xFFu;
+}
+
 static inline int clamp_int(int v, int lo, int hi) {
     if (v < lo) return lo;
     if (v > hi) return hi;
@@ -470,12 +494,13 @@ void hw_ui_process_input(hw_ui_t *ui,
     uint32_t key_pressed  = in->keys_state & ~ui->prev_keys;
     uint32_t key_released = ~in->keys_state & ui->prev_keys;
 
-    /* Lower 12 keys (0..11): Bank 1 = 1-press scene hot-select; Bank 2 = recall saved/factory preset slots 0..11 */
-    for (uint8_t k = 0; k < FM1_LOWER_KEYS_COUNT; k++) {
-        if (key_pressed & (1u << k)) {
+    /* Black keys 1..10 (F#3..D#5): direct preset/scene selection (11th black key F#5 ignored, no repeats) */
+    for (uint8_t b = 0; b < FM1_PRESET_KEYS_COUNT; b++) {
+        uint32_t bit = 1u << k_preset_black_keys[b];
+        if (key_pressed & bit) {
             if (ui->scene_bank > 0u && ui->cb.on_load_preset) {
                 char pname[24] = {0};
-                if (ui->cb.on_load_preset(k, frame, pname, sizeof(pname), ui->cb.ctx)) {
+                if (ui->cb.on_load_preset(b, frame, pname, sizeof(pname), ui->cb.ctx)) {
                     emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
                     emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
                     emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
@@ -483,22 +508,27 @@ void hw_ui_process_input(hw_ui_t *ui,
                         emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
                     }
                     hw_ui_show_toast(ui, "PRESET LOAD", pname[0] ? pname : "SLOT", now_ms);
-                    continue;
+                } else {
+                    char sub[24];
+                    snprintf(sub, sizeof(sub), "SLOT %u", (unsigned)(b + 1u));
+                    hw_ui_show_toast(ui, "EMPTY PRESET", sub, now_ms);
                 }
+                continue;
             }
-            uint8_t target = (uint8_t)(ui->scene_bank * 12u + k);
-            frame->scene_id = (uint8_t)(target % viz_scenes_count());
-            emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
-            ui->hud_kind = HUD_SCENE_BANNER;
-            ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
-            snprintf(ui->hud_label, sizeof(ui->hud_label), "KEY SCENE %u", target + 1u);
-            snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_scene_get(frame->scene_id)->name);
+            if (b < viz_scenes_count()) {
+                frame->scene_id = b;
+                emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+                ui->hud_kind = HUD_SCENE_BANNER;
+                ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
+                snprintf(ui->hud_label, sizeof(ui->hud_label), "SCENE %u", (unsigned)(b + 1u));
+                snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_scene_get(frame->scene_id)->name);
+            }
         }
     }
 
-    /* Upper 15 keys (12..26): momentary VJ stingers/strobes */
-    for (uint8_t s = 0; s < FM1_UPPER_KEYS_COUNT; s++) {
-        uint32_t bit = 1u << (FM1_LOWER_KEYS_COUNT + s);
+    /* White keys 1..15 (F3..F5): momentary VJ effects/stingers (16th white key G5 ignored, no repeats) */
+    for (uint8_t s = 0; s < FM1_FX_KEYS_COUNT; s++) {
+        uint32_t bit = 1u << k_fx_white_keys[s];
         if (key_pressed & bit) {
             ui->stinger_mask |= (uint16_t)(1u << s);
             emit_ctrl(ui, VIZ_CTRL_STINGER, s, 1, 0);
@@ -572,29 +602,29 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
     hal_led_set_button(BTN_SEQ, seq_led);
     hal_led_set_button(BTN_PLAY, (frame->flags & VIZ_FLAG_FREEZE)   ? LED_AMBER : LED_ON);
 
-    /* REC LED: solid red when BBS is recording MP4, else pulses on beat */
-    if (ui->bbs_recording || (frame->flags & VIZ_FLAG_REC_ACTIVE)) {
-        hal_led_set_button(BTN_REC, LED_RED);
-    } else {
-        bool on_beat = (now_ms - ui->last_beat_ms) < 90u;
-        hal_led_set_button(BTN_REC, on_beat ? LED_ON : LED_OFF);
-    }
+    /* REC LED: solid red only when BBS is recording MP4 (off when idle) */
+    (void)now_ms;
+    hal_led_set_button(BTN_REC,
+                       (ui->bbs_recording || (frame->flags & VIZ_FLAG_REC_ACTIVE)) ? LED_RED : LED_OFF);
 
     hal_led_set_button(BTN_GLO,  ui->screen == UI_SCREEN_GLO_SYSTEM ? LED_GREEN : LED_DIM);
     hal_led_set_button(BTN_HOME, ui->screen == UI_SCREEN_CANVAS ? LED_DIM : LED_ON);
     hal_led_set_button(BTN_OCT_MINUS, ui->scene_bank == 0 ? LED_ON : LED_DIM);
     hal_led_set_button(BTN_OCT_PLUS,  ui->scene_bank > 0  ? LED_ON : LED_DIM);
 
-    /* Lower 12 keys: active scene LED lit bright */
-    for (uint8_t k = 0; k < FM1_LOWER_KEYS_COUNT; k++) {
-        uint8_t scene_slot = (uint8_t)(ui->scene_bank * 12u + k);
-        bool active = (scene_slot == frame->scene_id);
-        hal_led_set_key(k, active ? 255u : 20u);
+    /* Clear all 27 key LEDs first so unused keys (11th black F#5, 16th white G5) stay dark */
+    for (uint8_t k = 0; k < FM1_NUM_KEYS; k++) {
+        hal_led_set_key(k, 0u);
     }
-    /* Upper 15 keys: momentary VJ stinger highlight */
-    for (uint8_t s = 0; s < FM1_UPPER_KEYS_COUNT; s++) {
+    /* Black keys 1..10: active preset/scene LED lit bright */
+    for (uint8_t b = 0; b < FM1_PRESET_KEYS_COUNT; b++) {
+        bool active = (ui->scene_bank == 0u) && (b == frame->scene_id);
+        hal_led_set_key(k_preset_black_keys[b], active ? 255u : 20u);
+    }
+    /* White keys 1..15: momentary VJ effect highlight */
+    for (uint8_t s = 0; s < FM1_FX_KEYS_COUNT; s++) {
         bool held = (ui->stinger_mask & (1u << s)) != 0;
-        hal_led_set_key((uint8_t)(FM1_LOWER_KEYS_COUNT + s), held ? 255u : 12u);
+        hal_led_set_key(k_fx_white_keys[s], held ? 255u : 12u);
     }
 
     hal_led_commit();
@@ -655,13 +685,12 @@ void hw_ui_render_overlay(const hw_ui_t *ui,
         return;
     }
 
-    /* Subtle 4-dot corner page indicator (top-right) */
-    uint16_t dot_on  = viz_palette_sample(frame->palette_id, 240);
-    uint16_t dot_off = rgb565_scale(dot_on, 64);
-    for (int i = 0; i < 4; i++) {
-        bool lit = (i == (int)ui->knob_page) || (i == 2 && (frame->flags & VIZ_FLAG_REC_ACTIVE)) ||
-                   (i == 3 && (frame->flags & VIZ_FLAG_FREEZE));
-        gfx_fill_rect(fb, 206 + i * 8, 6, 4, 4, lit ? dot_on : dot_off);
+    /* Subtle 2-square corner knob page indicator (top-right: Page 1 / Page 2) */
+    uint16_t dot_on  = rgb565(225, 245, 240);
+    uint16_t dot_off = rgb565(46, 62, 66);
+    for (int i = 0; i < 2; i++) {
+        bool lit = (i == (int)ui->knob_page);
+        gfx_fill_rect(fb, 222 + i * 8, 6, 4, 4, lit ? dot_on : dot_off);
     }
 
     /* Transient 1.5s HUD arc/banner overlay */

@@ -31,7 +31,7 @@ FM-1 (B) running VizardFM automatically chooses its operating mode at power-on a
 
 ## 2. FM-1 (B) Hardware Controls
 
-The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (press any button or key to skip immediately), then stays dedicated to full-screen visuals. Turning any knob displays a clean compact bottom setting readout (showing the actual selected option or value, never a raw number) for 1.5 seconds, while a 4-dot indicator in the top-right corner shows your active knob page and recording/freeze status.
+The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (press any button or key to skip immediately), then stays dedicated to full-screen visuals. Turning any knob displays a clean compact bottom setting readout (showing the actual selected option or value, never a raw number) for 1.5 seconds, while a 2-square indicator in the top-right corner shows your active knob page (`Page 1` / `Page 2`).
 
 ### Encoders & Master Pot
 | Control | Action |
@@ -51,7 +51,7 @@ The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (pre
 | **`ARP`** | Cycle kaleidoscope mirror symmetry: `Off → 2-Way → 4-Way` | Dim / Amber (2-way) / Green (4-way) |
 | **`SEQ`** | Cycle automatic randomizer across all 8 combinations (`Off`, `Presets`, `Options`, `Presets+Opts`, `Colors`, `Presets+Colors`, `Opts+Colors`, `All`); `EDIT + SEQ` = instant **Rand Opts** | Dim / Green / Amber / Lit |
 | **`PLAY`** | Freeze / pause the current frame (`EDIT + PLAY` = instant **Rand Preset**) | Amber when frozen |
-| **`REC`** | Tap tempo (2–4 taps sets BPM; `EDIT + REC` = instant **Rand Colors**) | Pulses on beat; **solid red** while BBS records MP4 |
+| **`REC`** | Tap tempo (2–4 taps sets BPM; `EDIT + REC` = instant **Rand Colors**) | **Solid red** while BBS records MP4 (off when idle) |
 | **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
 | **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
 | **`HOME` (Short)** | Dismiss HUD / `GLO` screen & toggle BBS **Graphics-Only Mode** | Lit when overlay open |
@@ -65,23 +65,23 @@ The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (pre
 * **`EDIT + KNOB 4` — Auto-Cycle Bars (`1–32`):** Number of bars between automatic scene changes when `SEQ` is active.
 
 ### 27 Backlit Keys (`F3–G5`)
-* **Lower 12 Keys (`F3–E4`):** Instant 1-press scene hot-select (active scene key stays brightly lit; use `OCT−`/`OCT+` to shift banks of 12).
-* **Upper 15 Keys (`F4–G5`):** Momentary **VJ Stingers & Strobes** (active while held):
-  1. `F4`: Color Invert
-  2. `F#4`: Phosphor Flash
-  3. `G4`: Radial Zoom Burst
-  4. `G#4`: Scanline Tear Glitch
-  5. `A4`: Continuous 360° Camera Spin
-  6. `A#4`: Strobe Blackout
-  7. `B4`: Solarize Fold
-  8. `C5`: 4×4 Mosaic Pixelate
-  9. `C#5`: RGB Chromatic Split
-  10. `D5`: Momentary Mirror X
-  11. `D#5`: Momentary Mirror Y
-  12. `E5`: Max Trail Feedback Smear
-  13. `F5`: CRT White Noise Static
-  14. `F#5`: Fast Palette Hue Rotate
-  15. `G5`: Synthetic Beat Drop Pulse
+* **Black Keys 1–10 (`F#3–D#5`):** Direct 1-press preset/scene select (`1–10`, active black key stays brightly lit; 11th black key `F#5` unused; use `OCT−`/`OCT+` to switch Bank 1 scenes / Bank 2 flash presets).
+* **White Keys 1–15 (`F3–F5`):** Momentary **VJ Effects & Stingers** (active while held; 16th white key `G5` unused):
+  1. `F3`: Color Invert
+  2. `G3`: Phosphor Flash
+  3. `A3`: Radial Zoom Burst
+  4. `B3`: Scanline Tear Glitch
+  5. `C4`: Continuous 360° Camera Spin
+  6. `D4`: Strobe Blackout
+  7. `E4`: Solarize Fold
+  8. `F4`: 4×4 Mosaic Pixelate
+  9. `G4`: RGB Chromatic Split
+  10. `A4`: Momentary Mirror X
+  11. `B4`: Momentary Mirror Y
+  12. `C5`: Max Trail Feedback Smear
+  13. `D5`: CRT White Noise Static
+  14. `E5`: Fast Palette Hue Rotate
+  15. `F5`: Synthetic Beat Drop Pulse
 
 ---
 

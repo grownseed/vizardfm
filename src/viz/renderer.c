@@ -252,3 +252,8 @@ void viz_renderer_render_frame(viz_renderer_t *r,
 uint16_t *viz_renderer_fb(viz_renderer_t *r) {
     return r->framebuffer;
 }
+
+uint16_t *viz_renderer_display_fb(viz_renderer_t *r) {
+    (void)r;
+    return s_spin_src;
+}

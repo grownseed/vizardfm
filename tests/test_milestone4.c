@@ -6,6 +6,8 @@
 #include "../src/dsp/audio_fft.h"
 #include "../src/usb/usb_host_fm1.h"
 #include "../src/app/fm1_viz_app.h"
+#include "../src/viz/palettes.h"
+#include "../src/viz/gfx.h"
 #include "../src/platform/host/hal_host.h"
 
 #ifndef M_PI
@@ -313,12 +315,52 @@ static void test_boot_splash(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static void test_page_squares_isolated_from_fx(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->vbus_present = true;
+
+    fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    app.splash_active = false;
+    app.frame.scene_id = 1u; /* EYESY Orbit (uses FX_TRAILS feedback) */
+    app.frame.flags = VIZ_FLAG_FX_TRAILS | VIZ_FLAG_REC_ACTIVE;
+    viz_frame_set_symmetry(&app.frame, VIZ_SYM_4WAY);
+    app.ui.knob_page = 0u;
+    app.ui.stinger_mask = VIZ_STINGER_INVERT | VIZ_STINGER_CAMERA_SPIN;
+
+    /* Run several frames with trails + 4-way symmetry + Invert + Spin */
+    for (uint32_t i = 0; i < 4u; i++) {
+        fm1_viz_app_step(&app, 5000u + i * 16u);
+    }
+
+    uint16_t expect_on  = rgb565(225, 245, 240);
+    uint16_t expect_off = rgb565(46, 62, 66);
+    /* Page 1 square (222..225, 6..9) and Page 2 square (230..233, 6..9) must remain untouched by Invert/Spin */
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 223] == expect_on);
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 231] == expect_off);
+    /* No 3rd or 4th page square at old x=206 / x=214 */
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 207] != expect_on);
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 215] != expect_on);
+    /* Underlying visual framebuffer must NEVER contain overlay squares */
+    assert(viz_renderer_fb(&app.renderer)[7 * VIZ_DISP_WIDTH + 223] != expect_on);
+
+    /* Switching to Page 2 swaps the lit square */
+    app.ui.knob_page = 1u;
+    fm1_viz_app_step(&app, 5100u);
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 223] == expect_off);
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 231] == expect_on);
+
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
     test_standalone_usb_host_boot_and_mode_switching();
     test_reconnect_audio_master_sync();
     test_boot_splash();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching, audio-master sync, boot splash)\n");
+    test_page_squares_isolated_from_fx();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }
