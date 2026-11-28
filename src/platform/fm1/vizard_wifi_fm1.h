@@ -576,16 +576,9 @@ static void vizard_wifi_poll(void) {
 
     if (g_vw.ap_up) {
         vw_drain_rx(32u);
-        /* 102 ms SoftAP Beacon (set TIM PVB bit AID=i+1 whenever client has pending TX data) */
+        /* 102 ms SoftAP Beacon */
         if ((now - g_vw.t_beacon) >= VIZ_WA_BEACON_MS) {
             g_vw.t_beacon = now;
-            uint8_t tim = 0u;
-            for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
-                if (g_vw.keyed[i] && mini_tcp_has_pending_mac(&g_vw.tcp, g_vw.ap.clients[i].mac)) {
-                    tim |= (uint8_t)(1u << (i + 1u));
-                }
-            }
-            g_vw.ap.tim_pvb = tim;
             uint32_t blen = wifi_ap_build_beacon(&g_vw.ap, (uint64_t)vw_now_us(), vw_frame());
             vw_tx_raw(blen, VIZ_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
         }

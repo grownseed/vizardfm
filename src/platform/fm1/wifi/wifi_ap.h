@@ -42,7 +42,6 @@ struct wifi_ap {
     uint8_t ssid[WIFI_STA_SSID_MAX];       /* the network's name, as in the beacons */
     uint32_t ssid_len;
     uint8_t channel;                       /* the radio channel: the DS parameter in the beacon */
-    uint8_t tim_pvb;                       /* TIM Partial Virtual Bitmap (bit AID = buffered unicast traffic) */
     uint16_t seq;                          /* management and data sequence counter */
     struct wifi_ap_client clients[WIFI_AP_CLIENTS];
 };
