@@ -148,7 +148,6 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
       <div class="card-body">
         <button id="btn-connect-ws">Wi-Fi WS</button>
         <button id="btn-connect-midi">USB WebMIDI</button>
-        <button id="btn-midi-log" title="Inspect live WebMIDI/WS packets and pick MIDI ports">MIDI Log</button>
         <button id="btn-wifi-open" title="Wi-Fi STA Provisioning">Wi-Fi Setup</button>
       </div>
     </section>
@@ -323,24 +322,6 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
     <input id="wifi-pass" type="password" placeholder="Wi-Fi Password">
     <button id="btn-wifi-save">Save Credentials to Flash</button>
     <div id="wifi-status" class="muted">Saved STA auto-connects on boot (5s timeout -&gt; SoftAP)</div>
-  </div>
-
-  <div id="modal-midi" class="modal hud-chrome hidden" style="width:min(680px,94vw)">
-    <div class="row" style="justify-content:space-between">
-      <strong>Link &amp; MIDI Monitor</strong>
-      <div class="row">
-        <span id="midi-counts" class="pill">RX 0 | TX 0</span>
-        <button id="btn-midi-refresh" class="step-btn">Refresh Ports</button>
-        <button id="btn-midi-ping" class="step-btn">Send Ping</button>
-        <button id="btn-midi-clear" class="step-btn">Clear</button>
-        <button class="step-btn modal-close" data-close="modal-midi">&times;</button>
-      </div>
-    </div>
-    <div class="row">
-      <label class="muted">MIDI Out: <select id="sel-midi-out"></select></label>
-      <label class="muted">MIDI In: <select id="sel-midi-in"></select></label>
-    </div>
-    <pre id="midi-log-box" style="margin:0;height:210px;overflow:auto;background:#05080b;border:1px solid var(--border);border-radius:6px;padding:8px;font:11px/1.4 monospace;color:#bfece0;white-space:pre-wrap">Click "USB WebMIDI" or "Refresh Ports" to inspect live packets...</pre>
   </div>
 
   <div id="modal-docs" class="modal-docs hud-chrome hidden" role="dialog" aria-label="VizardFM User Guide">

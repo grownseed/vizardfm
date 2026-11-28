@@ -90,21 +90,6 @@ function showToast(msg, ms = 2000) {
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
-const midiLogLines = [];
-function appendMidiLog(entry) {
-  const ts = new Date().toISOString().slice(11, 23);
-  const line = `[${ts}] ${entry.dir.padEnd(3)} ${entry.src}: ${entry.hex ? `${entry.hex} ` : ''}${entry.detail}`.trim();
-  midiLogLines.push(line);
-  if (midiLogLines.length > 120) midiLogLines.shift();
-  const cntEl = $('midi-counts');
-  if (cntEl) cntEl.textContent = `RX ${entry.rx} | TX ${entry.tx}`;
-  const box = $('midi-log-box');
-  if (box) {
-    box.textContent = midiLogLines.join('\n');
-    box.scrollTop = box.scrollHeight;
-  }
-}
-
 const transport = new Fm1Transport((evt) => {
   switch (evt.subtype) {
     case CTRL_SUBTYPE.KNOB:
@@ -151,7 +136,7 @@ const transport = new Fm1Transport((evt) => {
   el.textContent = status;
   el.classList.toggle('ok', status.includes('Connected') || status.startsWith('USB WebMIDI:'));
   updateGloSummary();
-}, appendMidiLog, (via) => {
+}, null, (via) => {
   // Whenever FM-1 and BBS (re)establish a link, negotiate master state based on who is processing audio
   pendingReconnectSync = 4;
   if (activeAudioMode) {
@@ -748,31 +733,9 @@ function initUi() {
   };
   $('btn-audio-monitor').onclick = () => { audio.setMonitor(!audio.monitorEnabled); syncMonitorUi(); };
 
-  // Connectivity section + live Link/MIDI Monitor
-  const populateMidiSelects = () => {
-    const { inputs, outputs } = transport.listMidiPorts();
-    const outSel = $('sel-midi-out');
-    const inSel = $('sel-midi-in');
-    if (!outSel || !inSel) return;
-    outSel.innerHTML = `<option value="__none__">(none)</option>` + outputs.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
-    inSel.innerHTML = `<option value="__all__">All Inputs (${inputs.length})</option><option value="__none__">(none)</option>` + inputs.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
-    outSel.value = transport.midiOut ? transport.midiOut.id : '__none__';
-    inSel.value = transport.midiIns.length > 1 ? '__all__' : (transport.midiIn ? transport.midiIn.id : '__none__');
-  };
+  // Connectivity section
   $('btn-connect-ws').onclick = () => transport.connectWebSocket();
-  $('btn-connect-midi').onclick = async () => { await transport.connectWebMidi(); populateMidiSelects(); };
-  $('btn-midi-log').onclick = async () => {
-    $('modal-midi').classList.toggle('hidden');
-    if (!$('modal-midi').classList.contains('hidden')) {
-      if (!transport.midiAccess) await transport.connectWebMidi();
-      populateMidiSelects();
-    }
-  };
-  $('btn-midi-refresh').onclick = async () => { await transport.connectWebMidi(); populateMidiSelects(); };
-  $('btn-midi-ping').onclick = () => { if (!transport.sendPing()) appendMidiLog({ dir: 'ERR', src: 'TX', hex: '', detail: 'Not connected (or sysex disabled)', rx: transport.rxCount, tx: transport.txCount }); };
-  $('btn-midi-clear').onclick = () => { midiLogLines.length = 0; $('midi-log-box').textContent = ''; };
-  $('sel-midi-out').onchange = () => transport.selectMidiPorts($('sel-midi-out').value, $('sel-midi-in').value);
-  $('sel-midi-in').onchange = () => transport.selectMidiPorts($('sel-midi-out').value, $('sel-midi-in').value);
+  $('btn-connect-midi').onclick = () => transport.connectWebMidi();
   $('btn-wifi-open').onclick = () => { $('modal-wifi').classList.toggle('hidden'); syncUiFromState(); };
   $('btn-graphics').onclick = () => toggleGraphicsOnly();
 
@@ -892,7 +855,6 @@ function initUi() {
       $('modal-shader').classList.add('hidden');
       $('modal-preset').classList.add('hidden');
       $('modal-wifi').classList.add('hidden');
-      $('modal-midi').classList.add('hidden');
       syncUiFromState();
       return;
     }
