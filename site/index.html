@@ -124,6 +124,36 @@ h3{font:700 16px/1.3 var(--mono);color:var(--mint);margin-bottom:8px}
 .dots span:nth-child(1){background:#ff5f6d}
 .dots span:nth-child(2){background:#ffb84d}
 .dots span:nth-child(3){background:#3de887}
+.video-wrap{position:relative;aspect-ratio:16/9;background:#04070a}
+.video-wrap video{width:100%;height:100%;display:block;object-fit:contain;background:#04070a}
+.video-play-btn{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at center,rgba(4,8,12,.45),rgba(4,8,12,.18) 65%);
+  border:0;cursor:pointer;transition:opacity .2s ease;padding:0;
+}
+.video-play-btn.hidden{opacity:0;pointer-events:none}
+.video-play-pill{
+  display:inline-flex;align-items:center;gap:12px;padding:13px 22px;border-radius:999px;
+  background:rgba(8,14,20,.88);border:1.5px solid var(--mint);color:#f2fffc;
+  font:700 13px/1 var(--mono);letter-spacing:.04em;
+  box-shadow:0 12px 38px rgba(0,0,0,.65),0 0 28px rgba(82,242,200,.28);
+  transition:transform .12s ease,background .15s ease;
+}
+.video-play-btn:hover .video-play-pill{transform:scale(1.04);background:rgba(14,28,34,.95)}
+.video-play-tri{
+  width:0;height:0;border-style:solid;border-width:7px 0 7px 12px;
+  border-color:transparent transparent transparent var(--mint);
+}
+.video-chapters{
+  display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;
+  background:#091117;border-top:1px solid var(--border);
+}
+.chap-btn{
+  padding:5px 9px;border-radius:5px;border:1px solid var(--border);
+  background:#0e171f;color:var(--muted);font:700 11px/1 var(--mono);
+  cursor:pointer;transition:border-color .15s,color .15s,background .15s;
+}
+.chap-btn:hover,.chap-btn.active{border-color:var(--mint);color:#fff;background:#12302b}
 
 /* Interactive Engine Showcase */
 .tabs{
@@ -256,7 +286,7 @@ footer{
     </div>
     <h1>Turn your M-VAVE FM-1 into a <span class="mint">tactile</span> <span class="amber">visual synth</span>.</h1>
     <p class="lead">
-      <strong>VizardFM</strong> replaces your FM-1's firmware with 8 native 240&times;240 audio-reactive visual engines
+      <strong>VizardFM</strong> replaces your FM-1's firmware with 9 native 240&times;240 audio-reactive visual engines
       and a self-hosted <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> for high-resolution projection, custom GLSL shaders,
       and automatic H.264/AAC MP4 recording. Every knob, button, and backlit key becomes a live performance visual instrument.
     </p>
@@ -269,16 +299,24 @@ footer{
     <div class="frame">
       <div class="frame-bar">
         <div class="dots"><span></span><span></span><span></span></div>
-        <span>Split Bench &mdash; Virtual M-VAVE FM-1 (Native C Firmware) &harr; Live BBS Workspace</span>
-        <span>USB-C WebMIDI + Wi-Fi WS</span>
+        <span>10-Preset Showcase &mdash; Virtual M-VAVE FM-1 (Native C Firmware) &harr; Live BBS</span>
+        <span>90s &middot; Test Synth Audio</span>
       </div>
-      <img src="./screenshots/bench-workspace.png" alt="VizardFM Bench showing Virtual M-VAVE FM-1 hardware C firmware synchronized with Browser-Based Sister workspace">
+      <div class="video-wrap">
+        <video id="hero-video" controls playsinline preload="metadata" poster="./media/vizardfm-showcase-poster.jpg">
+          <source src="./media/vizardfm-showcase.mp4" type="video/mp4">
+        </video>
+        <button id="hero-play" class="video-play-btn" type="button" aria-label="Play 90-second 10-preset showcase video">
+          <span class="video-play-pill"><span class="video-play-tri"></span>Watch 10-Preset Showcase (1:30)</span>
+        </button>
+      </div>
+      <div class="video-chapters" id="hero-chapters" aria-label="Jump to preset in video"></div>
     </div>
   </section>
 
   <!-- INTERACTIVE VISUAL ENGINES SHOWCASE -->
   <section id="engines">
-    <span class="eyebrow">9 Visual Engines</span>
+    <span class="eyebrow">10 Visual Engines</span>
     <h2>Native on the 240&times;240 TFT &amp; high resolution in the browser.</h2>
     <p class="sublead">
       Every built-in engine runs standalone on the FM-1's screen using pure fixed-point C and mirrors in real time
@@ -540,7 +578,47 @@ import { WebMidiFm1Flasher } from './flasher.js';
 
 const $ = (id) => document.getElementById(id);
 
-// ---- Interactive 9-Engine Gallery ----
+// ---- Hero Showcase Video Controls & Preset Chapters ----
+const HERO_CHAPTERS = [
+  { t: 0,    label: '01 Vizard Hat' },
+  { t: 10.0, label: '02 EYESY Orbit' },
+  { t: 18.5, label: '03 Tek Scope' },
+  { t: 27.0, label: '04 Atari C240' },
+  { t: 35.5, label: '05 LZX' },
+  { t: 44.0, label: '06 DX7' },
+  { t: 52.5, label: '07 Horizon' },
+  { t: 62.0, label: '08 Zenith' },
+  { t: 71.5, label: '09 Talking Head' },
+  { t: 81.0, label: '10 GLSL' },
+];
+const heroVid = $('hero-video');
+const heroPlay = $('hero-play');
+const chapWrap = $('hero-chapters');
+const chapBtns = HERO_CHAPTERS.map((ch) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chap-btn';
+  b.textContent = ch.label;
+  b.onclick = () => {
+    heroVid.currentTime = ch.t;
+    heroVid.play().catch(() => {});
+  };
+  chapWrap.appendChild(b);
+  return b;
+});
+heroPlay.onclick = () => { heroVid.play().catch(() => {}); };
+heroVid.addEventListener('play', () => heroPlay.classList.add('hidden'));
+heroVid.addEventListener('ended', () => heroPlay.classList.remove('hidden'));
+heroVid.addEventListener('timeupdate', () => {
+  const ct = heroVid.currentTime;
+  let active = 0;
+  for (let i = 0; i < HERO_CHAPTERS.length; i++) {
+    if (ct >= HERO_CHAPTERS[i].t - 0.15) active = i;
+  }
+  chapBtns.forEach((b, i) => b.classList.toggle('active', i === active));
+});
+
+// ---- Interactive Engine Gallery ----
 const ENGINES = [
   {
     id: 6, name: 'Horizon World', tag: 'Scene 7 · Composable',

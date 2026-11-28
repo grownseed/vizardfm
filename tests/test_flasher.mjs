@@ -92,5 +92,10 @@ assert.ok(fs.existsSync('build/site/downloads/latest.json'), 'Missing build/site
 assert.ok(fs.existsSync('build/site/_headers'), 'Missing build/site/_headers');
 assert.ok(fs.existsSync('build/site/screenshots/fm1-tft-scenes.png'), 'Missing native TFT screenshot');
 assert.ok(fs.existsSync('build/site/screenshots/bench-talking-head.png'), 'Missing Talking Head screenshot');
+assert.ok(siteHtml.includes('./media/vizardfm-showcase.mp4'), 'Missing hero showcase video in site');
+assert.ok(fs.existsSync('build/site/media/vizardfm-showcase.mp4'), 'Missing build/site/media/vizardfm-showcase.mp4');
+assert.ok(fs.existsSync('build/site/media/vizardfm-showcase-poster.jpg'), 'Missing build/site/media/vizardfm-showcase-poster.jpg');
+const vidBytes = fs.statSync('build/site/media/vizardfm-showcase.mp4').size;
+assert.ok(vidBytes > 1_000_000 && vidBytes < 25 * 1024 * 1024, `Showcase MP4 size out of Cloudflare Pages 25 MiB limit: ${vidBytes}`);
 
 console.log('PASS: WebMIDI .fwsc flasher protocol & static Cloudflare Pages site verification');

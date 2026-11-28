@@ -69,9 +69,17 @@ def main() -> int:
     dl_dir = out / "downloads"
     dl_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. index.html & flasher.js
+    # 1. index.html, flasher.js & media (showcase video + poster)
     shutil.copy2(SITE_SRC / "index.html", out / "index.html")
     shutil.copy2(SITE_SRC / "flasher.js", out / "flasher.js")
+    media_src = SITE_SRC / "media"
+    media_count = 0
+    if media_src.is_dir():
+        (out / "media").mkdir(parents=True, exist_ok=True)
+        for mf in sorted(media_src.iterdir()):
+            if mf.is_file():
+                shutil.copy2(mf, out / "media" / mf.name)
+                media_count += 1
 
     # 2. Screenshots
     shot_count = 0
@@ -165,12 +173,14 @@ def main() -> int:
         "/downloads/latest.json\n"
         "  Cache-Control: public, max-age=60\n\n"
         "/screenshots/*\n"
+        "  Cache-Control: public, max-age=604800\n\n"
+        "/media/*\n"
         "  Cache-Control: public, max-age=604800\n"
     )
     (out / "_headers").write_text(headers_txt, encoding="utf-8")
 
     print(
-        f"Built static site in {out}: {shot_count} screenshots, playground BBS, "
+        f"Built static site in {out}: {shot_count} screenshots, {media_count} media files, playground BBS, "
         f"fwsc={'YES' if copied_fwsc else 'pending'}"
     )
     return 0
