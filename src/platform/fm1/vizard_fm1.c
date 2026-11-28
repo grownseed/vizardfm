@@ -99,8 +99,10 @@ static bool     g_display_ready = false;
 static bool     g_input_ready   = false;
 static bool     g_top_locked    = false;
 static int32_t  g_cached_pot = 512;
-static int32_t  g_cached_batt = 800;
+static int32_t  g_batt_ema_x16 = 0;   /* 16x fixed-point EMA of FM1_ADC_BATT (500..620) */
+static uint8_t  g_batt_pct = 100u;    /* Smoothed + hysteresis-stabilized battery % */
 static uint32_t g_last_adc_ms = 0;
+static uint32_t g_last_batt_ms = 0;
 
 static fm1_viz_app_t g_vizard_app;
 
@@ -292,11 +294,34 @@ bool hal_usb_vbus_present(void) {
     return usb.config != 0u || usb.up != 0u;
 }
 
+static void vizard_update_battery(uint32_t now_ms) {
+    if ((now_ms - g_last_batt_ms) < 100u && g_batt_ema_x16 != 0) return;
+    g_last_batt_ms = now_ms;
+    int32_t b = fm1_adc_read(FM1_ADC_BATT);
+    if (b <= 0) return;
+    int32_t b16 = b * 16;
+    if (g_batt_ema_x16 == 0) {
+        g_batt_ema_x16 = b16;
+    } else {
+        g_batt_ema_x16 += (b16 - g_batt_ema_x16) / 16;
+    }
+    /* Verified M-VAVE FM-1 battery divider ADC scale (stock / fm1-base):
+     * 500 (~3.35V empty) .. 531 (25%) .. 561 (50%) .. 591 (75%) .. 620 (~4.20V full) */
+    int32_t raw = (g_batt_ema_x16 + 8) / 16;
+    int32_t pct;
+    if (raw <= 500)      pct = 0;
+    else if (raw >= 620) pct = 100;
+    else                 pct = ((raw - 500) * 100) / 120;
+
+    /* +-2% hysteresis prevents digit jitter while charging or under Wi-Fi TX load */
+    int32_t diff = pct - (int32_t)g_batt_pct;
+    if (g_batt_ema_x16 == b16 || pct == 0 || pct == 100 || diff >= 2 || diff <= -2) {
+        g_batt_pct = (uint8_t)pct;
+    }
+}
+
 uint8_t hal_battery_percent(void) {
-    /* PB1 battery divider 10-bit ADC (~620 = 3.3V empty, ~820 = 4.2V full) */
-    if (g_cached_batt <= 620) return 0u;
-    if (g_cached_batt >= 820) return 100u;
-    return (uint8_t)(((uint32_t)(g_cached_batt - 620) * 100u) / 200u);
+    return g_batt_pct;
 }
 
 void hal_log(const char *tag, const char *fmt, ...) {
@@ -395,10 +420,9 @@ void hal_input_poll(hal_input_state_t *out) {
     if ((fm1_ms - g_last_adc_ms) >= 32u) {
         g_last_adc_ms = fm1_ms;
         int32_t m = fm1_adc_read(FM1_ADC_MASTER);
-        int32_t b = fm1_adc_read(FM1_ADC_BATT);
         if (m >= 0) g_cached_pot = m;
-        if (b >= 0) g_cached_batt = b;
     }
+    vizard_update_battery(fm1_ms);
     out->master_pot = (uint8_t)(g_cached_pot >> 2); /* 10-bit -> 0..255 */
     uint32_t raw_btns = fm1_in.buttons;
     uint16_t mapped = 0u;
@@ -720,7 +744,10 @@ static void vizard_baremetal_main(void) {
         }
 
         now = fm1_ms;
-        if ((now - last_frame_ms) >= VIZ_FRAME_PERIOD_MS) {
+        /* While actively streaming the 94 kB BBS HTML over SoftAP Wi-Fi (~1-2s),
+         * throttle TFT redraw to ~4 FPS so >90% of CPU services Wi-Fi RX/TX pacing. */
+        uint32_t frame_period = vizard_wifi_http_busy() ? 250u : VIZ_FRAME_PERIOD_MS;
+        if ((now - last_frame_ms) >= frame_period) {
             last_frame_ms = now;
             fm1_viz_app_step(&g_vizard_app, now);
             drain_usb_inputs(&g_vizard_app);

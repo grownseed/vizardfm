@@ -85,6 +85,7 @@ static struct {
     uint32_t             tx_err;
     uint32_t             mac_tx_fail;
     uint32_t             t_stat;
+    uint32_t             slow_until_ms; /* Adaptive CCK2 -> CCK1 fallback window */
 } g_vw;
 
 static inline uint8_t *vw_frame(void) {
@@ -195,8 +196,12 @@ static bool vw_send_frame(uint32_t len) {
         }
         int s = vw_ap_slot_of(f + 4);
         if (s >= 0 && g_vw.keyed[s]) {
-            /* Use hardware-proven CCK 1 Mbps rate for all AP unicast frames */
-            return vw_tx_raw(len, (uint32_t)s + 1u, 1u, FM1_WIFI_RATE_CCK1);
+            /* Adaptive CCK 2 Mbps (RT3070 HW auto-falls back to CCK 1M on retry via LG_FBK_CFG1),
+             * or CCK 1 Mbps during software fallback after air failures. */
+            uint32_t rate = (g_vw.slow_until_ms && (int32_t)(fm1_ms - g_vw.slow_until_ms) < 0)
+                                ? FM1_WIFI_RATE_CCK1
+                                : FM1_WIFI_RATE_CCK2;
+            return vw_tx_raw(len, (uint32_t)s + 1u, 1u, rate);
         }
         return false;
     }
@@ -508,6 +513,10 @@ static void vw_drain_rx(uint32_t max_frames) {
     }
 }
 
+static bool vizard_wifi_http_busy(void) {
+    return (g_vw.ap_up || g_vw.sta_up) && mini_tcp_is_streaming(&g_vw.tcp);
+}
+
 /* Main-loop cooperative Wi-Fi poll (called continuously between display frames) */
 static void vizard_wifi_poll(void) {
     uint32_t now = fm1_ms;
@@ -540,7 +549,12 @@ static void vizard_wifi_poll(void) {
         if ((now - g_vw.t_stat) >= 1000u) {
             g_vw.t_stat = now;
             /* RT3070 TX_STA_CNT0 (0x170C): [15:0] frames unacknowledged after all retries */
-            g_vw.mac_tx_fail += fm1_wifi_mac_rd(0x170Cu) & 0xFFFFu;
+            uint32_t fails = fm1_wifi_mac_rd(0x170Cu) & 0xFFFFu;
+            g_vw.mac_tx_fail += fails;
+            if (fails >= 3u) {
+                g_vw.slow_until_ms = now + 10000u;
+                if (!g_vw.slow_until_ms) g_vw.slow_until_ms = 1u;
+            }
         }
     }
 

@@ -1025,8 +1025,11 @@ function frameLoop(nowMs) {
 
   // Downstream telemetry to FM-1 (B):
   // - Over Wi-Fi WS: full rAF rate (~60 Hz)
+  // Stream telemetry + state flags:
+  // - Immediate (0 ms latency) on any control, stinger, or reconnect sync change
+  // - Over Wi-Fi WebSocket: 15 Hz (66 ms) while BBS audio is active, 2 Hz (500 ms) keepalive when silent
+  //   (keeps bare-metal 1-2 Mbps FM-1 SoftAP Wi-Fi rock-solid without flooding 60-120 Hz frames!)
   // - Over USB WebMIDI: 20 Hz (50 ms) while BBS audio is active, 4 Hz (250 ms) keepalive when silent
-  //   (sending immediately on any control or stinger change so latency stays 0 ms without flooding USB EP1!)
   let txMask = controlDirtyMask;
   if (activeAudioMode) txMask |= CTRL_MASK.BBS_AUDIO;
   if (pendingReconnectSync > 0) {
@@ -1035,16 +1038,18 @@ function frameLoop(nowMs) {
     pendingReconnectSync--;
   }
   const urgent = (controlDirtyMask !== 0) || (state.stingers !== lastTxStingers) || (pendingReconnectSync > 0);
-  const midiIntervalMs = activeAudioMode ? 50 : 250;
-  if (transport.mode !== 'WEBMIDI' || urgent || (nowMs - lastMidiTelemMs) >= midiIntervalMs) {
-    transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask);
+  const telemIntervalMs = (transport.mode === 'WS')
+    ? (activeAudioMode ? 66 : 500)
+    : (activeAudioMode ? 50 : 250);
+  if (urgent || (nowMs - lastMidiTelemMs) >= telemIntervalMs) {
+    transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask, urgent);
     lastMidiTelemMs = nowMs;
     lastTxStingers = state.stingers;
     controlDirtyMask = 0;
   }
 
-  // Stream downsampled 60x60 indexed preview (~15 fps WS / ~10 fps WebMIDI) when custom shader is active
-  const previewIntervalMs = transport.mode === 'WEBMIDI' ? 100 : 66;
+  // Stream downsampled 60x60 indexed preview (~10 fps WebMIDI / ~6 fps WS) when custom shader is active
+  const previewIntervalMs = transport.mode === 'WS' ? 160 : 100;
   if (state.sceneId === 9 && (nowMs - lastPreviewSentMs) >= previewIntervalMs) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());

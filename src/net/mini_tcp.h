@@ -7,10 +7,10 @@
 #include "http_ws_server.h"
 
 #define MINI_TCP_MAX_CONNS   8u
-#define MINI_TCP_MSS         432u
+#define MINI_TCP_MSS         504u
 #define MINI_TCP_RX_CAP      3072u
 #define MINI_TCP_HDR_CAP     384u
-#define MINI_TCP_WS_TX_CAP   256u
+#define MINI_TCP_WS_TX_CAP   512u
 
 typedef enum {
     MINI_TCP_CLOSED = 0,
@@ -103,5 +103,8 @@ bool mini_tcp_broadcast_ctrl(mini_tcp_server_t *srv, const viz_ctrl_pkt_t *evt, 
 
 /* Count currently connected WebSocket clients */
 uint8_t mini_tcp_ws_client_count(const mini_tcp_server_t *srv);
+
+/* True while an HTTP response body > 1 KB is actively streaming (lets main loop prioritize Wi-Fi) */
+bool mini_tcp_is_streaming(const mini_tcp_server_t *srv);
 
 #endif /* FM1_MINI_TCP_H */

@@ -734,8 +734,9 @@ export class Fm1Transport {
     }
   }
 
-  sendRaw(bytes, label = '') {
+  sendRaw(bytes, label = '', urgent = true) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      if (!urgent && this.ws.bufferedAmount > 512) return false;
       this.ws.send(bytes);
       this.txCount++;
       if (label || (this.txCount % 60 === 1)) this.logMsg('TX', 'WS', bytes, label || `telemetry #${this.txCount}`);
@@ -758,12 +759,12 @@ export class Fm1Transport {
 
   sendPing() {
     const pkt = new Uint8Array([0x46, 0x56, 0x01, PKT_TYPE.PING]);
-    return this.sendRaw(pkt, 'PING');
+    return this.sendRaw(pkt, 'PING', true);
   }
 
-  sendTelemetry(state, recStateCode, audioDb, bpm, controlMask = 0) {
+  sendTelemetry(state, recStateCode, audioDb, bpm, controlMask = 0, urgent = false) {
     const pkt = packTelemetry(++this.seq, state, recStateCode, audioDb, bpm, controlMask);
-    return this.sendRaw(pkt);
+    return this.sendRaw(pkt, '', urgent);
   }
 
   sendRecState(recStateCode, thresholdDb) {
