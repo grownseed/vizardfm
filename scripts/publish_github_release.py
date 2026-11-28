@@ -118,9 +118,9 @@ def main() -> int:
         print(body)
         return 0
 
-    token = os.environ.get("GITHUB_MIRROR_TOKEN", "").strip()
+    token = (os.environ.get("GH_MIRROR_TOKEN") or os.environ.get("GITHUB_MIRROR_TOKEN") or "").strip()
     if not token:
-        print("ERROR: GITHUB_MIRROR_TOKEN environment variable is empty.", file=sys.stderr)
+        print("ERROR: GH_MIRROR_TOKEN environment variable is empty.", file=sys.stderr)
         return 1
 
     if not resolved_assets:
