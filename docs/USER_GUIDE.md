@@ -10,18 +10,18 @@ FM-1 (B) running VizardFM automatically chooses its operating mode at power-on a
 
 ### Mode 1: Direct Standalone USB-C (`FM-1 A → FM-1 B`)
 * **Best for:** Cable-only live jams without a computer, phone, or Wi-Fi.
-* **How to enter:** Connect FM-1 (A) directly to FM-1 (B) with a passive USB-C cable and power on FM-1 (B) (no 5V PC/phone host VBUS detected).
-* **What happens:** Wi-Fi stays OFF to maximize battery life. FM-1 (B) mounts FM-1 (A) in USB Host mode, runs a local fixed-point FFT on FM-1 (A)'s USB audio, responds to FM-1 (A)'s MIDI notes/clock, and renders directly on its 240×240 TFT. Audio optionally passes through to FM-1 (B)'s headphone output.
+* **How to enter:** Boot FM-1 (B) unplugged from a PC (or switch to **Mode 1: USB HOST** from the `GLO` screen via `OCT−`/`OCT+`), and connect FM-1 (A) (or any class-compliant UAC1 synth) via a **powered USB hub** (or powered source unit — FM-1 USB-C does not output 5V VBUS).
+* **What happens:** Wi-Fi stays OFF for battery life. FM-1 (B) enumerates UAC1 audio (16/24-bit, 44.1/48 kHz) + USB-MIDI clock/notes, runs local Q15 FFT visuals on its TFT, passes drift-locked audio to headphones, and shows live `UAC`/`MIDI`/`APKT` stats on `GLO`.
 
 ### Mode 2: Studio / Home Wi-Fi (`STA` Mode)
-* **Best for:** Using BBS on a laptop, tablet, or phone connected to your studio router.
-* **How to enter:** Boot connected to USB power/PC or hold `GLO` at boot for wireless override. If Wi-Fi credentials are saved in flash, FM-1 (B) connects to your 2.4 GHz router (5-second timeout).
-* **How to open BBS:** Visit `http://vizardfm.local` or scan the QR code on the `GLO` System screen.
+* **Best for:** Using BBS on a laptop, tablet, or phone on your studio router.
+* **How to enter:** Boot on USB power/PC or hold `GLO` at boot. With Wi-Fi credentials saved in flash, FM-1 (B) joins your 2.4 GHz WPA2 router (10 s timeout).
+* **How to open BBS:** Visit the IP shown on `GLO` (or `http://vizardfm.local`) or scan the `GLO` QR code — BBS **auto-connects over Wi-Fi WebSocket** on load.
 
 ### Mode 3: Live Gig Hotspot (`SoftAP` Fallback)
 * **Best for:** Venues without Wi-Fi or first-time Wi-Fi setup.
-* **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 5 seconds.
-* **How to open BBS:** Hold `GLO` to scan the **Wi-Fi Join QR** (or join network **`VizardFM`**, password **`VIZARDFM`**), then open `http://192.168.4.1` (captive portal pops up automatically; press `SEL` on the `GLO` screen to toggle the QR between Wi-Fi Join and URL). Use the **Wi-Fi** panel inside BBS to save your studio router's 2.4 GHz SSID and password to flash.
+* **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 10 seconds.
+* **How to open BBS:** Hold `GLO` to scan the **Wi-Fi Join QR** (or join **`VizardFM`**, password **`VIZARDFM`**), then open `http://192.168.4.1` (press `SEL` on `GLO` to toggle Wi-Fi Join / URL QR). Use **Wi-Fi Setup** in BBS (live status + auto-connect) to save your 2.4 GHz router credentials.
 
 ### Wired USB-C to BBS (Zero Wireless Latency)
 * In Modes 2 or 3, plug FM-1 (B) into your computer via USB-C. It appears as **`VizardFM`** (USB MIDI + UAC1 Audio).
@@ -56,7 +56,7 @@ The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (pre
 | **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
 | **`HOME` (Short)** | Dismiss HUD / `GLO` screen & toggle BBS **Graphics-Only Mode** | Lit when overlay open |
 | **`GLO` (Long 0.6s)** | Open System/Network screen (Wi-Fi status, IP/mDNS, QR code) | Green when open |
-| **`OCT−` / `OCT+`** | Shift 12-scene key bank (or switch Operating Mode in `GLO` screen) | Shows active bank |
+| **`OCT−` / `OCT+`** | Shift 10-key scene/preset bank (or switch Operating Mode in `GLO` screen) | Shows active bank |
 
 ### Global Settings (`Hold EDIT + KNOB 1–4`)
 * **`EDIT + KNOB 1` — TFT Brightness:** Adjust display backlight (`4%–100%`).
@@ -137,7 +137,7 @@ Every layer in **Horizon World** (Scene 7 — native on FM-1 standalone & full-r
 * **`K4` Backdrop:** `None` / Velvet Curtain / Fire / Crowd / City Skyline / Sunburst Rays / Starfield / Brick Wall / Audio Wall
 * **`K5` Atmosphere:** `None` / Smoke / Wind & Leaves / Rain / Confetti / CRT Glitch / Spotlights / Snow / Camera Flashes
 * **`K6–K8`:** Animation Speed (`25%–200%`), Atmosphere Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**).
-* **Factory Presets (FM-1 Bank 2 `OCT+` keys `10–12` & BBS Preset panel):** *Late Night*, *Clown Show*, and *Cyber Bot* (pre-seeded into empty flash slots 9–11).
+* **Factory Presets (Flash slots `9–11` / BBS Preset panel; Bank 2 `OCT+` key `10` = *Late Night*):** *Late Night*, *Clown Show*, and *Cyber Bot* (pre-seeded into empty flash slots 9–11).
 
 ---
 
@@ -146,8 +146,9 @@ Every layer in **Horizon World** (Scene 7 — native on FM-1 standalone & full-r
 BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero internet required) and renders synchronized 1080p/4K visuals while sharing lightweight telemetry with FM-1 (B).
 
 ### Capturing Audio in BBS
-* **Mic / USB:** Select your USB audio interface or FM-1 (A). Echo cancellation, noise suppression, and auto-gain are automatically disabled for clean musical dynamics. Local BBS playback starts **OFF** to prevent feedback.
-* **System Audio:** Capture DAW or desktop audio via browser screen/tab audio sharing (`getDisplayMedia`). Local BBS playback stays **OFF** by default so system audio is not doubled.
+* **Mic / USB:** Select your USB audio interface or FM-1 (A). Echo cancellation, noise suppression, and auto-gain are disabled automatically; local monitor starts **OFF**.
+* **System Audio:** Capture DAW or desktop audio via browser tab/screen audio sharing (`getDisplayMedia`). Monitor stays **OFF** by default to avoid double playback.
+* **HTTP Wi-Fi Audio Note:** Browsers block `Mic / USB`, `System Audio`, and MP4 recording on plain `http://` LAN IPs (`192.168.x.x`). Use HTTPS + **USB WebMIDI**, or add `http://<FM-1-IP>` in `chrome://flags/#unsafely-treat-insecure-origin-as-secure` and relaunch Chrome.
 * **Test Synth:** Built-in 8-bar evolving 120 BPM FM groove (kick, snare, hats, bass, bell arp & chords) so you can audition scenes, presets, and MP4 recording with zero external gear (local playback starts **ON**).
 * **Monitor (`ON` / `OFF`):** Toggle local speaker playback inside BBS for any source (for example, mute **Test Synth** for silent visual testing, or enable monitoring to listen to a USB FM-1 directly through your computer).
 
@@ -162,13 +163,13 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 
 | Shortcut | FM-1 Control | Action |
 | :--- | :--- | :--- |
-| **`1`–`9`, `0`** | Lower Keys | Instant hot-select Scenes `1–10` |
+| **`1`–`9`, `0`** | Black Keys `1–10` | Instant hot-select Scenes `1–10` |
 | **`[` / `]`** | `PRESETS` | Previous / Next Scene |
 | **`,` / `.`** | `ALGORITHM` | Previous / Next Color Palette |
 | **`P`** | `SELECT` | Toggle Knob Page `1` (`K1–K4`) / Page `2` (`K5–K8`) |
 | **`-` / `=`** | `MASTER` | Decrease / Increase Master audio sensitivity (`0%–200%`) |
-| **`Q W E R T Y U I`** | Upper Keys `1–8` (`F4–C5`) | Momentary VJ Stingers `1–8` (hold key or pad) |
-| **`A S D F G H J`** | Upper Keys `9–15` (`C#5–G5`) | Momentary VJ Stingers `9–15` (hold key or pad) |
+| **`Q W E R T Y U I`** | White Keys `1–8` (`F3–F4`) | Momentary VJ Effects `1–8` (hold key or pad) |
+| **`A S D F G H J`** | White Keys `9–15` (`G4–F5`) | Momentary VJ Effects `9–15` (hold key or pad) |
 | **`Z` / `X` / `C` / `V`** | `FX` / `ENV` / `LFO` / `ARP` | Trails / Beat Punch / LFO Drift / Symmetry (`Off → 2X → 4X`) |
 | **`B` / `Space` / `N`** | `SEQ` / `PLAY` / `REC` | Auto-Randomize (`8` Presets/Options/Colors combinations) / Freeze / Tap Tempo |
 | **`;` / `'` / `\`** | `EDIT+SEQ` / `EDIT+PLAY` / `EDIT+REC` | Instant **Rand Opts** / **Rand Preset** / **Rand Colors** |
@@ -208,4 +209,5 @@ BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel di
 * **Can't reach `http://vizardfm.local`?** Hold `GLO` on FM-1 (B) to view the numeric IP address and scannable QR code. If your router is unavailable, FM-1 (B) automatically falls back to Wi-Fi hotspot **`VizardFM`** at `http://192.168.4.1`.
 * **WebMIDI or WebCodecs unavailable?** Use a Chromium-based browser (Chrome, Edge, Brave) for full WebMIDI SysEx + WebCodecs H.264/AAC MP4 recording. Safari/Firefox still support Wi-Fi WebSocket visuals and HUD control.
 * **Visuals feel slightly ahead or behind the speakers?** Hold **`EDIT` + turn `KNOB 2`** to dial in `0–250 ms` of Audio-to-Visual Sync Delay.
-* **No audio movement in Standalone Mode 1?** Check that FM-1 (A) is powered on and sending USB audio, and turn up the **`MASTER`** knob on FM-1 (B) above `50%`.
+* **Mic / USB or System Audio blocked on `http://192.168.x.x`?** Browsers restrict `mediaDevices` on non-`localhost` HTTP origins. Open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add `http://192.168.4.1` and your FM-1 LAN IP, enable, and relaunch Chrome — or use HTTPS BBS over **USB WebMIDI**.
+* **No audio movement in Standalone Mode 1?** FM-1's USB-C port does not drive 5V VBUS — connect FM-1 (A) via a powered USB hub (or powered unit), check `GLO` for `UAC:`/`APKT:`, and turn **`MASTER`** above `50%`.
