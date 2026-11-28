@@ -93,6 +93,7 @@ bool     hal_usb_device_is_connected(void);
 bool     hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx);
 void     hal_usb_host_stop(void);
 bool     hal_usb_host_is_attached(void);
+void     hal_usb_host_get_diag(char *buf, size_t buf_len);
 
 /* ================= Audio Output (Optional CS4344 I2S DAC pass-through) ================= */
 bool     hal_audio_dac_init(uint32_t sample_rate);

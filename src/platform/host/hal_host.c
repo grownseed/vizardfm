@@ -224,6 +224,13 @@ bool hal_usb_host_is_attached(void) {
     return g_host.usb_host_active;
 }
 
+void hal_usb_host_get_diag(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    ensure_init();
+    snprintf(buf, buf_len, "USB HOST: %s\nHOST SIM AUDIO",
+             g_host.usb_host_active ? "FM-1 A OK" : "WAITING DEV");
+}
+
 bool hal_audio_dac_init(uint32_t sample_rate) {
     ensure_init();
     (void)sample_rate;

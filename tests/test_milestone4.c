@@ -5,6 +5,7 @@
 
 #include "../src/dsp/audio_fft.h"
 #include "../src/usb/usb_host_fm1.h"
+#include "../src/usb/uac_host_desc.h"
 #include "../src/app/fm1_viz_app.h"
 #include "../src/viz/palettes.h"
 #include "../src/viz/gfx.h"
@@ -358,6 +359,77 @@ static void test_page_squares_isolated_from_fx(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static void test_uac1_host_descriptor_parser(void) {
+    /* 1. Realistic composite M-VAVE FM-1 descriptor:
+     *    - IF 0: AudioControl
+     *    - IF 1: AudioStreaming IN (alt 0 idle, alt 1 = 16-bit 2ch 44.1/48k EP4 IN, alt 2 = 24-bit 2ch 44.1k EP4 IN)
+     *    - IF 2: AudioStreaming OUT (alt 1 = 16-bit 2ch 44.1k EP4 OUT -> must be ignored for capture)
+     *    - IF 3: MIDIStreaming (EP1 OUT + EP1 IN bulk 64B) */
+    static const uint8_t fm1_cfg[] = {
+        /* Config (9) */
+        9, 2, 0, 0, 4, 1, 0, 0x80, 50,
+        /* IF 0: AudioControl */
+        9, 4, 0, 0, 0, 1, 1, 0, 0,
+        /* IF 1, alt 0: AudioStreaming IN zero-bandwidth */
+        9, 4, 1, 0, 0, 1, 2, 0, 0,
+        /* IF 1, alt 1: AudioStreaming IN 16-bit stereo 48k & 44.1k on EP4 IN (0x84) */
+        9, 4, 1, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,                               /* AS_GENERAL: PCM */
+        14, 0x24, 2, 1, 2, 2, 16, 2, 0x80, 0xBB, 0x00, 0x44, 0xAC, 0x00, /* FORMAT_TYPE I: 2ch 16-bit, 48000 & 44100 */
+        9, 5, 0x84, 0x05, 196, 0, 1, 0, 0,                          /* EP4 IN ISO Async, mps=196, bInterval=1 */
+        7, 0x25, 1, 0x01, 0, 0, 0,                                  /* CS_ENDPOINT: Sampling Freq Control */
+        /* IF 1, alt 2: AudioStreaming IN 24-bit stereo 44.1k (lower score than 16-bit alt 1) */
+        9, 4, 1, 2, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 2, 3, 24, 1, 0x44, 0xAC, 0x00,
+        9, 5, 0x84, 0x05, 0x24, 1, 1, 0, 0,                         /* mps=292 */
+        7, 0x25, 1, 0x00, 0, 0, 0,
+        /* IF 2, alt 1: AudioStreaming OUT (0x04 -> OUT, must NOT overwrite IN) */
+        9, 4, 2, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 2, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 2, 2, 16, 1, 0x44, 0xAC, 0x00,
+        9, 5, 0x04, 0x09, 180, 0, 1, 0, 0,
+        /* IF 3, alt 0: MIDIStreaming (EP1 OUT 0x01 + EP1 IN 0x81 bulk 64B) */
+        9, 4, 3, 0, 2, 1, 3, 0, 0,
+        7, 5, 0x01, 0x02, 64, 0, 0,
+        7, 5, 0x81, 0x02, 64, 0, 0,
+    };
+    vuh_dev_t dev;
+    assert(vuh_parse_config(fm1_cfg, (uint32_t)sizeof(fm1_cfg), &dev) == 1);
+    assert(dev.cfg == 1u);
+    assert(dev.uac_found == 1u);
+    assert(dev.uac_iface == 1u && dev.uac_alt == 1u);
+    assert(dev.uac_in_ep == 4u && dev.uac_mps == 196u && dev.uac_interval == 1u);
+    assert(dev.uac_channels == 2u && dev.uac_subframe == 2u && dev.uac_bit_res == 16u);
+    assert(dev.uac_rate == 44100u && dev.uac_sr_ctrl == 1u && dev.uac_num_rates == 2u);
+    assert(dev.midi_found == 1u && dev.midi_iface == 3u);
+    assert(dev.midi_in_ep == 1u && dev.midi_out_ep == 1u);
+
+    /* 2. Audio-only 48 kHz 24-bit stereo UAC1 synth (no MIDI interface) */
+    static const uint8_t uac_only_cfg[] = {
+        9, 2, 0, 0, 2, 1, 0, 0x80, 50,
+        9, 4, 0, 0, 0, 1, 1, 0, 0,
+        9, 4, 1, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 2, 3, 24, 1, 0x80, 0xBB, 0x00,              /* 2ch 24-bit 48000 Hz */
+        9, 5, 0x82, 0x05, 0x20, 1, 1, 0, 0,                         /* EP2 IN ISO, mps=288 */
+    };
+    assert(vuh_parse_config(uac_only_cfg, (uint32_t)sizeof(uac_only_cfg), &dev) == 1);
+    assert(dev.uac_found == 1u && dev.midi_found == 0u);
+    assert(dev.uac_in_ep == 2u && dev.uac_subframe == 3u && dev.uac_rate == 48000u);
+
+    /* 3. Non-audio / non-MIDI device (HID keyboard) -> rejected cleanly */
+    static const uint8_t hid_cfg[] = {
+        9, 2, 0, 0, 1, 1, 0, 0x80, 50,
+        9, 4, 0, 0, 1, 3, 1, 1, 0,
+        7, 5, 0x81, 0x03, 8, 0, 10,
+    };
+    assert(vuh_parse_config(hid_cfg, (uint32_t)sizeof(hid_cfg), &dev) == 0);
+
+    /* 4. Truncated descriptor -> safe return without OOB read */
+    assert(vuh_parse_config(fm1_cfg, 15u, &dev) == 0);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -365,6 +437,7 @@ int main(void) {
     test_reconnect_audio_master_sync();
     test_boot_splash();
     test_page_squares_isolated_from_fx();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_uac1_host_descriptor_parser();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }

@@ -33,7 +33,7 @@
 #define FELUCCA_UAC              1
 #define FELUCCA_UAC_OUT          1
 #define FELUCCA_UAC_48K          0
-#define FELUCCA_USB_HOST         1
+#define FELUCCA_USB_HOST         0
 #define RING_PUBLISH()           __asm__ volatile("" ::: "memory")
 
 /* Raw USB-MIDI RX ring fed from TIMER5 usb_poll() ISR -> drained in main loop */
@@ -70,6 +70,7 @@ static uint32_t g_flash_jedec;
 #include "libc.c"
 #include "usb.c"
 #include "ota.c"
+#include "vizard_usb_host.h"
 #define FM1B_WIFI_AP 1
 #include "wifi/fm1_wifi_wlc.h"
 #include "wifi/wifi_crypto.c"
@@ -117,13 +118,33 @@ static bool                  g_usb_host_on   = false;
 
 /* ALNK0 double-buffered DMA audio ring (CS4344 headphone pass-through) */
 #define VIZ_AUDIO_HALF_WORDS (HALF_FRAMES * FM1_AUDIO_CHANNELS)
+#define VIZ_DAC_FIFO_N       1024u
 static int32_t  g_alnk_buf[2u * VIZ_AUDIO_HALF_WORDS] __attribute__((aligned(4)));
-static int16_t  g_dac_fifo[512u * 2u];
+static int16_t  g_dac_fifo[VIZ_DAC_FIFO_N * 2u];
 static volatile uint32_t g_dac_w, g_dac_r;
 static int16_t  g_fft_pcm_ring[1024u * 2u];
 static volatile uint32_t g_fft_w, g_fft_r;
 static volatile uint8_t  g_in_audio;
 static bool     g_dac_running = false;
+static bool     g_host_dac_primed = false;
+static uint32_t g_host_dac_pos_q16 = 0u;
+static int16_t  g_host_dac_prev_l = 0, g_host_dac_prev_r = 0;
+
+/* Called from TIMER5 2 kHz ISR when Host EP4 receives a 1 ms UAC1 ISO IN packet */
+static void vizard_usb_host_push_pcm(int16_t l, int16_t r) {
+    if ((uint32_t)(g_fft_w - g_fft_r) < 1024u) {
+        uint32_t fidx = (g_fft_w & 1023u) * 2u;
+        g_fft_pcm_ring[fidx]      = l;
+        g_fft_pcm_ring[fidx + 1u] = r;
+        g_fft_w++;
+    }
+    if ((uint32_t)(g_dac_w - g_dac_r) < VIZ_DAC_FIFO_N) {
+        uint32_t didx = (g_dac_w & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+        g_dac_fifo[didx]      = l;
+        g_dac_fifo[didx + 1u] = r;
+        g_dac_w++;
+    }
+}
 
 static void silence_audio_dma(void) {
     for (uint32_t i = 0; i < 2u * VIZ_AUDIO_HALF_WORDS; i++) {
@@ -154,16 +175,54 @@ void fm1_alnk0_irq(void) {
                 }
             }
             RING_PUBLISH();
-        } else if (g_usb_host_on && g_dac_r != g_dac_w) {
-            for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
-                if (g_dac_r != g_dac_w) {
-                    uint32_t idx = (g_dac_r & 511u) * 2u;
-                    dst[i]     = (int32_t)g_dac_fifo[idx] * 256;
-                    dst[i + 1] = (int32_t)g_dac_fifo[idx + 1u] * 256;
-                    g_dac_r++;
-                } else {
+        } else if (g_usb_host_on) {
+            /* Drift-locked fractional resampler from USB Host UAC1 IN (44.1 / 48 kHz)
+             * to ALNK0 CS4344 I2S DAC (44.1 kHz): primes to 256 frames (~5.8 ms) then
+             * smoothly tracks FIFO fill so headphone pass-through stays click-free. */
+            uint32_t fill = (uint32_t)(g_dac_w - g_dac_r);
+            if (!g_host_dac_primed && fill >= 256u) {
+                g_host_dac_primed  = true;
+                g_host_dac_pos_q16 = 0u;
+                uint32_t idx0 = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+                g_host_dac_prev_l = g_dac_fifo[idx0];
+                g_host_dac_prev_r = g_dac_fifo[idx0 + 1u];
+                g_dac_r++;
+                fill--;
+            }
+            if (g_host_dac_primed && fill > 0u) {
+                uint32_t src_rate = vuh.uac_rate ? vuh.uac_rate : 44100u;
+                int32_t base_step = (int32_t)(((src_rate / 100u) << 16) / 441u);
+                int32_t err = (int32_t)fill - 256;
+                int32_t pull = err * 6;
+                if (pull > 1024) pull = 1024;
+                else if (pull < -1024) pull = -1024;
+                uint32_t step_q16 = (uint32_t)(base_step + pull);
+
+                for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
+                    while (g_host_dac_pos_q16 >= 65536u && g_dac_r != g_dac_w) {
+                        uint32_t idx = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+                        g_host_dac_prev_l = g_dac_fifo[idx];
+                        g_host_dac_prev_r = g_dac_fifo[idx + 1u];
+                        g_dac_r++;
+                        g_host_dac_pos_q16 -= 65536u;
+                    }
+                    if (g_dac_r != g_dac_w) {
+                        uint32_t idx = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+                        int32_t cur_l = g_dac_fifo[idx];
+                        int32_t cur_r = g_dac_fifo[idx + 1u];
+                        int32_t f8 = (int32_t)(g_host_dac_pos_q16 >> 8);
+                        dst[i]     = (int32_t)g_host_dac_prev_l * (256 - f8) + cur_l * f8;
+                        dst[i + 1] = (int32_t)g_host_dac_prev_r * (256 - f8) + cur_r * f8;
+                        g_host_dac_pos_q16 += step_q16;
+                    } else {
+                        dst[i]     = 0;
+                        dst[i + 1] = 0;
+                        g_host_dac_primed = false;
+                    }
+                }
+            } else {
+                for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i++) {
                     dst[i] = 0;
-                    dst[i + 1] = 0;
                 }
             }
         } else {
@@ -198,12 +257,20 @@ void fm1_timer5_irq(void) {
         sub = 0;
         usb_due = 1u;
         if (g_in_audio) {
-            uac_service();
+            if (vizard_usb_host_active()) {
+                vuh_uac_poll();
+            } else {
+                uac_service();
+            }
         }
     }
     if (usb_due && !g_in_audio) {
         usb_due = 0u;
-        usb_poll();
+        if (vizard_usb_host_active()) {
+            vuh_poll();
+        } else {
+            usb_poll();
+        }
     }
 }
 extern void isr_timer5(void);
@@ -505,14 +572,14 @@ bool hal_flash_erase(hal_flash_part_t part) {
     return rc == 0;
 }
 
-/* USB Device & USB Host via felucca-bsp chip/usb.c + chip/usb_host.c */
+/* USB Device via felucca-bsp chip/usb.c + USB Audio/MIDI Host via vizard_usb_host.h */
 bool hal_usb_device_start(const char *product_string, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
     (void)product_string;
     g_dev_midi_cb = midi_cb;
     g_dev_ctx = ctx;
     g_usb_host_on = false;
     g_usb_dev_on = true;
-    usb_host_switch(0);
+    vizard_usb_host_switch(0);
     return true;
 }
 
@@ -565,25 +632,34 @@ bool hal_usb_device_is_connected(void) {
 }
 
 bool hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
-    g_host_audio_cb = audio_cb;
-    g_host_midi_cb = midi_cb;
-    g_host_ctx = ctx;
-    g_usb_dev_on = false;
-    g_usb_host_on = true;
-    usb_host_switch(1);
+    g_host_audio_cb    = audio_cb;
+    g_host_midi_cb     = midi_cb;
+    g_host_ctx         = ctx;
+    g_usb_dev_on       = false;
+    g_usb_host_on      = true;
+    g_dac_r            = g_dac_w;
+    g_fft_r            = g_fft_w;
+    g_host_dac_primed  = false;
+    g_host_dac_pos_q16 = 0u;
+    vizard_usb_host_switch(1);
     return true;
 }
 
 void hal_usb_host_stop(void) {
-    usb_host_switch(0);
-    g_usb_host_on = false;
-    g_host_audio_cb = NULL;
-    g_host_midi_cb = NULL;
-    g_host_ctx = NULL;
+    vizard_usb_host_switch(0);
+    g_usb_host_on     = false;
+    g_host_dac_primed = false;
+    g_host_audio_cb   = NULL;
+    g_host_midi_cb    = NULL;
+    g_host_ctx        = NULL;
 }
 
 bool hal_usb_host_is_attached(void) {
-    return g_usb_host_on && usb_host_connected() != 0u;
+    return g_usb_host_on && vizard_usb_host_connected() != 0u;
+}
+
+void hal_usb_host_get_diag(char *buf, size_t buf_len) {
+    vizard_usb_host_get_diag(buf, buf_len);
 }
 
 /* ALNK0 CS4344 I2S DAC pass-through */
@@ -606,8 +682,8 @@ bool hal_audio_dac_init(uint32_t sample_rate) {
 void hal_audio_dac_write(const int16_t *pcm_stereo, size_t num_frames) {
     if (!g_dac_running || !pcm_stereo) return;
     for (size_t i = 0; i < num_frames; i++) {
-        if ((uint32_t)(g_dac_w - g_dac_r) < 512u) {
-            uint32_t idx = (g_dac_w & 511u) * 2u;
+        if ((uint32_t)(g_dac_w - g_dac_r) < VIZ_DAC_FIFO_N) {
+            uint32_t idx = (g_dac_w & (VIZ_DAC_FIFO_N - 1u)) * 2u;
             g_dac_fifo[idx]      = pcm_stereo[i * 2u];
             g_dac_fifo[idx + 1u] = pcm_stereo[i * 2u + 1u];
             g_dac_w++;
@@ -721,11 +797,14 @@ static void vizard_baremetal_main(void) {
     for (;;) {
         uint32_t now = fm1_ms;
         fm1_wdt_feed();
-        usb_host_task(now);
-        usb_retry(now);
+        vizard_usb_host_task(now);
+        if (!vizard_usb_host_active()) {
+            usb_retry(now);
+        }
 
         /* Soft-key SysEx to enter UBOOT rescue or M-UPGRADE OTA over USB-MIDI */
         if (usb.uboot_req) {
+            vizard_usb_host_detach();
             usb_detach();
             fm1_delay_ms(30);
             fm1_enter_uboot();

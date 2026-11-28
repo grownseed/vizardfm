@@ -635,6 +635,7 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
 }
 
 static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_cfg_t *gcfg) {
+    (void)gcfg;
     uint16_t bg = rgb565(8, 12, 16);
     uint16_t fg = rgb565(230, 245, 240);
     uint16_t acc = rgb565(40, 220, 175);
@@ -691,8 +692,7 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE) {
         hal_wifi_get_diag(footer, sizeof(footer));
     } else {
-        snprintf(footer, sizeof(footer), "SYNC:%uMS  BR:%u%%", gcfg->sync_delay_ms,
-                 (unsigned)(gcfg->tft_brightness * 100u / 255u));
+        hal_usb_host_get_diag(footer, sizeof(footer));
     }
     char *nl = strchr(footer, '\n');
     if (nl) {
