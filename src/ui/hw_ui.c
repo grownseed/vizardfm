@@ -382,8 +382,9 @@ void hw_ui_process_input(hw_ui_t *ui,
         snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_palette_get(frame->palette_id)->name);
     }
 
-    if (in->encoder_delta[ENC_SELECT] != 0) {
-        int next = ((int)ui->knob_page + in->encoder_delta[ENC_SELECT]) & 1;
+    if (in->encoder_delta[ENC_SELECT] != 0 || (pressed & (1u << BTN_TEMPO_AUX))) {
+        int delta = in->encoder_delta[ENC_SELECT] ? in->encoder_delta[ENC_SELECT] : 1;
+        int next = ((int)ui->knob_page + delta) & 1;
         ui->knob_page = (uint8_t)next;
         char sub[24];
         snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);

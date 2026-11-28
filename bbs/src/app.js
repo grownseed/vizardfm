@@ -1023,8 +1023,10 @@ function frameLoop(nowMs) {
 
   audio.drawWaveformMonitor($('wave-canvas'), autoRec.thresholdDb);
 
-  // Downstream telemetry to FM-1 (B): full rAF rate over WS; capped at ~40 Hz over USB WebMIDI
-  // (sending immediately on any control or stinger change so latency stays 0 ms!)
+  // Downstream telemetry to FM-1 (B):
+  // - Over Wi-Fi WS: full rAF rate (~60 Hz)
+  // - Over USB WebMIDI: 20 Hz (50 ms) while BBS audio is active, 4 Hz (250 ms) keepalive when silent
+  //   (sending immediately on any control or stinger change so latency stays 0 ms without flooding USB EP1!)
   let txMask = controlDirtyMask;
   if (activeAudioMode) txMask |= CTRL_MASK.BBS_AUDIO;
   if (pendingReconnectSync > 0) {
@@ -1033,15 +1035,17 @@ function frameLoop(nowMs) {
     pendingReconnectSync--;
   }
   const urgent = (controlDirtyMask !== 0) || (state.stingers !== lastTxStingers) || (pendingReconnectSync > 0);
-  if (transport.mode !== 'WEBMIDI' || urgent || (nowMs - lastMidiTelemMs) >= 25) {
+  const midiIntervalMs = activeAudioMode ? 50 : 250;
+  if (transport.mode !== 'WEBMIDI' || urgent || (nowMs - lastMidiTelemMs) >= midiIntervalMs) {
     transport.sendTelemetry(state, recCode(autoRec.state), audio.rmsDb, state.bpm, txMask);
     lastMidiTelemMs = nowMs;
     lastTxStingers = state.stingers;
     controlDirtyMask = 0;
   }
 
-  // Stream downsampled 60x60 indexed preview (~15 fps) when browser-only custom shader is active
-  if (state.sceneId === 9 && (nowMs - lastPreviewSentMs) >= 66) {
+  // Stream downsampled 60x60 indexed preview (~15 fps WS / ~10 fps WebMIDI) when custom shader is active
+  const previewIntervalMs = transport.mode === 'WEBMIDI' ? 100 : 66;
+  if (state.sceneId === 9 && (nowMs - lastPreviewSentMs) >= previewIntervalMs) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }

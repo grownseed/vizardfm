@@ -20,13 +20,15 @@
 #include <stdio.h>
 
 /* ---- felucca-bsp compile-time configuration ---- */
-#define HALF_FRAMES              128u
+#define HALF_FRAMES              256u
 #define FELUCCA_USB_MANUFACTURER "VizardFM"
 #define FELUCCA_USB_PRODUCT      "VizardFM"
 #ifndef FELUCCA_ID
 #define FELUCCA_ID               "FM-1_950"
 #endif
 #define FELUCCA_OTA              1
+#define FELUCCA_SX_IN            2048u
+#define SXQ                      128u
 #define FELUCCA_CDC              0
 #define FELUCCA_UAC              1
 #define FELUCCA_UAC_OUT          1
@@ -104,36 +106,70 @@ static bool                  g_usb_host_on   = false;
 static hal_wifi_state_t      g_wifi_state    = HAL_WIFI_OFF;
 
 /* ALNK0 double-buffered DMA audio ring (CS4344 headphone pass-through) */
-#define VIZ_AUDIO_HALF_WORDS (128u * FM1_AUDIO_CHANNELS)
+#define VIZ_AUDIO_HALF_WORDS (HALF_FRAMES * FM1_AUDIO_CHANNELS)
 static int32_t  g_alnk_buf[2u * VIZ_AUDIO_HALF_WORDS] __attribute__((aligned(4)));
 static int16_t  g_dac_fifo[512u * 2u];
 static volatile uint32_t g_dac_w, g_dac_r;
+static int16_t  g_fft_pcm_ring[1024u * 2u];
+static volatile uint32_t g_fft_w, g_fft_r;
+static volatile uint8_t  g_in_audio;
 static bool     g_dac_running = false;
+
+static void silence_audio_dma(void) {
+    for (uint32_t i = 0; i < 2u * VIZ_AUDIO_HALF_WORDS; i++) {
+        g_alnk_buf[i] = 0;
+    }
+}
 
 void fm1_alnk0_irq(void) {
     uint8_t p = fm1_audio_pending();
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
+        g_in_audio = 1u;
+        uac_render_start();
         uint32_t half = fm1_audio_free_half();
         int32_t *dst = g_alnk_buf + half * VIZ_AUDIO_HALF_WORDS;
-        for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
-            if (g_dac_r != g_dac_w) {
-                uint32_t idx = (g_dac_r & 511u) * 2u;
-                dst[i]     = (int32_t)g_dac_fifo[idx] << 8;
-                dst[i + 1] = (int32_t)g_dac_fifo[idx + 1u] << 8;
-                g_dac_r++;
-            } else {
+        if (g_usb_dev_on && uac_play_take(dst, HALF_FRAMES)) {
+            /* Servo-locked 44.1 kHz USB Audio OUT -> DAC + lock-free FFT capture ring */
+            for (uint32_t i = 0; i < HALF_FRAMES; i++) {
+                if ((uint32_t)(g_fft_w - g_fft_r) < 1024u) {
+                    uint32_t idx = (g_fft_w & 1023u) * 2u;
+                    int32_t l = dst[i * 2u] >> 8;
+                    int32_t r = dst[i * 2u + 1u] >> 8;
+                    if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
+                    if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
+                    g_fft_pcm_ring[idx]      = (int16_t)l;
+                    g_fft_pcm_ring[idx + 1u] = (int16_t)r;
+                    g_fft_w++;
+                }
+            }
+            RING_PUBLISH();
+        } else if (g_usb_host_on && g_dac_r != g_dac_w) {
+            for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
+                if (g_dac_r != g_dac_w) {
+                    uint32_t idx = (g_dac_r & 511u) * 2u;
+                    dst[i]     = (int32_t)g_dac_fifo[idx] * 256;
+                    dst[i + 1] = (int32_t)g_dac_fifo[idx + 1u] * 256;
+                    g_dac_r++;
+                } else {
+                    dst[i] = 0;
+                    dst[i + 1] = 0;
+                }
+            }
+        } else {
+            for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i++) {
                 dst[i] = 0;
-                dst[i + 1] = 0;
             }
         }
+        uac_tap(dst, HALF_FRAMES);
         fm1_audio_ack_half();
+        g_in_audio = 0u;
     }
 }
 
 void fm1_timer5_irq(void) {
     static uint32_t sub, last, acc;
-    static uint8_t  init;
+    static uint8_t  init, usb_due;
     uint32_t t = fm1_ticks();
     fm1_timer5_ack();
     fm1_input_tick();
@@ -150,6 +186,13 @@ void fm1_timer5_irq(void) {
     }
     if (++sub == 5u) {
         sub = 0;
+        usb_due = 1u;
+        if (g_in_audio) {
+            uac_service();
+        }
+    }
+    if (usb_due && !g_in_audio) {
+        usb_due = 0u;
         usb_poll();
     }
 }
@@ -163,6 +206,7 @@ static int ota_in_area(uint32_t off, uint32_t n) { return FL_IN(off, n, OTA_AREA
 static int ota_erase(uint32_t off) {
     uint32_t took;
     if (!ota_in_area(off, 0x1000u) || (off & 0xFFFu)) return -8;
+    silence_audio_dma();
     return fl_erase4k(off, &took);
 }
 static int ota_prog(uint32_t off, const void *p, uint32_t n) {
@@ -283,7 +327,37 @@ void hal_display_sleep(bool enable) {
     hal_display_set_brightness(enable ? 0u : 220u);
 }
 
-/* Physical FM-1 matrix ID -> Vizard logical button/encoder maps */
+/* Verified M-VAVE FM-1 physical matrix IDs (from felucca-bsp / fm1-base PANEL_DEFAULT):
+ *   Encoders: 0=SELECT, 1=ALGORITHM, 2=KNOB1, 3=KNOB2, 4=KNOB3, 5=KNOB4, 6=PRESETS
+ *   Buttons:  0=OCT-, 1=OCT+, 2=FX, 3=SEL, 4=ENV, 5=LFO, 6=EDIT, 7=GLO, 8=HOME,
+ *             9=SAVE, 10=ARP, 11=SEQ, 12=PLAY, 13=REC */
+static const uint8_t k_enc_to_phys[FM1_NUM_ENCODERS] = {
+    [ENC_PRESETS]   = 6u,
+    [ENC_ALGORITHM] = 1u,
+    [ENC_SELECT]    = 0u,
+    [ENC_KNOB1]     = 2u,
+    [ENC_KNOB2]     = 3u,
+    [ENC_KNOB3]     = 4u,
+    [ENC_KNOB4]     = 5u,
+};
+
+static const uint8_t k_btn_to_phys[FM1_NUM_BUTTONS] = {
+    [BTN_FX]        =  2u,
+    [BTN_ENV]       =  4u,
+    [BTN_LFO]       =  5u,
+    [BTN_ARP]       = 10u,
+    [BTN_SEQ]       = 11u,
+    [BTN_PLAY]      = 12u,
+    [BTN_REC]       = 13u,
+    [BTN_EDIT]      =  6u,
+    [BTN_SAVE]      =  9u,
+    [BTN_HOME]      =  8u,
+    [BTN_GLO]       =  7u,
+    [BTN_OCT_MINUS] =  0u,
+    [BTN_OCT_PLUS]  =  1u,
+    [BTN_TEMPO_AUX] =  3u, /* Physical SEL button */
+};
+
 bool hal_input_init(void) {
     if (g_input_ready) return true;
     fm1_input_init();
@@ -295,7 +369,7 @@ bool hal_input_init(void) {
 void hal_input_poll(hal_input_state_t *out) {
     if (!out) return;
     for (uint32_t e = 0; e < FM1_NUM_ENCODERS; e++) {
-        int32_t s = fm1_enc_take(e);
+        int32_t s = fm1_enc_take(k_enc_to_phys[e]);
         if (s > 127) s = 127;
         if (s < -127) s = -127;
         out->encoder_delta[e] = (int8_t)s;
@@ -307,19 +381,56 @@ void hal_input_poll(hal_input_state_t *out) {
         if (m >= 0) g_cached_pot = m;
         if (b >= 0) g_cached_batt = b;
     }
-    out->master_pot    = (uint8_t)(g_cached_pot >> 2); /* 10-bit -> 0..255 */
-    out->buttons_state = (uint16_t)(fm1_in.buttons & 0x3FFFu);
+    out->master_pot = (uint8_t)(g_cached_pot >> 2); /* 10-bit -> 0..255 */
+    uint32_t raw_btns = fm1_in.buttons;
+    uint16_t mapped = 0u;
+    for (uint32_t b = 0; b < FM1_NUM_BUTTONS; b++) {
+        if (raw_btns & (1u << k_btn_to_phys[b])) {
+            mapped |= (uint16_t)(1u << b);
+        }
+    }
+    out->buttons_state = mapped;
     out->keys_state    = fm1_in.notes & 0x07FFFFFFu;
+}
+
+static void set_led_id(uint32_t id, int lit, int dim) {
+    for (uint32_t p = 0; p < FM1_NCOL; p++) {
+        for (uint32_t r = 1; r < 5u; r++) {
+            if (FM1_KEYMAP[r][p] == (int8_t)id) {
+                uint8_t bit = (uint8_t)(1u << r);
+                if (lit) {
+                    fm1_led[p] |= bit;
+                    fm1_led_dim[p] &= (uint8_t)~bit;
+                } else if (dim) {
+                    fm1_led[p] &= (uint8_t)~bit;
+                    fm1_led_dim[p] |= bit;
+                } else {
+                    fm1_led[p] &= (uint8_t)~bit;
+                    fm1_led_dim[p] &= (uint8_t)~bit;
+                }
+            }
+        }
+    }
 }
 
 void hal_led_set_button(fm1_button_id_t btn, fm1_led_color_t color) {
     if ((unsigned)btn >= FM1_NUM_BUTTONS) return;
-    fm1_led_key((uint32_t)btn, color != LED_OFF && color != LED_DIM);
+    uint32_t phys = k_btn_to_phys[btn];
+    if (btn == BTN_PLAY) {
+        /* PLAY has a red LED on matrix id 12 and a green LED at col 8, row PA5 (bit 1) */
+        int red = (color == LED_RED || color == LED_AMBER || color == LED_ON);
+        int grn = (color == LED_GREEN || color == LED_AMBER);
+        set_led_id(phys, red, color == LED_DIM);
+        if (grn) fm1_led[8] |= (1u << 1);
+        else     fm1_led[8] &= (uint8_t)~(1u << 1);
+        return;
+    }
+    set_led_id(phys, color != LED_OFF && color != LED_DIM, color == LED_DIM);
 }
 
 void hal_led_set_key(uint8_t key_idx, uint8_t brightness) {
     if (key_idx >= FM1_NUM_KEYS) return;
-    fm1_led_key(14u + (uint32_t)key_idx, brightness >= 128u);
+    set_led_id(14u + (uint32_t)key_idx, brightness >= 128u, brightness > 0u && brightness < 128u);
 }
 
 void hal_led_commit(void) {}
@@ -345,6 +456,7 @@ bool hal_flash_write(hal_flash_part_t part, uint32_t offset, const void *buf, si
 bool hal_flash_erase(hal_flash_part_t part) {
     if (!g_flash_ok) return false;
     uint32_t took = 0;
+    silence_audio_dma();
     fm1_wdt_feed();
     int rc = fl_erase4k(flash_part_addr(part), &took);
     fm1_wdt_feed();
@@ -368,10 +480,16 @@ void hal_usb_device_stop(void) {
     g_dev_ctx = NULL;
 }
 
-/* Pack raw MIDI bytes (3-byte CC/Note or SysEx) into 4-byte USB-MIDI Event Packets */
+/* Pack raw MIDI bytes (3-byte CC/Note or SysEx) into 4-byte USB-MIDI Event Packets.
+ * SysEx uses felucca-bsp's dedicated sx_out_q atomically (all-or-nothing) so a frame
+ * is NEVER cut mid-SysEx without F7 (which would hang OS/browser WebMIDI parsers). */
 bool hal_usb_device_midi_send(const uint8_t *midi_bytes, size_t len) {
     if (!g_usb_dev_on || !midi_bytes || len == 0 || !usb_midi_out_ready()) return false;
     if (midi_bytes[0] == 0xF0u) {
+        if (!usb.config || usb.suspended || sx_busy) return false;
+        uint32_t need = (uint32_t)((len + 2u) / 3u);
+        if ((uint32_t)(SXQ - (so_w - so_r)) < need) return false;
+        sx_busy = 1u;
         size_t i = 0;
         while (i < len) {
             size_t rem = len - i;
@@ -383,17 +501,19 @@ bool hal_usb_device_midi_send(const uint8_t *midi_bytes, size_t len) {
             else if (rem == 3u){ cin = 0x07u; i += 3u; }
             else if (rem == 2u){ cin = 0x06u; i += 2u; }
             else               { cin = 0x05u; i += 1u; }
-            uint32_t pkt = (uint32_t)cin | ((uint32_t)b0 << 8) | ((uint32_t)b1 << 16) | ((uint32_t)b2 << 24);
-            midi_out_event(pkt);
+            sx_out_q[so_w % SXQ] = (uint32_t)cin | ((uint32_t)b0 << 8) |
+                                   ((uint32_t)b1 << 16) | ((uint32_t)b2 << 24);
+            RING_PUBLISH();
+            so_w++;
         }
+        sx_busy = 0u;
         return true;
     }
     if (len >= 3u) {
         uint8_t cin = (uint8_t)(midi_bytes[0] >> 4);
         uint32_t pkt = (uint32_t)cin | ((uint32_t)midi_bytes[0] << 8) |
                        ((uint32_t)midi_bytes[1] << 16) | ((uint32_t)midi_bytes[2] << 24);
-        midi_out_event(pkt);
-        return true;
+        return midi_out_try(pkt) != 0;
     }
     return false;
 }
@@ -479,8 +599,16 @@ bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
 }
 int8_t hal_wifi_get_rssi(void) { return 0; }
 
-/* Drain USB-MIDI CIN packets from ISR ring and UAC OUT audio samples in main loop */
+/* Drain USB-MIDI CIN packets from ISR ring, keep usb.c RX queues drained so EP1 OUT
+ * never NAK-stalls the host, and feed captured UAC OUT PCM into local fixed-point FFT. */
 static void drain_usb_inputs(fm1_viz_app_t *app) {
+    /* 0. Keep felucca-bsp's built-in MIDI & OTA SysEx rings drained so ep1_take() never NAK-stalls! */
+    mi_r = mi_w;
+    midi_in_overflow = 0u;
+    while (ota_service()) {
+        fm1_wdt_feed();
+    }
+
     /* 1. Drain USB-MIDI packets -> decode CIN payload length (1..3 bytes) */
     while (g_midi_rx_r != g_midi_rx_w) {
         uint32_t pkt = g_midi_rx_ring[g_midi_rx_r & (VIZ_MIDI_RX_RING_N - 1u)];
@@ -499,19 +627,25 @@ static void drain_usb_inputs(fm1_viz_app_t *app) {
         }
     }
 
-    /* 2. Drain USB Audio OUT (computer -> FM-1 B) into local fixed-point FFT */
-    static int32_t uac_q23[64 * 2];
-    static int16_t uac_pcm[64 * 2];
-    if (g_usb_dev_on && uac_play_take(uac_q23, 64u)) {
-        for (uint32_t i = 0; i < 128u; i++) {
-            uac_pcm[i] = (int16_t)(uac_q23[i] >> 8);
+    /* 2. Drain USB Audio OUT samples captured by fm1_alnk0_irq() into local fixed-point FFT */
+    static int16_t fft_chunk[64u * 2u];
+    while ((uint32_t)(g_fft_w - g_fft_r) >= 64u) {
+        for (uint32_t i = 0; i < 64u; i++) {
+            uint32_t idx = (g_fft_r & 1023u) * 2u;
+            fft_chunk[i * 2u]      = g_fft_pcm_ring[idx];
+            fft_chunk[i * 2u + 1u] = g_fft_pcm_ring[idx + 1u];
+            g_fft_r++;
         }
-        audio_fft_process_pcm(&app->dsp, uac_pcm, 64u, app->config.globals.fft_smoothing);
-        if (g_dac_running) hal_audio_dac_write(uac_pcm, 64u);
+        audio_fft_process_pcm(&app->dsp, fft_chunk, 64u, app->config.globals.fft_smoothing);
     }
 }
 
 static void vizard_baremetal_main(void) {
+    /* Raise core/SRAM rails & enable tuned DC-DC (same as M-VAVE V15 & fm1-base) */
+    fm1_vdc14_raise(7u);
+    fm1_sysvdd_raise(15u);
+    fm1_power_stock();
+
     g_flash_jedec = fl_jedec();
     g_flash_ok = (g_flash_jedec == 0x856014u || g_flash_jedec == 0xB36014u);
     if (g_flash_ok) {
@@ -533,7 +667,7 @@ static void vizard_baremetal_main(void) {
     usb_start();
 
     /* Attach ALNK0 I2S DMA ISR BEFORE locking top of RAM & enabling IRQs.
-     * Enables headphone pass-through and locks fm1-emu/Mutafono to 1.0x real-time. */
+     * Enables click-free headphone pass-through and locks fm1-emu/Mutafono to 1.0x real-time. */
     hal_audio_dac_init(FM1_AUDIO_RATE);
 
     fm1_timer5_start(isr_timer5, 4);
@@ -549,6 +683,7 @@ static void vizard_baremetal_main(void) {
         while ((fm1_ms - usb_wait_start) < 600u) {
             fm1_wdt_feed();
             usb_retry(fm1_ms);
+            while (ota_service()) {}
             if (usb.config != 0u || usb.up != 0u) break;
             fm1_delay_ms(5);
         }
@@ -569,7 +704,7 @@ static void vizard_baremetal_main(void) {
             fm1_delay_ms(30);
             fm1_enter_uboot();
         }
-        ota_service();
+        drain_usb_inputs(&g_vizard_app);
         if (usb.ota_req) {
             usb.ota_req = 0;
             if (g_flash_ok) ota_session();
@@ -581,12 +716,11 @@ static void vizard_baremetal_main(void) {
             g_boot_guard.failed = 0;
         }
 
-        drain_usb_inputs(&g_vizard_app);
-
         now = fm1_ms;
         if ((now - last_frame_ms) >= VIZ_FRAME_PERIOD_MS) {
             last_frame_ms = now;
             fm1_viz_app_step(&g_vizard_app, now);
+            drain_usb_inputs(&g_vizard_app);
         }
     }
 }

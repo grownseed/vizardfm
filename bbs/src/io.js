@@ -741,7 +741,7 @@ export class Fm1Transport {
       if (label || (this.txCount % 60 === 1)) this.logMsg('TX', 'WS', bytes, label || `telemetry #${this.txCount}`);
       return true;
     }
-    if (this.midiOut && this.midiOut.state !== 'disconnected' && this.sysexEnabled) {
+    if (this.midiOut && this.midiOut.state === 'connected' && this.sysexEnabled) {
       try {
         const sx = sysexEncode(bytes);
         this.midiOut.send(sx);
