@@ -94,6 +94,12 @@ assert.ok(fs.existsSync('build/site/screenshots/fm1-tft-scenes.png'), 'Missing n
 assert.ok(fs.existsSync('build/site/screenshots/bench-vizard-hat.png'), 'Missing Vizard Hat screenshot');
 assert.ok(fs.existsSync('build/site/screenshots/bench-talking-head.png'), 'Missing Talking Head screenshot');
 assert.ok(siteHtml.includes('Vizard Hat'), 'Missing Vizard Hat preset on site');
+assert.ok(siteHtml.includes('Cycle all 9 built-in engines'), 'Stale built-in engine count on site');
+assert.ok(siteHtml.includes('property="og:image"'), 'Missing Open Graph image meta tag');
+assert.ok(siteHtml.includes('name="twitter:card"'), 'Missing Twitter Card meta tag');
+assert.ok(siteHtml.includes('https://git.devqube.io/hjouet/vizard'), 'Missing Source & Issues link in site footer');
+const headersTxt = fs.readFileSync('build/site/_headers', 'utf8');
+assert.ok(headersTxt.includes('max-age=3600'), 'Expected 1-hour cache TTL for screenshots/media in _headers');
 assert.ok(siteHtml.includes('./media/vizardfm-showcase.mp4'), 'Missing hero showcase video in site');
 assert.ok(fs.existsSync('build/site/media/vizardfm-showcase.mp4'), 'Missing build/site/media/vizardfm-showcase.mp4');
 assert.ok(fs.existsSync('build/site/media/vizardfm-showcase-poster.jpg'), 'Missing build/site/media/vizardfm-showcase-poster.jpg');

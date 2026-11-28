@@ -99,7 +99,7 @@ VizardFM is a custom visual-only firmware for a dedicated **M-VAVE FM-1** unit (
 ```text
 src/
 ├── core/       # Unified viz_frame_t pipeline, 48B binary telemetry & 7-bit SysEx protocol
-├── viz/        # RGB565 palettes, integer gfx primitives, 6 C scenes (scenes/) + BBS preview, QR generator
+├── viz/        # RGB565 palettes, integer gfx primitives, 9 C scenes (scenes/) + BBS preview, QR generator
 ├── ui/         # Zero-menu-diving hardware UI, 1.5s HUD arc overlays, GLO system screen, LEDs
 ├── dsp/        # Q15 fixed-point 256-pt FFT, onset detector, 0-250ms sync delay ring buffer
 ├── usb/        # USB Device ("VizardFM" UAC1 + WebMIDI) & standalone USB Host (FM-1 A -> FM-1 B)
@@ -162,3 +162,9 @@ Built for `docker.io/gitea/runner:5-dind` using self-contained Dockerfiles (`doc
 * [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml): Runs on every push and PR — builds & tests inside `docker/Dockerfile.build`, compiles the real flashable `build/fm1/vizard.fwsc` inside `docker/Dockerfile.wl82` when `WL82_TOOLCHAIN_URL` + `WL82_SDK_REPO` (or `WL82_DOCKER_IMAGE`) are set, and uploads `vizard-dist.tar.gz` + `vizard.fwsc`.
 * [`.gitea/workflows/release.yml`](.gitea/workflows/release.yml): Runs on `v*` tags (`git tag v1.0.0 && git push origin v1.0.0`) or manual `workflow_dispatch` — builds & attaches **`vizard-<tag>.fwsc`** (flashable FM-1 firmware), **`vizard-<tag>-app.bin`**, **`fm1_install.py`**, `vizard-<tag>.tar.gz`, `vizard-<tag>-bbs.html.gz`, `vizard-<tag>-linux-amd64`, and `SHA256SUMS.txt` directly to a Gitea Release via [scripts/publish_gitea_release.py](scripts/publish_gitea_release.py).
 * Run the identical containerized host build locally with `make docker-build`.
+
+---
+
+## License
+
+VizardFM is released under the [MIT License](LICENSE). Flashable FM-1 firmware images link with [felucca-bsp](https://github.com/hugelton/felucca-bsp) (MPL-2.0) and JieLi `fw-AC79_AIoT_SDK` boot/config blobs (Apache-2.0).

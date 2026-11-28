@@ -70,7 +70,14 @@ def main() -> int:
     dl_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. index.html, flasher.js & media (showcase video + poster)
-    shutil.copy2(SITE_SRC / "index.html", out / "index.html")
+    base_url = args.preserve_from_url.strip().rstrip("/")
+    index_html = (SITE_SRC / "index.html").read_text(encoding="utf-8")
+    if base_url:
+        index_html = index_html.replace(
+            'content="./media/vizardfm-showcase-poster.jpg"',
+            f'content="{base_url}/media/vizardfm-showcase-poster.jpg"',
+        )
+    (out / "index.html").write_text(index_html, encoding="utf-8")
     shutil.copy2(SITE_SRC / "flasher.js", out / "flasher.js")
     media_src = SITE_SRC / "media"
     media_count = 0
@@ -120,7 +127,6 @@ def main() -> int:
             copied_py = dl_dir / "fm1_install.py"
 
     # If no local firmware was built (e.g. push to main), preserve currently live Cloudflare downloads
-    base_url = args.preserve_from_url.strip().rstrip("/")
     if not copied_fwsc and base_url:
         tmp_manifest = dl_dir / "_prev_latest.json"
         if try_fetch(f"{base_url}/downloads/latest.json", tmp_manifest):
@@ -173,9 +179,9 @@ def main() -> int:
         "/downloads/latest.json\n"
         "  Cache-Control: public, max-age=60\n\n"
         "/screenshots/*\n"
-        "  Cache-Control: public, max-age=604800\n\n"
+        "  Cache-Control: public, max-age=3600\n\n"
         "/media/*\n"
-        "  Cache-Control: public, max-age=604800\n"
+        "  Cache-Control: public, max-age=3600\n"
     )
     (out / "_headers").write_text(headers_txt, encoding="utf-8")
 

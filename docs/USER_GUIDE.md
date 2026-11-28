@@ -31,12 +31,12 @@ FM-1 (B) running VizardFM automatically chooses its operating mode at power-on a
 
 ## 2. FM-1 (B) Hardware Controls
 
-The 240×240 screen stays dedicated to full-screen visuals. Turning any knob displays a clean compact bottom setting readout (showing the actual selected option or value, never a raw number) for 1.5 seconds, while a 4-dot indicator in the top-right corner shows your active knob page and recording/freeze status.
+The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (press any button or key to skip immediately), then stays dedicated to full-screen visuals. Turning any knob displays a clean compact bottom setting readout (showing the actual selected option or value, never a raw number) for 1.5 seconds, while a 4-dot indicator in the top-right corner shows your active knob page and recording/freeze status.
 
 ### Encoders & Master Pot
 | Control | Action |
 | :--- | :--- |
-| **`PRESETS`** | Cycle active visual scene (`1–8` built-in + `9` BBS Custom Shader preview) |
+| **`PRESETS`** | Cycle active visual scene (`1–9` built-in + `10` BBS Custom Shader preview) |
 | **`ALGORITHM`** | Cycle global color palette (`28` built-in across all scenes — 12 classic + all 16 Phosphor/World themes — plus user palettes) |
 | **`SELECT`** | Toggle between Knob Page 1 (`K1–K4`) and Knob Page 2 (`K5–K8`) |
 | **`KNOB 1–4`** | Adjust the 4 parameters on the active knob page |
@@ -89,18 +89,27 @@ The 240×240 screen stays dedicated to full-screen visuals. Turning any knob dis
 
 | # | Scene | Aesthetic | Page 1 (`K1–K4`) | Page 2 (`K5–K8`) |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **EYESY Orbit** | Procedural audio-reactive shapes with zoom trails | Shapes, Radius, Spin, Trails | Zoom, Size, Color, Morph |
-| **2** | **Tek P31 Scope** | Lissajous X-Y oscilloscope with phosphor glow & graticule | Freq X, Freq Y, Phase, Persist | Drift, FM Mod, Bloom, Grid |
-| **3** | **Atari C240** | Symmetrical pulsing concentric diamonds & satellites | Width, Height, Rings, Trails | Cycle, Shape, Bold, Pulse |
-| **4** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
-| **5** | **DX7 Wireframe** | 3D-projected FM carrier/modulator wireframe waves | Ratio, Index, Tilt, Trails | Speed, Spread, Depth, Glow |
-| **6** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Zoom |
-| **7** | **Zenith World** | Composable 5-layer top-down vertical scrolling aerial world (`None` + 8 choices per layer) | Main, BG, Tropo, Ground | Visualizer, Speed, Opacity, Zoom |
-| **8** | **Talking Head** | Composable 5-layer bold broadcast scene (`None` + 8 choices per layer, rendered Backdrop → Host → Desk → Ad Screen → Atmo) | Host, Desk, Ad Screen, Backdrop | Atmo, Speed, Opacity, Zoom |
-| **9** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
+| **1** | **Vizard Hat** | Signature 5-bar D3 wizard-hat equalizer with 8 motions, color cycles & ALGO backdrops | Motion, Color, Backdrop, Depth | React, Speed, Gap, Scale |
+| **2** | **EYESY Orbit** | Procedural audio-reactive shapes with zoom trails | Shapes, Radius, Spin, Trails | Zoom, Size, Color, Morph |
+| **3** | **Tek P31 Scope** | Lissajous X-Y oscilloscope with phosphor glow & graticule | Freq X, Freq Y, Phase, Persist | Drift, FM Mod, Bloom, Grid |
+| **4** | **Atari C240** | Symmetrical pulsing concentric diamonds & satellites | Width, Height, Rings, Trails | Cycle, Shape, Bold, Pulse |
+| **5** | **LZX Rasterizer** | Scanline displacement, posterization & video feedback | Warp, Lines, Poster, Key | Feedback, Scroll, Freq, Sync |
+| **6** | **DX7 Wireframe** | 3D-projected FM carrier/modulator wireframe waves | Ratio, Index, Tilt, Trails | Speed, Spread, Depth, Glow |
+| **7** | **Horizon World** | Composable 5-layer retro-phosphor parallax world (`None` + all choices per layer) | Main, BG, Landscape, Sky | Visualizer, Speed, Opacity, Zoom |
+| **8** | **Zenith World** | Composable 5-layer top-down vertical scrolling aerial world (`None` + 8 choices per layer) | Main, BG, Tropo, Ground | Visualizer, Speed, Opacity, Zoom |
+| **9** | **Talking Head** | Composable 5-layer bold broadcast scene (`None` + 8 choices per layer, rendered Backdrop → Host → Desk → Ad Screen → Atmo) | Host, Desk, Ad Screen, Backdrop | Atmo, Speed, Opacity, Zoom |
+| **10** | **BBS Shader** | Custom GLSL shader rendered in BBS + 60×60 TFT preview | `u_knob1` – `u_knob4` | `u_knob5` – `u_knob8` |
+
+### Vizard Hat Modes & ALGO Tinting
+**Vizard Hat** (Scene 1) turns the 5-bar D3 wizard-hat logo into a live audio-reactive equalizer with **ALGO palette tinting** across every backdrop and bar highlight:
+* **`K1` Motion:** `EQ Pulse` / `3D Carousel` / `Slide Out` / `Undulate` / `Flip Stack` / `Orbit Fan` / `Accordion` / `Cascade`
+* **`K2` Color:** `Logo Classic` / `Cycle Down` / `Cycle Up` / `Beat Shift` / `Palette Map` / `Palette Cycle` / `Audio Heat` / `Neon Split`
+* **`K3` Backdrop:** `Prism Aura` / `Synth Grid` / `Radial Glow` / `Starfield` / `Scanlines` / `Pulse Rings` / `Diag Stripes` / `Spectrum Wall`
+* **`K4` Depth Style:** `D3 Extrude` / `Double Depth` / `Neon Outline` / `Split Shade` / `Ghost Echo` / `LED Blocks` / `Floor Mirror` / `Flat Crisp`
+* **`K5–K8`:** Audio React, Motion Speed, Bar Gap, and Scale.
 
 ### Horizon World Layers, Themes & Factory Presets
-Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-resolution in BBS with smooth crossfade transitions) includes a **`None`** option at the bottom of its knob plus every choice:
+Every layer in **Horizon World** (Scene 7 — native on FM-1 standalone & full-resolution in BBS with smooth crossfade transitions) includes a **`None`** option at the bottom of its knob plus every choice:
 * **`K1` Main Character (`800–6000 Hz`):** `None` / Muscle Car / Groover / Cowboy / Motorbike / **Dirt Bike** *(wheelies)* / **Penny-Farthing** *(tumble & scramble back up)* / **Cloud Rider** *(under-cloud lightning strikes)* / **Capybara** *(sits back & rubs belly)* / **Robot** *(breakdance)*
 * **`K2` Background (`250–800 Hz`):** `None` / Trees *(6 species)* / Street Life *(6 characters)* / Wild Animals *(5 species)* / Morphing Shapes *(5 forms)* / Singing Choir / **Bird Flocks** / **Bunnies** / **Traffic** *(mixed cars/trucks/scooters)* / **Ball Toss** *(two figures throwing a ball back & forth)*
 * **`K3` Landscape (`100–250 Hz`):** `None` / Wireframe Mountains / Midnight City / Beach & Ocean / Psychedelic Terrain / **Cloud Sea** / **Giant Robots** *(slowly walking colossi)* / **Giant Faces** *(slowly morphing expressions)* / **Morphing Blobs** *(splitting & merging)*
@@ -111,7 +120,7 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
 
 ### Zenith World Layers, Special Actions & Factory Presets
-**Zenith World** (Scene 7) brings the same 5-layer composable retro-phosphor architecture to a **top-down vertical scrolling** perspective, running natively on FM-1 standalone and in full resolution in BBS:
+**Zenith World** (Scene 8) brings the same 5-layer composable retro-phosphor architecture to a **top-down vertical scrolling** perspective, running natively on FM-1 standalone and in full resolution in BBS:
 * **`K1` Main Character *(all with animated special actions)*:** `None` / **Plane** *(360° barrel roll + twin plasma lasers)* / **Helicopter** *(360° hover spin + rotor shockwaves)* / **UFO** *(concentric warp pulse + rim strobe)* / **Phoenix** *(solar wing-flare sunburst)* / **Big Bee** *(figure-8 waggle dance + pollen stars)* / **Flying Pig** *(winged pig turbo-flap spin + sparkles)* / **3 Circles** *(revolving orbs supernova slingshot + energy triangle)* / **Groover** *(flying arms-wide star-dive twist)*
 * **`K2` Background:** `None` / Monsters / Alien Invaders *(2-frame pixelated sprites)* / Birds / Planes / Small UFOs / Winged Sheep / Flies / Game of Life *(multi-phase Gliders, LWSS, Blinkers & Toads)*
 * **`K3` Troposphere:** `None` / Sparse Clouds / Dense Clouds / Bubbles / Speed Streaks *(vertical)* / Lasers *(multi-directional)* / Explosions / Wind Gusts / Flying Leaves
@@ -121,7 +130,7 @@ Every layer in **Horizon World** (Scene 6 — native on FM-1 standalone & full-r
 * **Factory Presets (Bank 2 `OCT+` keys `7–9` & BBS Preset panel):** *Starfighter*, *Piggy Clouds*, and *Matrix Life* (pre-seeded into empty flash slots 6–8).
 
 ### Talking Head Layers & Factory Presets
-**Talking Head** (Scene 8) is a bold, simple-graphics 5-layer broadcast scene running natively on FM-1 standalone and in full resolution in BBS. Controls follow the familiar composable layout (`K1–K5`), while layers render strictly back-to-front (**Backdrop → Host → Desk → Ad Screen → Atmosphere**):
+**Talking Head** (Scene 9) is a bold, simple-graphics 5-layer broadcast scene running natively on FM-1 standalone and in full resolution in BBS. Controls follow the familiar composable layout (`K1–K5`), while layers render strictly back-to-front (**Backdrop → Host → Desk → Ad Screen → Atmosphere**):
 * **`K1` Host *(broad audio-reactive features)*:** `None` / News Anchor / Charlie / Monster / Robot / Clown / Frog / Giant Baby / Ghost
 * **`K2` Desk:** `None` / News Desk / DJ Booth / Synth Console / Podium / Bar Counter / Arcade Cabinet / Control Panel / Cauldron Altar
 * **`K3` Ad Screen *(chunky large-pixel bottom broadcast banner)*:** `None` / BUY NOW! / Breaking News / OBEY / Free Pizza / Call 555 / Test Pattern / Soda Pop / Vote Yes
@@ -139,7 +148,7 @@ BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero 
 ### Capturing Audio in BBS
 * **Mic / USB:** Select your USB audio interface or FM-1 (A). Echo cancellation, noise suppression, and auto-gain are automatically disabled for clean musical dynamics. Local BBS playback starts **OFF** to prevent feedback.
 * **System Audio:** Capture DAW or desktop audio via browser screen/tab audio sharing (`getDisplayMedia`). Local BBS playback stays **OFF** by default so system audio is not doubled.
-* **Test Synth:** Built-in FM kick/bass generator so you can audition scenes, presets, and MP4 recording with zero external gear (local playback starts **ON**).
+* **Test Synth:** Built-in 8-bar evolving 120 BPM FM groove (kick, snare, hats, bass, bell arp & chords) so you can audition scenes, presets, and MP4 recording with zero external gear (local playback starts **ON**).
 * **Monitor (`ON` / `OFF`):** Toggle local speaker playback inside BBS for any source (for example, mute **Test Synth** for silent visual testing, or enable monitoring to listen to a USB FM-1 directly through your computer).
 
 ### Graphics-Only Mode & Waveform Monitor
@@ -153,7 +162,7 @@ BBS groups workspace controls into **Audio Input**, **Connectivity**, **Recordin
 
 | Shortcut | FM-1 Control | Action |
 | :--- | :--- | :--- |
-| **`1`–`9`** | Lower Keys | Instant hot-select Scenes `1–9` |
+| **`1`–`9`, `0`** | Lower Keys | Instant hot-select Scenes `1–10` |
 | **`[` / `]`** | `PRESETS` | Previous / Next Scene |
 | **`,` / `.`** | `ALGORITHM` | Previous / Next Color Palette |
 | **`P`** | `SELECT` | Toggle Knob Page `1` (`K1–K4`) / Page `2` (`K5–K8`) |
@@ -190,7 +199,7 @@ BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel di
   * `uniform float u_beat;` — onset pulse (`0.0–1.0`)
   * `uniform float u_bands[16];` — 16 frequency bands (`0.0–1.0`)
   * `uniform float u_knob1 .. u_knob8;` — live FM-1 (B) knobs (`0.0–1.0`)
-* While Scene 8 (`Custom GLSL Shader`) is active, BBS automatically downsamples your shader to a 60×60 16-color indexed preview and streams it onto FM-1 (B)'s 240×240 TFT.
+* While Scene 10 (`Custom GLSL Shader`) is active, BBS automatically downsamples your shader to a 60×60 16-color indexed preview and streams it onto FM-1 (B)'s 240×240 TFT.
 
 ---
 
