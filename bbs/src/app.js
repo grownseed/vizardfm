@@ -967,13 +967,17 @@ function initUi() {
   updateRecBadge();
   bumpHudActivity();
 
-  // Only auto-connect local WebSocket when served from FM-1 (SoftAP/STA) or local vizard_host bench.
+  // Auto-connect local WebSocket when served directly from FM-1 (SoftAP 192.168.4.1, any private LAN
+  // STA IP like 192.168.x.x / 10.x.x.x / 172.16-31.x.x, or vizardfm.local) or local vizard_host bench.
   // When hosted publicly (e.g. Cloudflare Pages /playground/), default cleanly to Playground + USB WebMIDI.
   const isPlaygroundPath = /\/playground(\/|$)/i.test(location.pathname);
   const isLocalDevice = !isPlaygroundPath && (
-    /^(localhost|127\.0\.0\.1|192\.168\.4\.1|.*\.local)$/i.test(location.hostname) || location.protocol === 'file:'
+    /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|.*\.local)$/i.test(location.hostname) ||
+    location.protocol === 'file:'
   );
   if (isLocalDevice) {
+    const st = $('conn-status');
+    if (st) st.textContent = 'Connecting Wi-Fi WS...';
     transport.connectWebSocket();
   } else {
     const st = $('conn-status');
