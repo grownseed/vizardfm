@@ -210,7 +210,10 @@ static bool vw_send_frame(uint32_t len) {
     if (g_vw.sta_up) {
         bool prot = (f[0] == 0x08u && (f[1] & 0x40u));
         uint32_t wcid = prot ? 1u : VIZ_WA_PLAIN;
-        return vw_tx_raw(len, wcid, 1u, FM1_WIFI_RATE_CCK1);
+        uint32_t rate = (prot && !(g_vw.slow_until_ms && (int32_t)(fm1_ms - g_vw.slow_until_ms) < 0))
+                            ? FM1_WIFI_RATE_CCK2
+                            : FM1_WIFI_RATE_CCK1;
+        return vw_tx_raw(len, wcid, 1u, rate);
     }
     return false;
 }
@@ -509,8 +512,17 @@ static void vw_sta_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
     if ((f[0] & 0x0Cu) != 0x08u || (f[1] & 0x03u) != 0x02u) return;
     if (memcmp(f + 10, g_vw.sta.bssid, 6u) != 0) return;
     g_vw.rssi = rssi;
+    uint32_t hl = (f[0] & 0x80u) ? 26u : 24u;
+    if (len < hl + 8u) return;
     if (!wifi_ip_early_filter(&g_vw.wip, f, len)) return;
     uint32_t tx_len = 0u;
+    /* Handle router EAPOL Group Key (GTK) rekeys so the AP never drops us */
+    if (f[hl + 6u] == 0x88u && f[hl + 7u] == 0x8Eu) {
+        if (wifi_sta_rx_frame(&g_vw.sta, f, len, vw_frame(), &tx_len) == 1 && tx_len > 0u) {
+            vw_send_frame(tx_len);
+        }
+        return;
+    }
     if (wifi_ip_rx_frame(&g_vw.wip, f, len, now_us, vw_frame(), &tx_len) == 1 && tx_len > 0u) {
         vw_send_frame(tx_len);
     }

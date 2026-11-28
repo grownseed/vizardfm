@@ -17,6 +17,7 @@ typedef enum {
     MINI_TCP_SYN_RCVD,
     MINI_TCP_ESTABLISHED,
     MINI_TCP_FIN_WAIT_1,
+    MINI_TCP_FIN_WAIT_2,
     MINI_TCP_LAST_ACK
 } mini_tcp_state_t;
 

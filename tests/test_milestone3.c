@@ -368,6 +368,13 @@ static void test_mini_tcp_http_ws(void) {
     }
     assert((cap.last_flags & 0x01u) != 0u); /* Clean FIN after full BBS transfer */
     assert(srv.bytes_acked >= g_bbs_html_gz_len);
+    /* Verify Chrome-style 2-step close (ACK for server FIN, then client FIN|ACK) gets clean ACK, NEVER RST */
+    uint32_t fin_ack_seq = srv_seq + cap.data_len + 1u;
+    cap.last_flags = 0u;
+    feed_client_tcp(&srv, 45001u, cseq, fin_ack_seq, 0x10u, NULL, 0u, t + 5u); /* ACK server FIN -> FIN_WAIT_2 */
+    assert((cap.last_flags & 0x04u) == 0u); /* No RST! */
+    feed_client_tcp(&srv, 45001u, cseq, fin_ack_seq, 0x11u, NULL, 0u, t + 10u); /* Client FIN|ACK -> clean ACK */
+    assert((cap.last_flags & 0x10u) != 0u && (cap.last_flags & 0x04u) == 0u); /* Clean ACK, zero RST! */
     /* Locate body after \r\n\r\n and verify exact gzipped BBS byte-for-byte match */
     const uint8_t *hdr_end = NULL;
     for (uint32_t i = 0; i + 3u < cap.data_len; i++) {

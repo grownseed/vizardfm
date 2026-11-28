@@ -674,9 +674,24 @@ static mini_tcp_conn_t *alloc_conn(mini_tcp_server_t *srv, uint32_t now_ms) {
     for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
         if (srv->conns[i].state == MINI_TCP_CLOSED) return &srv->conns[i];
     }
-    /* Evict oldest idle/non-streaming non-WebSocket connection first (never kill an active BBS transfer) */
+    /* Prefer evicting closing (FIN_WAIT_2 / FIN_WAIT_1 / LAST_ACK) slots first */
     int victim = -1;
     uint32_t oldest = 0;
+    for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
+        const mini_tcp_conn_t *c = &srv->conns[i];
+        bool closing = (c->state == MINI_TCP_FIN_WAIT_2 || c->state == MINI_TCP_FIN_WAIT_1 ||
+                        c->state == MINI_TCP_LAST_ACK);
+        uint32_t age = now_ms - c->last_rx_ms;
+        if (closing && (victim < 0 || age > oldest)) {
+            victim = (int)i;
+            oldest = age;
+        }
+    }
+    if (victim >= 0) {
+        conn_reset(&srv->conns[victim]);
+        return &srv->conns[victim];
+    }
+    /* Next evict oldest idle/non-streaming non-WebSocket connection (never kill an active BBS transfer) */
     for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
         const mini_tcp_conn_t *c = &srv->conns[i];
         bool active_stream = (c->state == MINI_TCP_ESTABLISHED && (c->hdr_len + c->body_len) > 0u);
@@ -764,6 +779,17 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
     }
 
     if (!c) {
+        /* Never send a spurious RST for a late FIN or duplicate ACK on an already-closed
+         * HTTP socket — Chrome interprets a post-FIN RST as ERR_CONNECTION_RESET! */
+        if (flags & TCP_FLAG_FIN) {
+            send_rst_direct(srv, src_ip, src_mac, dst_port, src_port,
+                            (flags & TCP_FLAG_ACK) ? ack : 0u,
+                            seq + payload_len + 1u, TCP_FLAG_ACK);
+            return;
+        }
+        if (payload_len == 0u) {
+            return;
+        }
         send_rst_direct(srv, src_ip, src_mac, dst_port, src_port, ack, seq, TCP_FLAG_RST);
         return;
     }
@@ -791,8 +817,12 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
                 if (flags & TCP_FLAG_FIN) {
                     c->rcv_nxt = seq + payload_len + 1u;
                     send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_ACK, NULL, 0, false);
+                    conn_reset(c);
+                } else {
+                    /* Enter FIN_WAIT_2 so peer's upcoming FIN gets a clean ACK instead of RST */
+                    c->state = MINI_TCP_FIN_WAIT_2;
+                    c->last_rx_ms = now_ms;
                 }
-                conn_reset(c);
                 return;
             } else if (c->state == MINI_TCP_LAST_ACK && c->snd_una == c->snd_nxt) {
                 conn_reset(c);
@@ -811,7 +841,7 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
         }
     }
 
-    if (c->state == MINI_TCP_FIN_WAIT_1) {
+    if (c->state == MINI_TCP_FIN_WAIT_1 || c->state == MINI_TCP_FIN_WAIT_2) {
         if (flags & TCP_FLAG_FIN) {
             c->rcv_nxt = seq + payload_len + 1u;
             send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_ACK, NULL, 0, false);
@@ -873,7 +903,8 @@ void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms) {
         mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == MINI_TCP_CLOSED) continue;
 
-        uint32_t idle_limit = c->is_ws ? MINI_TCP_WS_IDLE : MINI_TCP_HTTP_IDLE;
+        uint32_t idle_limit = (c->state == MINI_TCP_FIN_WAIT_2) ? 2000u :
+                              (c->is_ws ? MINI_TCP_WS_IDLE : MINI_TCP_HTTP_IDLE);
         if ((now_ms - c->last_rx_ms) > idle_limit) {
             conn_reset(c);
             continue;
