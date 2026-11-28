@@ -146,11 +146,25 @@ void flash_store_seed_factory_presets(void) {
         { "CYBER BOT",      VIZ_SCENE_TALKING_HEAD, 12, { 128, 213,  99, 242, 156, 136, 210, 128 }, VIZ_FLAG_FX_TRAILS | VIZ_FLAG_BEAT_PUNCH },
     };
 
+    /* Read preset sector once, populate all empty factory slots in RAM, and erase/write at most once */
+    static uint8_t sector_buf[VIZ_MAX_USER_PRESETS * sizeof(viz_user_preset_t)];
+    if (!hal_flash_read(HAL_FLASH_PART_PRESETS, 0, sector_buf, sizeof(sector_buf))) {
+        memset(sector_buf, 0xFF, sizeof(sector_buf));
+    }
+
+    bool dirty = false;
     for (uint8_t i = 0; i < VIZ_FACTORY_PRESETS; i++) {
         viz_user_preset_t existing;
-        if (flash_store_load_preset(i, &existing)) continue; /* Never overwrite user presets */
+        memcpy(&existing, sector_buf + (size_t)i * sizeof(existing), sizeof(existing));
+        if (existing.magic == VIZ_USER_PRESET_MAGIC && existing.version == 1 &&
+            viz_crc16((const uint8_t *)&existing, sizeof(existing) - 2u) == existing.crc16) {
+            continue; /* Never overwrite valid user or existing factory presets */
+        }
+
         viz_user_preset_t p;
         memset(&p, 0, sizeof(p));
+        p.magic      = VIZ_USER_PRESET_MAGIC;
+        p.version    = 1;
         p.slot_id    = i;
         p.scene_id   = k_factory[i].scene_id;
         p.palette_id = k_factory[i].palette_id;
@@ -162,6 +176,12 @@ void flash_store_seed_factory_presets(void) {
         const viz_palette_t *pal = viz_palette_get(p.palette_id);
         memcpy(p.custom_pal, pal->colors, sizeof(p.custom_pal));
         snprintf(p.name, sizeof(p.name), "%s", k_factory[i].name);
-        flash_store_save_preset(&p);
+        p.crc16 = viz_crc16((const uint8_t *)&p, sizeof(p) - 2u);
+        memcpy(sector_buf + (size_t)i * sizeof(p), &p, sizeof(p));
+        dirty = true;
+    }
+
+    if (dirty && hal_flash_erase(HAL_FLASH_PART_PRESETS)) {
+        hal_flash_write(HAL_FLASH_PART_PRESETS, 0, sector_buf, sizeof(sector_buf));
     }
 }

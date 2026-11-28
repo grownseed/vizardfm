@@ -48,8 +48,10 @@ static void vizard_bsp_midi_rx_pkt(uint32_t pkt) {
 }
 #define FELUCCA_MIDI_IN_RAW vizard_bsp_midi_rx_pkt
 
-/* Monotonic ms counter (shared with felucca-bsp usb_host.c) */
+/* Monotonic ms counter (shared with felucca-bsp usb_host.c) and detected flash JEDEC ID */
 static volatile uint32_t fm1_ms;
+static uint32_t g_flash_jedec;
+#define OTA_FLASH_ID() g_flash_jedec
 
 #include "fm1_time.h"
 #include "fm1_sys.h"
@@ -67,6 +69,7 @@ static volatile uint32_t fm1_ms;
 
 #include "../../hal/hal.h"
 #include "../../app/fm1_viz_app.h"
+#include "../../viz/gfx.h"
 
 /* Linker symbols from vizard_fm1.ld */
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
@@ -81,9 +84,14 @@ static volatile struct {
 
 static uint8_t  g_flash_ok;
 static uint8_t  g_boots_ok;
+static bool     g_display_ready = false;
+static bool     g_input_ready   = false;
+static bool     g_top_locked    = false;
 static int32_t  g_cached_pot = 512;
 static int32_t  g_cached_batt = 800;
 static uint32_t g_last_adc_ms = 0;
+
+static fm1_viz_app_t g_vizard_app;
 
 /* USB HAL callback bindings */
 static hal_usb_midi_rx_cb_t  g_dev_midi_cb   = NULL;
@@ -179,10 +187,46 @@ static void ota_commit(const uint8_t *parm) {
     fm1_enter_update(parm);
 }
 
+static void fmt_hex_line(char *out, const char *label, uint32_t v) {
+    static const char k_hex[] = "0123456789ABCDEF";
+    size_t i = 0;
+    while (label[i]) {
+        out[i] = label[i];
+        i++;
+    }
+    out[i++] = '0';
+    out[i++] = 'X';
+    for (int shift = 28; shift >= 0; shift -= 4) {
+        out[i++] = k_hex[(v >> (unsigned)shift) & 0xFu];
+    }
+    out[i] = '\0';
+}
+
 static void fm1_fault(const fm1_crash_t *c) {
-    (void)c;
-    fm1_lcd_fill_rect(0, 0, 240, 240, 0xF800);
-    fm1_delay_ms(1200);
+    if (!g_display_ready) {
+        fm1_lcd_init();
+        fm1_lcd_backlight(1);
+    }
+    uint16_t *fb = g_vizard_app.renderer.framebuffer;
+    gfx_clear(fb, 0x8000u);
+    gfx_fill_rect(fb, 0, 0, 240, 28, 0xF800u);
+    gfx_draw_text(fb, 14, 7, "VIZARDFM FAULT", 0xFFFFu, 2);
+    if (c) {
+        char line[32];
+        fmt_hex_line(line, "VEC  ", c->vec);       gfx_draw_text(fb, 12, 42,  line, 0xFFE0u, 2);
+        fmt_hex_line(line, "PC   ", c->pc);        gfx_draw_text(fb, 12, 66,  line, 0xFFFFu, 2);
+        fmt_hex_line(line, "RETS ", c->rets);      gfx_draw_text(fb, 12, 90,  line, 0xFFFFu, 2);
+        fmt_hex_line(line, "DBG  ", c->dbg);       gfx_draw_text(fb, 12, 114, line, 0xFFFFu, 2);
+        fmt_hex_line(line, "EMU  ", c->emu);       gfx_draw_text(fb, 12, 138, line, 0xFFFFu, 2);
+        fmt_hex_line(line, "SP   ", c->sp);        gfx_draw_text(fb, 12, 162, line, 0xFFFFu, 2);
+        fmt_hex_line(line, "UPMS ", c->uptime_ms); gfx_draw_text(fb, 12, 186, line, 0x07FFu, 2);
+    }
+    gfx_draw_text(fb, 12, 218, "REBOOTING...", 0xFFFFu, 1);
+    fm1_lcd_blit(0, 0, 240, 240, fb, 240u * 240u);
+    for (uint32_t i = 0; i < 30u; i++) {
+        fm1_wdt_feed();
+        fm1_delay_ms(100);
+    }
     fm1_reboot();
 }
 
@@ -208,15 +252,19 @@ void hal_log(const char *tag, const char *fmt, ...) {
 }
 
 bool hal_display_init(void) {
+    if (g_display_ready) return true;
     if (fm1_lcd_init() != 0) return false;
+    uint32_t f = irq_save();
     fm1_lcd_backlight(1);
+    irq_restore(f);
+    g_display_ready = true;
     return true;
 }
 
 void hal_display_set_brightness(uint8_t level) {
-    uint32_t k = fm1__lock();
+    uint32_t f = irq_save();
     fm1_lcd_backlight(level > 12u ? 1 : 0);
-    fm1__unlock(k);
+    irq_restore(f);
 }
 
 void hal_display_flush(const uint16_t *fb_rgb565, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
@@ -237,8 +285,10 @@ void hal_display_sleep(bool enable) {
 
 /* Physical FM-1 matrix ID -> Vizard logical button/encoder maps */
 bool hal_input_init(void) {
+    if (g_input_ready) return true;
     fm1_input_init();
     fm1_adc_init();
+    g_input_ready = true;
     return true;
 }
 
@@ -286,13 +336,19 @@ bool hal_flash_read(hal_flash_part_t part, uint32_t offset, void *buf, size_t le
 
 bool hal_flash_write(hal_flash_part_t part, uint32_t offset, const void *buf, size_t len) {
     if (!g_flash_ok || !buf || offset + len > 0x1000u) return false;
-    return fl_write(flash_part_addr(part) + offset, buf, (uint32_t)len) == 0;
+    fm1_wdt_feed();
+    int rc = fl_write(flash_part_addr(part) + offset, buf, (uint32_t)len);
+    fm1_wdt_feed();
+    return rc == 0;
 }
 
 bool hal_flash_erase(hal_flash_part_t part) {
     if (!g_flash_ok) return false;
     uint32_t took = 0;
-    return fl_erase4k(flash_part_addr(part), &took) == 0;
+    fm1_wdt_feed();
+    int rc = fl_erase4k(flash_part_addr(part), &took);
+    fm1_wdt_feed();
+    return rc == 0;
 }
 
 /* USB Device & USB Host via felucca-bsp chip/usb.c + chip/usb_host.c */
@@ -372,10 +428,15 @@ bool hal_usb_host_is_attached(void) {
 bool hal_audio_dac_init(uint32_t sample_rate) {
     (void)sample_rate;
     if (g_dac_running) return true;
-    uint32_t k = fm1__lock();
+    /* fm1_audio_init_checked() attaches FM1_IRQ_ALNK0 into FM1_VEC (0x01C7FE00)
+     * and requires global interrupts disabled + top-of-RAM vector table unlocked. */
+    uint32_t f = irq_save();
+    bool was_locked = g_top_locked;
+    if (was_locked) fm1_guard_unlock_top();
     int rc = fm1_audio_init_checked(g_alnk_buf, sizeof(g_alnk_buf) / sizeof(g_alnk_buf[0]),
                                     VIZ_AUDIO_HALF_WORDS, FM1_AUDIO_RATE, isr_alnk0, 3);
-    fm1__unlock(k);
+    if (was_locked) fm1_guard_lock_top();
+    irq_restore(f);
     g_dac_running = (rc == FM1_AUDIO_OK);
     return g_dac_running;
 }
@@ -450,28 +511,35 @@ static void drain_usb_inputs(fm1_viz_app_t *app) {
     }
 }
 
-static fm1_viz_app_t g_vizard_app;
-
 static void vizard_baremetal_main(void) {
-    uint32_t id = fl_jedec();
-    g_flash_ok = (id == 0x856014u || id == 0xB36014u);
+    g_flash_jedec = fl_jedec();
+    g_flash_ok = (g_flash_jedec == 0x856014u || g_flash_jedec == 0xB36014u);
     if (g_flash_ok) {
         fl_plain_window_init();
         ota_boot_cleanup();
     }
 
+    /* Initialize display, input, USB, ALNK0 audio DMA, and TIMER5 while IRQs are
+     * disabled and the top-of-RAM vector table (0x01C7FD50..0x01C7FFFF) is unlocked. */
     fm1_lcd_init();
+    fm1_lcd_fill_rect(0, 0, 240, 240, 0x0882u); /* Splash dark slate before backlight on */
+    fm1_lcd_backlight(1);
+    g_display_ready = true;
+
     fm1_input_init();
     fm1_adc_init();
+    g_input_ready = true;
+
     usb_start();
+
+    /* Attach ALNK0 I2S DMA ISR BEFORE locking top of RAM & enabling IRQs.
+     * Enables headphone pass-through and locks fm1-emu/Mutafono to 1.0x real-time. */
+    hal_audio_dac_init(FM1_AUDIO_RATE);
+
     fm1_timer5_start(isr_timer5, 4);
     fm1_guard_lock_top();
+    g_top_locked = true;
     fm1_irq_enable_all();
-    fm1_lcd_backlight(1);
-
-    /* Start ALNK0 I2S DMA at FM1_AUDIO_RATE (outputs silence when FIFO is empty).
-     * Enables headphone audio pass-through and locks fm1-emu/Mutafono to 1.0x real-time. */
-    hal_audio_dac_init(FM1_AUDIO_RATE);
 
     /* Allow USB host / emulator enumeration (up to 600 ms) before boot-time
      * VBUS/mode detection so PC / Mutafono sessions start in USB Device mode
@@ -492,8 +560,8 @@ static void vizard_baremetal_main(void) {
     for (;;) {
         uint32_t now = fm1_ms;
         fm1_wdt_feed();
-        usb_retry(now);
         usb_host_task(now);
+        usb_retry(now);
 
         /* Soft-key SysEx to enter UBOOT rescue or M-UPGRADE OTA over USB-MIDI */
         if (usb.uboot_req) {
