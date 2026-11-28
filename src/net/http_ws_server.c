@@ -7,52 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef FM1_TARGET_FM1_BAREMETAL
-/* Bare-metal felucca-bsp build has no BSD/lwIP socket layer yet; USB WebMIDI + UAC active. */
-void ws_compute_accept_key(const char *client_key, char accept_out[32]) {
-    (void)client_key;
-    if (accept_out) accept_out[0] = '\0';
-}
-bool net_server_start(net_server_t *srv, uint16_t port, bool captive_portal, const net_server_cb_t *cb) {
-    if (!srv) return false;
-    memset(srv, 0, sizeof(*srv));
-    srv->listen_fd = -1;
-    srv->port = port;
-    srv->captive_portal = captive_portal;
-    if (cb) srv->cb = *cb;
-    return false;
-}
-void net_server_stop(net_server_t *srv) {
-    if (srv) srv->running = false;
-}
-void net_server_poll(net_server_t *srv, uint32_t timeout_ms) {
-    (void)srv; (void)timeout_ms;
-}
-bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
-    (void)srv; (void)evt;
-    return false;
-}
-#else
-
-#ifdef FM1_TARGET_WL82
-#include "lwip/sockets.h"
-#include "lwip/inet.h"
-#else
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <sys/select.h>
-#include <sys/socket.h>
-#endif
-
-#ifdef FM1_TARGET_HOST
-#include "../platform/host/hal_host.h"
-#include "../platform/host/sim_page.h"
-#endif
-
 /* ---------- Minimal RFC 3174 SHA-1 + Base64 for RFC 6455 WebSocket Handshake ---------- */
 static inline uint32_t rol32(uint32_t v, int bits) {
     return (v << bits) | (v >> (32 - bits));
@@ -125,6 +79,56 @@ void ws_compute_accept_key(const char *client_key, char accept_out[32]) {
     sha1_hash((const uint8_t *)combo, strlen(combo), sha);
     base64_encode20(sha, accept_out);
 }
+
+#ifdef FM1_TARGET_FM1_BAREMETAL
+/* Bare-metal FM-1 hooks implemented in src/platform/fm1/vizard_fm1.c via mini_tcp + wifi_ip */
+extern bool fm1_wifi_net_start(uint16_t port, bool captive_portal, const net_server_cb_t *cb);
+extern void fm1_wifi_net_stop(void);
+extern void fm1_wifi_net_poll(void);
+extern bool fm1_wifi_net_broadcast_ctrl(const viz_ctrl_pkt_t *evt);
+
+bool net_server_start(net_server_t *srv, uint16_t port, bool captive_portal, const net_server_cb_t *cb) {
+    if (!srv) return false;
+    memset(srv, 0, sizeof(*srv));
+    srv->listen_fd = -1;
+    srv->port = port ? port : 80u;
+    srv->captive_portal = captive_portal;
+    if (cb) srv->cb = *cb;
+    srv->running = fm1_wifi_net_start(srv->port, captive_portal, cb);
+    return srv->running;
+}
+void net_server_stop(net_server_t *srv) {
+    fm1_wifi_net_stop();
+    if (srv) srv->running = false;
+}
+void net_server_poll(net_server_t *srv, uint32_t timeout_ms) {
+    (void)timeout_ms;
+    if (srv && srv->running) fm1_wifi_net_poll();
+}
+bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
+    if (!srv || !srv->running) return false;
+    return fm1_wifi_net_broadcast_ctrl(evt);
+}
+#else
+
+#ifdef FM1_TARGET_WL82
+#include "lwip/sockets.h"
+#include "lwip/inet.h"
+#else
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#endif
+
+#ifdef FM1_TARGET_HOST
+#include "../platform/host/hal_host.h"
+#include "../platform/host/sim_page.h"
+#endif
 
 /* ---------- Socket Helpers ---------- */
 static void close_fd(int fd) {

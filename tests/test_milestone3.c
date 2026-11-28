@@ -13,6 +13,8 @@
 #include "../src/viz/palettes.h"
 #include "../src/net/wifi_manager.h"
 #include "../src/net/http_ws_server.h"
+#include "../src/net/mini_tcp.h"
+#include "../src/net/bbs_assets.h"
 #include "../src/platform/host/hal_host.h"
 
 static int g_ws_telem = 0;
@@ -273,11 +275,164 @@ static void test_http_ws_server(void) {
     net_server_stop(&srv);
 }
 
+/* Mock TCP capture ring for bare-metal mini_tcp unit testing */
+typedef struct {
+    uint8_t  data[128 * 1024];
+    uint32_t data_len;
+    uint32_t last_seq;
+    uint32_t last_ack;
+    uint8_t  last_flags;
+    uint32_t seg_count;
+    bool     drop_next;
+} mock_tcp_cap_t;
+
+static bool mock_tcp_tx(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
+                        const uint8_t *seg, uint32_t len) {
+    (void)dst_ip; (void)dst_mac;
+    mock_tcp_cap_t *cap = (mock_tcp_cap_t *)ctx;
+    if (len < 20u) return false;
+    if (cap->drop_next) {
+        cap->drop_next = false;
+        return true; /* Simulate wireless packet loss */
+    }
+    uint32_t hdr = (uint32_t)(seg[12] >> 4) * 4u;
+    uint32_t plen = len - hdr;
+    cap->last_seq   = ((uint32_t)seg[4] << 24) | ((uint32_t)seg[5] << 16) | ((uint32_t)seg[6] << 8) | seg[7];
+    cap->last_ack   = ((uint32_t)seg[8] << 24) | ((uint32_t)seg[9] << 16) | ((uint32_t)seg[10] << 8) | seg[11];
+    cap->last_flags = seg[13];
+    cap->seg_count++;
+    if (plen > 0 && cap->data_len + plen <= sizeof(cap->data)) {
+        memcpy(cap->data + cap->data_len, seg + hdr, plen);
+        cap->data_len += plen;
+    }
+    return true;
+}
+
+static void feed_client_tcp(mini_tcp_server_t *srv, uint16_t cli_port, uint32_t seq, uint32_t ack,
+                            uint8_t flags, const uint8_t *payload, uint32_t plen, uint32_t now_ms) {
+    uint8_t seg[20 + 1500];
+    assert(plen <= 1500u);
+    memset(seg, 0, 20u);
+    seg[0] = (uint8_t)(cli_port >> 8); seg[1] = (uint8_t)cli_port;
+    seg[2] = 0; seg[3] = 80;
+    seg[4] = (uint8_t)(seq >> 24); seg[5] = (uint8_t)(seq >> 16); seg[6] = (uint8_t)(seq >> 8); seg[7] = (uint8_t)seq;
+    seg[8] = (uint8_t)(ack >> 24); seg[9] = (uint8_t)(ack >> 16); seg[10] = (uint8_t)(ack >> 8); seg[11] = (uint8_t)ack;
+    seg[12] = 0x50u;
+    seg[13] = flags;
+    seg[14] = 0x20u; seg[15] = 0x00u; /* 8192 window */
+    if (payload && plen) memcpy(seg + 20u, payload, plen);
+    uint8_t mac[6] = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01};
+    mini_tcp_rx(srv, 0xC0A80402u, mac, seg, 20u + plen, now_ms);
+}
+
+static void test_mini_tcp_http_ws(void) {
+    hal_host_reset();
+    g_ws_telem = 0;
+    g_wifi_prov_ok = false;
+
+    static mock_tcp_cap_t cap;
+    memset(&cap, 0, sizeof(cap));
+    static mini_tcp_server_t srv;
+    net_server_cb_t cb = {
+        .on_telemetry = on_ws_telem,
+        .on_wifi_provision = on_wifi_prov
+    };
+    mini_tcp_init(&srv, 80u, 0xC0A80401u, true, &cb, mock_tcp_tx, &cap);
+
+    /* 1. Full TCP handshake + GET / streaming full gzipped BBS + simulated packet drop & RTO retransmit */
+    uint32_t t = 1000u;
+    uint32_t cseq = 10000u;
+    feed_client_tcp(&srv, 45001u, cseq, 0u, 0x02u, NULL, 0u, t); /* SYN */
+    assert((cap.last_flags & 0x12u) == 0x12u); /* SYN|ACK */
+    uint32_t srv_seq = cap.last_seq + 1u;
+    cseq++;
+    feed_client_tcp(&srv, 45001u, cseq, srv_seq, 0x10u, NULL, 0u, t + 10u); /* ACK */
+
+    const char *req = "GET / HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n";
+    cap.drop_next = true; /* Drop the very first HTTP response segment to test RTO retransmit! */
+    feed_client_tcp(&srv, 45001u, cseq, srv_seq, 0x18u, (const uint8_t *)req, (uint32_t)strlen(req), t + 20u);
+    cseq += (uint32_t)strlen(req);
+
+    /* Advance past 320ms RTO -> server rewinds and retransmits from srv_seq */
+    cap.data_len = 0u;
+    t += 400u;
+    mini_tcp_poll(&srv, t);
+    assert(cap.data_len > 0u);
+
+    /* ACK segments until server sends FIN */
+    int guard = 0;
+    while (!(cap.last_flags & 0x01u) && guard++ < 400) {
+        t += 5u;
+        feed_client_tcp(&srv, 45001u, cseq, srv_seq + cap.data_len, 0x10u, NULL, 0u, t);
+    }
+    assert((cap.last_flags & 0x01u) != 0u); /* Clean FIN after full BBS transfer */
+    /* Locate body after \r\n\r\n and verify exact gzipped BBS byte-for-byte match */
+    const uint8_t *hdr_end = NULL;
+    for (uint32_t i = 0; i + 3u < cap.data_len; i++) {
+        if (cap.data[i] == '\r' && cap.data[i+1] == '\n' && cap.data[i+2] == '\r' && cap.data[i+3] == '\n') {
+            hdr_end = cap.data + i + 4u;
+            break;
+        }
+    }
+    assert(hdr_end != NULL);
+    uint32_t body_got = cap.data_len - (uint32_t)(hdr_end - cap.data);
+    assert(body_got == g_bbs_html_gz_len);
+    assert(memcmp(hdr_end, g_bbs_html_gz, g_bbs_html_gz_len) == 0);
+
+    /* 2. WebSocket upgrade + masked binary telemetry RX + control broadcast TX */
+    memset(&cap, 0, sizeof(cap));
+    cseq = 20000u;
+    feed_client_tcp(&srv, 45002u, cseq, 0u, 0x02u, NULL, 0u, t + 10u);
+    srv_seq = cap.last_seq + 1u;
+    cseq++;
+    feed_client_tcp(&srv, 45002u, cseq, srv_seq, 0x10u, NULL, 0u, t + 15u);
+
+    const char *ws_req =
+        "GET /ws HTTP/1.1\r\nHost: 192.168.4.1\r\nUpgrade: websocket\r\n"
+        "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n";
+    feed_client_tcp(&srv, 45002u, cseq, srv_seq, 0x18u, (const uint8_t *)ws_req, (uint32_t)strlen(ws_req), t + 20u);
+    cseq += (uint32_t)strlen(ws_req);
+    cap.data[cap.data_len] = '\0';
+    assert(strstr((const char *)cap.data, "101 Switching Protocols") != NULL);
+    assert(strstr((const char *)cap.data, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != NULL);
+    assert(mini_tcp_ws_client_count(&srv) == 1u);
+    uint32_t ws_ack = srv_seq + cap.data_len;
+
+    /* Send masked binary telemetry frame */
+    viz_frame_t f;
+    viz_frame_init(&f);
+    f.rms = 199;
+    viz_telemetry_pkt_t tpkt;
+    viz_proto_pack_telemetry(&tpkt, 123, &f, 0, 1, -18, 126, 0);
+    uint8_t ws_frame[2 + 4 + 48];
+    uint8_t mask[4] = { 0x12, 0x34, 0x56, 0x78 };
+    ws_frame[0] = 0x82; ws_frame[1] = 0x80 | 48;
+    memcpy(ws_frame + 2, mask, 4);
+    const uint8_t *raw = (const uint8_t *)&tpkt;
+    for (int i = 0; i < 48; i++) ws_frame[6 + i] = raw[i] ^ mask[i & 3];
+    feed_client_tcp(&srv, 45002u, cseq, ws_ack, 0x18u, ws_frame, sizeof(ws_frame), t + 30u);
+    cseq += sizeof(ws_frame);
+    assert(g_ws_telem == 1 && g_last_telem.seq == 123 && g_last_telem.frame.rms == 199);
+
+    /* Broadcast upstream control packet -> unmasked server WS frame */
+    cap.data_len = 0u;
+    viz_ctrl_pkt_t ctrl;
+    viz_proto_pack_ctrl(&ctrl, 9, VIZ_CTRL_SCENE, 0, 4, 0);
+    assert(mini_tcp_broadcast_ctrl(&srv, &ctrl, t + 40u));
+    assert(cap.data_len == 2u + sizeof(viz_ctrl_pkt_t));
+    assert(cap.data[0] == 0x82u && cap.data[1] == sizeof(viz_ctrl_pkt_t));
+    viz_ctrl_pkt_t rx_ctrl;
+    assert(viz_proto_validate_ctrl(cap.data + 2u, sizeof(viz_ctrl_pkt_t), &rx_ctrl));
+    assert(rx_ctrl.subtype == VIZ_CTRL_SCENE && rx_ctrl.val == 4u);
+}
+
 int main(void) {
     test_flash_store();
     test_qr_code();
     test_wifi_manager_and_dns();
     test_http_ws_server();
-    printf("PASS: Milestone 3 test suite (flash store, QR code, Wi-Fi STA/SoftAP, mDNS/DNS, HTTP/WS server)\n");
+    test_mini_tcp_http_ws();
+    printf("PASS: Milestone 3 test suite (flash store, QR code, Wi-Fi STA/SoftAP, mDNS/DNS, HTTP/WS server, bare-metal mini_tcp)\n");
     return 0;
 }

@@ -21,7 +21,7 @@ FM-1 (B) running VizardFM automatically chooses its operating mode at power-on a
 ### Mode 3: Live Gig Hotspot (`SoftAP` Fallback)
 * **Best for:** Venues without Wi-Fi or first-time Wi-Fi setup.
 * **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 5 seconds.
-* **How to open BBS:** Join Wi-Fi network **`VizardFM`** and open `http://192.168.4.1` (or scan the QR code on FM-1 B's screen). Use the **Wi-Fi** panel inside BBS to save your studio router's 2.4 GHz SSID and password to flash.
+* **How to open BBS:** Hold `GLO` to scan the **Wi-Fi Join QR** (or join network **`VizardFM`**, password **`vizardfm`**), then open `http://192.168.4.1` (captive portal pops up automatically; press `SEL` on the `GLO` screen to toggle the QR between Wi-Fi Join and URL). Use the **Wi-Fi** panel inside BBS to save your studio router's 2.4 GHz SSID and password to flash.
 
 ### Wired USB-C to BBS (Zero Wireless Latency)
 * In Modes 2 or 3, plug FM-1 (B) into your computer via USB-C. It appears as **`VizardFM`** (USB MIDI + UAC1 Audio).

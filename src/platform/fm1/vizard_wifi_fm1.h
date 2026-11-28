@@ -1,0 +1,740 @@
+/*
+ * VizardFM Bare-Metal M-VAVE FM-1 Wi-Fi Driver (SoftAP + STA + DHCP + DNS/mDNS + HTTP/WS)
+ *
+ * Built on felucca-bsp's bare-metal RF/MAC headers (fm1_ble.h, fm1_wifi.h) and
+ * fm1-base's MPL-2.0 Wi-Fi protocol core (wifi_crypto, wifi_ap, wifi_ap_dhcp,
+ * wifi_sta, wifi_ip) + VizardFM's minimal zero-copy TCP/HTTP/WebSocket server (mini_tcp.c).
+ *
+ * Zero OS, zero JieLi binary blobs, runs cooperatively in the main loop with
+ * DMA buffers strictly pinned to .wifi_dma (< FM1_WIFI_DMA_TOP = 0x01C20000).
+ */
+#ifndef VIZARD_WIFI_FM1_H
+#define VIZARD_WIFI_FM1_H
+
+#include <string.h>
+#include "../../net/mini_tcp.h"
+#include "../../net/wifi_manager.h"
+
+/* Empty BLE IRQ stubs (fm1_ble.h declares them; BLE IRQs are never attached) */
+void ble_wl82_event_irq(void) {}
+void ble_wl82_rx_irq(void) {}
+
+#define VIZ_WIFI_TX_MAX    1536u
+#define VIZ_WIFI_RX_MAX    1536u
+#define VIZ_WA_PLAIN       8u      /* Unkeyed WCID for beacons, management, EAPOL */
+#define VIZ_WA_BEACON_MS   102u
+#define VIZ_WA_M1_DELAY_MS 20u
+#define VIZ_WA_HS_RETRY_MS 1000u
+#define VIZ_WA_HS_TRIES    4u
+#define VIZ_WA_STRAY_MS    1000u
+#define VIZ_WA_CH          6u
+#define VIZ_WA_IP          0xC0A80401u /* 192.168.4.1 */
+
+/* Wi-Fi frame DMA buffers pinned to .wifi_dma right at 0x01C08000 (< 0x01C20000) */
+static uint32_t g_wifi_txb[(FM1_WIFI_TX_HDR + VIZ_WIFI_TX_MAX + 16u) / 4u]
+    __attribute__((section(".wifi_dma"), aligned(4)));
+static uint32_t g_wifi_rxb[(VIZ_WIFI_RX_MAX + 16u) / 4u]
+    __attribute__((section(".wifi_dma"), aligned(4)));
+
+static struct {
+    bool                 radio_up;
+    bool                 mac_ready;
+    uint8_t              mac[6];
+
+    /* Requested / active mode */
+    hal_wifi_state_t     state;
+    bool                 ap_want;
+    bool                 ap_up;
+    bool                 sta_want;
+    bool                 sta_up;
+    int8_t               rssi;
+    uint32_t             ip;
+
+    /* Sliced PBKDF2 PMK job for SoftAP ("VizardFM" / "vizardfm") */
+    bool                 ap_pmk_ready;
+    bool                 ap_pmk_busy;
+    struct wc_pmk_job    ap_pmk_job;
+    uint8_t              ap_pmk[32];
+
+    /* SoftAP state */
+    struct wifi_ap       ap;
+    struct wifi_ap       hs[WIFI_AP_CLIENTS];
+    struct wifi_ap_dhcp  dhcp;
+    uint8_t              keyed[WIFI_AP_CLIENTS];
+    uint8_t              tries[WIFI_AP_CLIENTS];
+    uint32_t             t_due[WIFI_AP_CLIENTS];
+    uint32_t             t_beacon;
+    uint32_t             t_stray;
+
+    /* STA state */
+    struct wifi_sta      sta;
+    uint8_t              sta_ch;
+
+    /* IP + TCP/HTTP/WS server */
+    struct wifi_ip       wip;
+    mini_tcp_server_t    tcp;
+    bool                 net_want;
+    uint16_t             net_port;
+    bool                 net_captive;
+    net_server_cb_t      net_cb;
+} g_vw;
+
+static inline uint8_t *vw_frame(void) {
+    return (uint8_t *)g_wifi_txb + FM1_WIFI_TX_HDR;
+}
+
+static int64_t vw_now_us(void) {
+    return (int64_t)fm1_ms * 1000LL;
+}
+
+static void vw_rand(uint8_t *out, uint8_t n) {
+    for (uint8_t i = 0; i < n; i++) {
+        uint32_t r = fm1_ble_rng32() ^ (fm1_ticks() * 2654435761u) ^ ((uint32_t)i << 8);
+        out[i] = (uint8_t)(r ^ (r >> 16));
+    }
+}
+
+static void vw_init_mac(void) {
+    if (g_vw.mac_ready) return;
+    uint8_t vm[10];
+    int have_vm = g_flash_ok && (fl_read(0x0E9000u, vm, sizeof(vm)) == 0);
+    if (!wifi_sta_get_mac(have_vm ? vm : NULL, g_vw.mac)) {
+        /* Deterministic locally-administered MAC */
+        g_vw.mac[0] = 0x02u; g_vw.mac[1] = 0x56u; g_vw.mac[2] = 0x49u;
+        g_vw.mac[3] = 0x5Au; g_vw.mac[4] = 0x46u; g_vw.mac[5] = 0x4Du;
+    }
+    g_vw.mac_ready = true;
+}
+
+static bool vw_bring_radio_up(void) {
+    if (g_vw.radio_up) return true;
+    /* Standard AC79 board defaults; fm1_rf_cal_on=1 calibrates live on silicon */
+    static const uint8_t k_x106[2]  = { 0x0Bu, 0x0Bu };
+    static const uint8_t k_x107[7]  = { 1u, 7u, 4u, 7u, 11u, 1u, 7u };
+    static const uint8_t k_x108[20] = { 0 };
+    static const uint8_t k_x187[68] = { 0 };
+
+    silence_audio_dma();
+    fm1_wdt_feed();
+    fm1_rf_cal_on = 1u;
+    fm1_ble_rf_init(k_x106, k_x107, k_x108, k_x187);
+    fm1_wdt_feed();
+    fm1_wifi_up(fm1_wlc_hi, fm1_wlc_c, FM1_WLC_N);
+    fm1_wifi_fallback_sdk();
+    fm1_wdt_feed();
+    g_vw.radio_up = fm1_wifi_is_up() != 0;
+    return g_vw.radio_up;
+}
+
+/* ---- MAC key-table helpers (RT3070 wl30) ---- */
+static void vw_key_clear(uint32_t w) {
+    fm1_wifi_mac_wr(FM1_WIFI_WCID_ATTR(w), 0u);
+    fm1_wifi_mac_wr(FM1_WIFI_IVEIV(w), 0u);
+    fm1_wifi_mac_wr(FM1_WIFI_IVEIV(w) + 4u, 0u);
+    fm1_wifi_key_wr(FM1_WIFI_PKEY(w), NULL);
+    fm1_wifi_mac_wr(FM1_WIFI_WCID_ADDR(w), 0u);
+    fm1_wifi_mac_wr(FM1_WIFI_WCID_ADDR(w) + 4u, 0u);
+}
+
+static void vw_key_install(uint32_t w, const uint8_t mac[6], const uint8_t tk[16]) {
+    fm1_wifi_addr_wr(FM1_WIFI_WCID_ADDR(w), mac, 0u);
+    fm1_wifi_key_wr(FM1_WIFI_PKEY(w), tk);
+    fm1_wifi_mac_wr(FM1_WIFI_WCID_ATTR(w), (FM1_WIFI_CIPHER_CCMP << 1) | 1u);
+    fm1_wifi_mac_wr(FM1_WIFI_IVEIV(w), 0x20000001u);
+    fm1_wifi_mac_wr(FM1_WIFI_IVEIV(w) + 4u, 0u);
+}
+
+static void vw_group_install(void) {
+    uint32_t id = g_vw.ap.gtk_id & 3u;
+    fm1_wifi_key_wr(FM1_WIFI_SKEY(id), g_vw.ap.gtk);
+    fm1_wifi_mac_wr(FM1_WIFI_SKEY_MODE, FM1_WIFI_CIPHER_CCMP << (id * 4u));
+}
+
+static int vw_ap_slot_of(const uint8_t mac[6]) {
+    const struct wifi_ap_client *cl = wifi_ap_find_client(&g_vw.ap, mac);
+    return cl ? (int)(cl - g_vw.ap.clients) : -1;
+}
+
+/* Transmit frame currently in g_wifi_txb */
+static void vw_tx_raw(uint32_t len, uint32_t wcid, uint32_t ack, uint32_t rate) {
+    if (len == 0u || len > VIZ_WIFI_TX_MAX) return;
+    fm1_wifi_tx_prepare_rate(g_wifi_txb, len, wcid, ack, rate);
+    (void)fm1_wifi_tx(g_wifi_txb);
+}
+
+static void vw_send_frame(uint32_t len) {
+    uint8_t *f = vw_frame();
+    if (len == 0u || len > VIZ_WIFI_TX_MAX) return;
+
+    if (g_vw.ap_up) {
+        if (!(f[0] == 0x08u && (f[1] & 0x40u))) {
+            /* Plain: beacons, management, EAPOL */
+            vw_tx_raw(len, VIZ_WA_PLAIN, (f[4] & 1u) ? 0u : 1u, FM1_WIFI_RATE_CCK1);
+            return;
+        }
+        if (f[4] & 1u) {
+            /* Group/broadcast protected data: send unicast copy to each keyed client */
+            for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+                if (!g_vw.keyed[i]) continue;
+                memcpy(f + 4, g_vw.ap.clients[i].mac, 6u);
+                vw_tx_raw(len, i + 1u, 1u, FM1_WIFI_RATE_CCK1);
+            }
+            return;
+        }
+        int s = vw_ap_slot_of(f + 4);
+        if (s >= 0 && g_vw.keyed[s]) {
+            vw_tx_raw(len, (uint32_t)s + 1u, 1u, FM1_WIFI_RATE_CCK2);
+        }
+        return;
+    }
+
+    if (g_vw.sta_up) {
+        bool prot = (f[0] == 0x08u && (f[1] & 0x40u));
+        uint32_t wcid = prot ? 1u : VIZ_WA_PLAIN;
+        uint32_t rate = prot ? FM1_WIFI_RATE_CCK2 : FM1_WIFI_RATE_CCK1;
+        vw_tx_raw(len, wcid, 1u, rate);
+    }
+}
+
+/* ---- mini_tcp TX callback (wraps TCP segment into IPv4 + 802.11 and sends via DMA) ---- */
+static bool vw_tcp_tx_cb(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
+                         const uint8_t *tcp_seg, uint32_t tcp_len) {
+    (void)ctx;
+    uint32_t flen = wifi_ip_send_tcp(&g_vw.wip, dst_ip, dst_mac, tcp_seg, tcp_len, vw_frame());
+    if (flen == 0u) return false;
+    vw_send_frame(flen);
+    return true;
+}
+
+/* ---- wifi_ip RX callbacks: TCP port 80, Captive Portal DNS (53), mDNS (5353), DHCP (67) ---- */
+static void vw_on_tcp_rx(void *ctx, int64_t now_us, uint32_t src_ip, const uint8_t src_mac[6],
+                         const uint8_t *tcp, uint32_t tcp_len) {
+    (void)ctx; (void)now_us;
+    if (g_vw.tcp.running) {
+        mini_tcp_rx(&g_vw.tcp, src_ip, src_mac, tcp, tcp_len, fm1_ms);
+    }
+}
+
+static void vw_on_udp_rx(void *ctx, int64_t now_us, uint32_t src_ip, uint16_t src_port,
+                         uint32_t dst_ip, uint16_t dst_port, const uint8_t *p, uint32_t n) {
+    (void)ctx; (void)now_us; (void)dst_ip;
+    uint8_t ip4[4] = {
+        (uint8_t)(g_vw.wip.ip >> 24), (uint8_t)(g_vw.wip.ip >> 16),
+        (uint8_t)(g_vw.wip.ip >> 8),  (uint8_t)(g_vw.wip.ip)
+    };
+    if (dst_port == 53u && g_vw.ap_up && n >= 17u) {
+        /* Captive Portal DNS: resolve any queried domain to 192.168.4.1 */
+        uint8_t rep[256];
+        size_t rlen = dns_build_captive_reply(p, n, ip4, rep, sizeof(rep));
+        if (rlen > 0u) {
+            uint32_t flen = wifi_ip_send_udp(&g_vw.wip, 53u, src_ip, src_port, rep, (uint32_t)rlen, vw_frame());
+            if (flen > 0u) vw_send_frame(flen);
+        }
+    } else if (dst_port == 5353u && n >= 12u && (p[2] & 0x80u) == 0u) {
+        /* mDNS query for vizardfm.local -> answer with our IPv4 A record */
+        uint8_t rep[128];
+        size_t rlen = mdns_build_a_response(FM1_VIZ_MDNS_HOSTNAME, ip4, rep, sizeof(rep));
+        if (rlen > 0u) {
+            uint32_t flen = wifi_ip_send_udp(&g_vw.wip, 5353u, 0xE00000FBu, 5353u, rep, (uint32_t)rlen, vw_frame());
+            if (flen > 0u) vw_send_frame(flen);
+        }
+    }
+}
+
+static uint32_t vw_ap_dhcp_srv(struct wifi_ip *wip, const uint8_t *src_mac,
+                               const uint8_t *msg, uint32_t n, uint8_t *tx_buf) {
+    (void)src_mac;
+    uint8_t rep[WIFI_AP_DHCP_MSG_MAX];
+    uint32_t rl = wifi_ap_dhcp_reply(&g_vw.dhcp, msg, n, rep);
+    if (!rl) return 0u;
+    uint32_t yi = ((uint32_t)rep[16] << 24) | ((uint32_t)rep[17] << 16) |
+                  ((uint32_t)rep[18] << 8)  | (uint32_t)rep[19];
+    if (yi) {
+        wifi_ip_arp_learn(wip, yi, rep + 28);
+    }
+    return wifi_ip_reply_udp(wip, rep + 28, 0xFFFFFFFFu,
+                             WIFI_IP_DHCP_PORT_SERVER, WIFI_IP_DHCP_PORT_CLIENT,
+                             rep, rl, tx_buf);
+}
+
+static void vw_attach_ip_services(void) {
+    g_vw.wip.protect = 1u;
+    g_vw.wip.udp_rx  = vw_on_udp_rx;
+    g_vw.wip.tcp_rx  = vw_on_tcp_rx;
+    g_vw.wip.ctx     = NULL;
+    wifi_ip_bind(&g_vw.wip, 53u);
+    wifi_ip_bind(&g_vw.wip, 5353u);
+    if (g_vw.net_want) {
+        mini_tcp_init(&g_vw.tcp, g_vw.net_port ? g_vw.net_port : 80u,
+                      g_vw.wip.ip, g_vw.net_captive, &g_vw.net_cb, vw_tcp_tx_cb, NULL);
+    }
+}
+
+/* ---- SoftAP lifecycle & 802.11 RX/handshake ---- */
+static void vw_ap_client_drop(uint32_t i) {
+    g_vw.keyed[i] = 0u;
+    g_vw.t_due[i] = 0u;
+    g_vw.tries[i] = 0u;
+    vw_key_clear(i + 1u);
+}
+
+static void vw_ap_deauth(const uint8_t mac[6], uint16_t reason) {
+    uint32_t len = wifi_ap_build_deauth(&g_vw.ap, mac, reason, vw_frame());
+    vw_tx_raw(len, VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+}
+
+static void vw_ap_send_eapol(uint32_t i, const uint8_t *eapol, uint32_t n) {
+    uint32_t len = wifi_ap_encap_eapol(&g_vw.ap, g_vw.ap.clients[i].mac, eapol, n, vw_frame());
+    vw_send_frame(len);
+}
+
+static void vw_ap_start_hs(uint32_t i, const uint8_t mac[6]) {
+    if (g_vw.keyed[i]) vw_ap_client_drop(i);
+    g_vw.hs[i] = g_vw.ap;
+    wifi_ap_start_client(&g_vw.hs[i], mac);
+    g_vw.tries[i] = 0u;
+    g_vw.t_due[i] = fm1_ms + VIZ_WA_M1_DELAY_MS;
+    if (!g_vw.t_due[i]) g_vw.t_due[i] = 1u;
+}
+
+static void vw_ap_hs_step(uint32_t i, uint32_t now) {
+    if (!g_vw.t_due[i] || (int32_t)(now - g_vw.t_due[i]) < 0) return;
+    if (g_vw.keyed[i] || g_vw.ap.clients[i].state != WIFI_AP_CL_ASSOC) {
+        g_vw.t_due[i] = 0u;
+        return;
+    }
+    if (++g_vw.tries[i] > VIZ_WA_HS_TRIES) {
+        vw_ap_deauth(g_vw.ap.clients[i].mac, 15u);
+        memset(&g_vw.ap.clients[i], 0, sizeof(g_vw.ap.clients[i]));
+        vw_ap_client_drop(i);
+        return;
+    }
+    uint8_t eb[WIFI_AP_FRAME_MAX];
+    struct wifi_ap *h = &g_vw.hs[i];
+    uint32_t elen = (h->state == WIFI_AP_STATE_WAIT_M4 || h->state == WIFI_AP_STATE_PTK)
+                        ? wifi_ap_build_m3(h, eb)
+                        : wifi_ap_build_m1(h, eb);
+    vw_ap_send_eapol(i, eb, elen);
+    g_vw.t_due[i] = now + VIZ_WA_HS_RETRY_MS;
+}
+
+static void vw_ap_on_eapol(uint32_t i, const uint8_t *pkt, uint32_t n) {
+    uint8_t eb[WIFI_AP_FRAME_MAX];
+    struct wifi_ap *h = &g_vw.hs[i];
+    if (h->state == WIFI_AP_STATE_WAIT_M2) {
+        if (wifi_ap_rx_m2(h, pkt, n) != 0) return;
+        vw_ap_send_eapol(i, eb, wifi_ap_build_m3(h, eb));
+        g_vw.tries[i] = 1u;
+        g_vw.t_due[i] = fm1_ms + VIZ_WA_HS_RETRY_MS;
+    } else if (h->state == WIFI_AP_STATE_WAIT_M4) {
+        if (wifi_ap_rx_m4(h, pkt, n) != 0) return;
+        vw_key_install(i + 1u, g_vw.ap.clients[i].mac, h->ptk.tk);
+        g_vw.keyed[i] = 1u;
+        g_vw.t_due[i] = 0u;
+    }
+}
+
+static void vw_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_us) {
+    if (len < 24u) return;
+    /* Management frames */
+    if ((f[0] & 0x0Cu) == 0u) {
+        uint8_t sub = f[0] & 0xFCu;
+        if (sub == 0x80u || sub == 0x50u) return; /* Ignore neighbor beacons/probe resp */
+        int s = vw_ap_slot_of(f + 10);
+        if (s >= 0 && g_vw.keyed[s] && (sub == 0xB0u || sub == 0x00u)) {
+            vw_ap_client_drop((uint32_t)s);
+        }
+        uint32_t tx_len = 0u;
+        int r = wifi_ap_rx_mgmt(&g_vw.ap, f, len, (uint64_t)now_us, vw_frame(), &tx_len);
+        if (sub == 0xA0u || sub == 0xC0u) {
+            if (s >= 0) vw_ap_client_drop((uint32_t)s);
+            return;
+        }
+        if (r != 1 || tx_len == 0u) return;
+        uint8_t *txf = vw_frame();
+        bool assoc_ok = (sub == 0x00u && txf[0] == 0x10u && txf[26] == 0u && txf[27] == 0u);
+        vw_send_frame(tx_len);
+        if (assoc_ok) {
+            s = vw_ap_slot_of(f + 10);
+            if (s >= 0) vw_ap_start_hs((uint32_t)s, f + 10);
+        }
+        return;
+    }
+
+    /* Data frames from associated station to AP */
+    if ((f[0] & 0x0Cu) != 0x08u || (f[1] & 0x03u) != 0x01u ||
+        memcmp(f + 4, g_vw.ap.mac, 6u) != 0) {
+        return;
+    }
+    uint32_t hl = (f[0] & 0x80u) ? 26u : 24u;
+    int s = vw_ap_slot_of(f + 10);
+    if (s >= 0) g_vw.rssi = rssi;
+
+    uint32_t el = 0u;
+    const uint8_t *e = wifi_ap_unwrap_eapol(&g_vw.ap, f, len, &el);
+    if (e) {
+        if (s >= 0) vw_ap_on_eapol((uint32_t)s, e, el);
+        return;
+    }
+    if (s < 0) {
+        if ((fm1_ms - g_vw.t_stray) >= VIZ_WA_STRAY_MS && !(f[10] & 1u)) {
+            g_vw.t_stray = fm1_ms;
+            vw_ap_deauth(f + 10, 7u);
+        }
+        return;
+    }
+    if (!g_vw.keyed[s] || len < hl + 8u) return;
+
+    /* Accept frames addressed to AP MAC or broadcast/multicast */
+    if (memcmp(f + 16, g_vw.ap.mac, 6u) != 0 && !(f[16] & 1u)) {
+        return;
+    }
+    if (!wifi_ip_early_filter(&g_vw.wip, f, len)) return;
+
+    uint32_t tx_len = 0u;
+    if (wifi_ip_rx_frame(&g_vw.wip, f, len, now_us, vw_frame(), &tx_len) == 1 && tx_len > 0u) {
+        vw_send_frame(tx_len);
+    }
+}
+
+static void vw_ap_bring_up(void) {
+    static const uint8_t k_srv_ip[4] = { 192u, 168u, 4u, 1u };
+    vw_init_mac();
+    wifi_sta_set_mac_regs(g_vw.mac, g_vw.mac, VIZ_WA_CH);
+    wifi_sta_clear_hw_keys();
+    for (uint32_t i = 1u; i <= WIFI_AP_CLIENTS; i++) vw_key_clear(i);
+    vw_key_clear(VIZ_WA_PLAIN);
+
+    wifi_ap_init(&g_vw.ap, g_vw.mac, g_vw.ap_pmk, vw_rand);
+    wifi_ap_set_net(&g_vw.ap, (const uint8_t *)FM1_VIZ_SOFTAP_SSID,
+                    (uint32_t)strlen(FM1_VIZ_SOFTAP_SSID), VIZ_WA_CH);
+    vw_group_install();
+    wifi_ap_dhcp_init(&g_vw.dhcp, k_srv_ip);
+    memset(g_vw.keyed, 0, sizeof(g_vw.keyed));
+    memset(g_vw.tries, 0, sizeof(g_vw.tries));
+    memset(g_vw.t_due, 0, sizeof(g_vw.t_due));
+
+    wifi_ip_ap_init(&g_vw.wip, g_vw.mac, VIZ_WA_IP, vw_rand);
+    g_vw.wip.udp_srv = vw_ap_dhcp_srv;
+    g_vw.ip = VIZ_WA_IP;
+    vw_attach_ip_services();
+
+    g_vw.t_beacon = fm1_ms;
+    g_vw.ap_up = true;
+    g_vw.state = HAL_WIFI_SOFTAP_ACTIVE;
+}
+
+static void vw_ap_teardown(void) {
+    if (g_vw.ap_up) {
+        for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+            if (g_vw.ap.clients[i].state != WIFI_AP_CL_NONE) {
+                vw_key_clear(i + 1u);
+                vw_ap_deauth(g_vw.ap.clients[i].mac, 3u);
+            }
+        }
+        memset(g_vw.keyed, 0, sizeof(g_vw.keyed));
+        wifi_sta_clear_hw_keys();
+        g_vw.ap_up = false;
+    }
+    mini_tcp_stop(&g_vw.tcp);
+}
+
+/* ---- STA connect helper (scans 13 channels, WPA2-PSK join + DHCP within timeout) ---- */
+static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *want_ssid,
+                                 uint32_t want_len, uint8_t bssid_out[6], uint8_t *ch_out) {
+    if (len < 36u || (f[0] & 0xFCu) != 0x80u) return false;
+    uint32_t pos = 36u;
+    bool ssid_ok = false, rsn_ok = false;
+    uint8_t ds_ch = 0u;
+    while (pos + 2u <= len) {
+        uint8_t tag = f[pos], tlen = f[pos + 1u];
+        pos += 2u;
+        if (pos + tlen > len) break;
+        if (tag == 0u && tlen == want_len && memcmp(f + pos, want_ssid, want_len) == 0) {
+            ssid_ok = true;
+        } else if (tag == 3u && tlen == 1u) {
+            ds_ch = f[pos];
+        } else if (tag == 48u && tlen >= 10u) {
+            rsn_ok = true;
+        }
+        pos += tlen;
+    }
+    if (ssid_ok && rsn_ok) {
+        memcpy(bssid_out, f + 16, 6u);
+        *ch_out = ds_ch;
+        return true;
+    }
+    return false;
+}
+
+static void vw_sta_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_us) {
+    if (len < 24u) return;
+    if ((f[0] & 0x0Cu) != 0x08u || (f[1] & 0x03u) != 0x02u) return;
+    if (memcmp(f + 10, g_vw.sta.bssid, 6u) != 0) return;
+    g_vw.rssi = rssi;
+    if (!wifi_ip_early_filter(&g_vw.wip, f, len)) return;
+    uint32_t tx_len = 0u;
+    if (wifi_ip_rx_frame(&g_vw.wip, f, len, now_us, vw_frame(), &tx_len) == 1 && tx_len > 0u) {
+        vw_send_frame(tx_len);
+    }
+}
+
+static void vw_drain_rx(uint32_t max_frames) {
+    for (uint32_t i = 0; i < max_frames; i++) {
+        int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
+        if (n <= 0) break;
+        const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
+        uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
+        if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
+            int8_t rssi = (int8_t)fm1_wifi_rx_rssi(fr);
+            if (g_vw.ap_up)       vw_ap_rx(fr + FM1_WIFI_RXWI, mpdu, rssi, vw_now_us());
+            else if (g_vw.sta_up) vw_sta_rx(fr + FM1_WIFI_RXWI, mpdu, rssi, vw_now_us());
+        }
+    }
+}
+
+/* Main-loop cooperative Wi-Fi poll (called continuously between display frames) */
+static void vizard_wifi_poll(void) {
+    uint32_t now = fm1_ms;
+
+    /* Deferred radio start: let boot guard clear (t > 2s) and boot splash play first */
+    if ((g_vw.ap_want || g_vw.sta_want) && !g_vw.radio_up) {
+        if (!g_boots_ok) return;
+        if (!vw_bring_radio_up()) return;
+    }
+
+    /* SoftAP non-blocking PMK derivation + bring-up */
+    if (g_vw.ap_want && !g_vw.ap_up && g_vw.radio_up) {
+        if (!g_vw.ap_pmk_ready) {
+            if (!g_vw.ap_pmk_busy) {
+                wc_pmk_begin(&g_vw.ap_pmk_job, FM1_VIZ_SOFTAP_PASS,
+                             (const uint8_t *)FM1_VIZ_SOFTAP_SSID,
+                             (uint32_t)strlen(FM1_VIZ_SOFTAP_SSID));
+                g_vw.ap_pmk_busy = true;
+            }
+            if (wc_pmk_step(&g_vw.ap_pmk_job, 256u, g_vw.ap_pmk)) {
+                g_vw.ap_pmk_busy = false;
+                g_vw.ap_pmk_ready = true;
+            }
+            return;
+        }
+        vw_ap_bring_up();
+    }
+
+    if (g_vw.ap_up) {
+        vw_drain_rx(16u);
+        /* 102 ms SoftAP Beacon */
+        if ((now - g_vw.t_beacon) >= VIZ_WA_BEACON_MS) {
+            g_vw.t_beacon = now;
+            uint32_t blen = wifi_ap_build_beacon(&g_vw.ap, (uint64_t)vw_now_us(), vw_frame());
+            vw_tx_raw(blen, VIZ_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
+        }
+        /* WPA2 4-way handshake timers */
+        for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+            vw_ap_hs_step(i, now);
+        }
+        mini_tcp_poll(&g_vw.tcp, now);
+    } else if (g_vw.sta_up) {
+        vw_drain_rx(16u);
+        uint32_t tx_len = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
+        if (tx_len > 0u) vw_send_frame(tx_len);
+        mini_tcp_poll(&g_vw.tcp, now);
+    }
+}
+
+/* ================= Vizard HAL Wi-Fi & Net Server Hooks ================= */
+
+bool hal_wifi_power_off(void) {
+    vw_ap_teardown();
+    if (g_vw.sta_up) {
+        uint32_t dlen = wifi_sta_build_deauth(&g_vw.sta, vw_frame());
+        vw_tx_raw(dlen, VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+        wifi_sta_clear_hw_keys();
+        g_vw.sta_up = false;
+    }
+    g_vw.ap_want = false;
+    g_vw.sta_want = false;
+    g_vw.ip = 0u;
+    g_vw.state = HAL_WIFI_OFF;
+    return true;
+}
+
+bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
+    (void)ssid; (void)ip_addr;
+    hal_wifi_power_off();
+    g_vw.ap_want = true;
+    g_vw.ip = VIZ_WA_IP;
+    g_vw.state = HAL_WIFI_SOFTAP_ACTIVE;
+    /* Radio + PMK will finish bringing up cleanly in vizard_wifi_poll() */
+    return true;
+}
+
+bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms) {
+    if (!ssid || ssid[0] == '\0') return false;
+    hal_wifi_power_off();
+    g_vw.state = HAL_WIFI_STA_CONNECTING;
+
+    if (!vw_bring_radio_up()) {
+        g_vw.state = HAL_WIFI_OFF;
+        return false;
+    }
+    vw_init_mac();
+
+    uint32_t deadline = fm1_ms + (timeout_ms ? timeout_ms : 5000u);
+    uint32_t slen = (uint32_t)strlen(ssid);
+
+    /* 1. Compute PMK (feeding WDT every slice) */
+    uint8_t pmk[32];
+    struct wc_pmk_job job;
+    wc_pmk_begin(&job, pass ? pass : "", (const uint8_t *)ssid, slen);
+    while (!wc_pmk_step(&job, 256u, pmk)) {
+        fm1_wdt_feed();
+        if ((int32_t)(fm1_ms - deadline) >= 0) { g_vw.state = HAL_WIFI_OFF; return false; }
+    }
+
+    /* 2. Scan channels 1..13 for matching WPA2-PSK AP */
+    uint8_t bssid[6] = {0};
+    uint8_t found_ch = 0u;
+    bool found = false;
+    fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_ALL);
+    for (uint8_t ch = 1u; ch <= 13u && !found; ch++) {
+        fm1_wifi_set_channel(ch);
+        uint32_t ch_end = fm1_ms + 130u;
+        while ((int32_t)(fm1_ms - ch_end) < 0 && !found) {
+            fm1_wdt_feed();
+            int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
+            if (n > 0) {
+                const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
+                uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
+                if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
+                    uint8_t ds_ch = 0u;
+                    if (vw_parse_beacon_ssid(fr + FM1_WIFI_RXWI, mpdu, ssid, slen, bssid, &ds_ch)) {
+                        found_ch = (ds_ch >= 1u && ds_ch <= 13u) ? ds_ch : ch;
+                        found = true;
+                    }
+                }
+            }
+            if ((int32_t)(fm1_ms - deadline) >= 0) break;
+        }
+        if ((int32_t)(fm1_ms - deadline) >= 0) break;
+    }
+    if (!found) {
+        g_vw.state = HAL_WIFI_OFF;
+        return false;
+    }
+
+    /* 3. Auth -> Assoc -> 4-way handshake */
+    wifi_sta_clear_hw_keys();
+    wifi_sta_set_mac_regs(g_vw.mac, bssid, found_ch);
+    wifi_sta_init(&g_vw.sta, g_vw.mac, vw_rand);
+    wifi_sta_set_pmk(&g_vw.sta, pmk, (const uint8_t *)ssid, slen);
+    wifi_sta_set_ap(&g_vw.sta, bssid);
+
+    uint32_t last_send = 0u;
+    while (g_vw.sta.state != WIFI_STA_STATE_CONNECTED && (int32_t)(fm1_ms - deadline) < 0) {
+        fm1_wdt_feed();
+        if (last_send == 0u || (fm1_ms - last_send) >= 350u) {
+            if (g_vw.sta.state == WIFI_STA_STATE_IDLE || g_vw.sta.state == WIFI_STA_STATE_AUTH) {
+                g_vw.sta.state = WIFI_STA_STATE_AUTH;
+                vw_tx_raw(wifi_sta_build_auth(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                last_send = fm1_ms;
+            } else if (g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
+                vw_tx_raw(wifi_sta_build_assoc_req(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                last_send = fm1_ms;
+            }
+        }
+        int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
+        if (n > 0) {
+            const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
+            uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
+            if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
+                const uint8_t *f = fr + FM1_WIFI_RXWI;
+                uint32_t tx_len = 0u;
+                int rc = wifi_sta_rx_frame(&g_vw.sta, f, mpdu, vw_frame(), &tx_len);
+                if (rc == 1 && tx_len > 0u) {
+                    vw_tx_raw(tx_len, VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                    last_send = fm1_ms;
+                } else if (rc == 0 && g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
+                    vw_tx_raw(wifi_sta_build_assoc_req(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                    last_send = fm1_ms;
+                }
+            }
+        }
+    }
+    if (g_vw.sta.state != WIFI_STA_STATE_CONNECTED) {
+        wifi_sta_clear_hw_keys();
+        g_vw.state = HAL_WIFI_OFF;
+        return false;
+    }
+
+    /* 4. Install HW CCMP keys + acquire IP via DHCP */
+    wifi_sta_install_hw_keys(&g_vw.sta);
+    fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_STA);
+    fm1_delay_ms(200);
+
+    wifi_ip_init(&g_vw.wip, g_vw.mac, bssid, vw_rand);
+    g_vw.wip.protect = 1u;
+    g_vw.sta_up = true;
+    g_vw.sta_ch = found_ch;
+    uint32_t dlen = wifi_ip_dhcp_start(&g_vw.wip, vw_frame());
+    if (dlen > 0u) vw_send_frame(dlen);
+    g_vw.wip.dhcp_t0 = vw_now_us();
+
+    while (g_vw.wip.dhcp_state != WIFI_IP_DHCP_BOUND && (int32_t)(fm1_ms - deadline) < 0) {
+        fm1_wdt_feed();
+        vw_drain_rx(8u);
+        uint32_t plen = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
+        if (plen > 0u) vw_send_frame(plen);
+    }
+
+    if (g_vw.wip.dhcp_state != WIFI_IP_DHCP_BOUND || g_vw.wip.ip == 0u) {
+        hal_wifi_power_off();
+        return false;
+    }
+
+    g_vw.ip = g_vw.wip.ip;
+    g_vw.sta_want = true;
+    g_vw.state = HAL_WIFI_STA_CONNECTED;
+    vw_attach_ip_services();
+    return true;
+}
+
+hal_wifi_state_t hal_wifi_get_state(void) { return g_vw.state; }
+
+bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return false;
+    uint32_t ip = g_vw.ip ? g_vw.ip : VIZ_WA_IP;
+    snprintf(buf, buf_len, "%u.%u.%u.%u",
+             (unsigned)((ip >> 24) & 0xFFu), (unsigned)((ip >> 16) & 0xFFu),
+             (unsigned)((ip >> 8) & 0xFFu),  (unsigned)(ip & 0xFFu));
+    return true;
+}
+
+int8_t hal_wifi_get_rssi(void) { return g_vw.rssi; }
+
+/* ---- http_ws_server.c bare-metal hooks ---- */
+bool fm1_wifi_net_start(uint16_t port, bool captive_portal, const net_server_cb_t *cb) {
+    g_vw.net_want = true;
+    g_vw.net_port = port ? port : 80u;
+    g_vw.net_captive = captive_portal;
+    if (cb) g_vw.net_cb = *cb;
+    uint32_t ip = g_vw.ip ? g_vw.ip : VIZ_WA_IP;
+    mini_tcp_init(&g_vw.tcp, g_vw.net_port, ip, captive_portal, cb, vw_tcp_tx_cb, NULL);
+    return true;
+}
+
+void fm1_wifi_net_stop(void) {
+    g_vw.net_want = false;
+    mini_tcp_stop(&g_vw.tcp);
+}
+
+void fm1_wifi_net_poll(void) {
+    vizard_wifi_poll();
+}
+
+bool fm1_wifi_net_broadcast_ctrl(const viz_ctrl_pkt_t *evt) {
+    if (!g_vw.ap_up && !g_vw.sta_up) return false;
+    return mini_tcp_broadcast_ctrl(&g_vw.tcp, evt, fm1_ms);
+}
+
+#endif /* VIZARD_WIFI_FM1_H */

@@ -65,9 +65,18 @@ static uint32_t g_flash_jedec;
 #include "fm1_lcd.h"
 #include "fm1_audio.h"
 #include "fm1_flash.h"
+#include "fm1_ble.h"
+#include "fm1_wifi.h"
 #include "libc.c"
 #include "usb.c"
 #include "ota.c"
+#define FM1B_WIFI_AP 1
+#include "wifi/fm1_wifi_wlc.h"
+#include "wifi/wifi_crypto.c"
+#include "wifi/wifi_sta.c"
+#include "wifi/wifi_ap.c"
+#include "wifi/wifi_ap_dhcp.c"
+#include "wifi/wifi_ip.c"
 
 #include "../../hal/hal.h"
 #include "../../app/fm1_viz_app.h"
@@ -103,7 +112,6 @@ static hal_usb_midi_rx_cb_t  g_host_midi_cb  = NULL;
 static void                 *g_host_ctx      = NULL;
 static bool                  g_usb_dev_on    = false;
 static bool                  g_usb_host_on   = false;
-static hal_wifi_state_t      g_wifi_state    = HAL_WIFI_OFF;
 
 /* ALNK0 double-buffered DMA audio ring (CS4344 headphone pass-through) */
 #define VIZ_AUDIO_HALF_WORDS (HALF_FRAMES * FM1_AUDIO_CHANNELS)
@@ -580,24 +588,8 @@ void hal_audio_dac_deinit(void) {
     g_dac_r = g_dac_w;
 }
 
-/* Bare-metal Wi-Fi HAL (full TCP/IP lwIP stack attaches via AC79 SDK / fm1-base) */
-bool hal_wifi_power_off(void) { g_wifi_state = HAL_WIFI_OFF; return true; }
-bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms) {
-    (void)ssid; (void)pass; (void)timeout_ms;
-    return false;
-}
-bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
-    (void)ssid; (void)ip_addr;
-    g_wifi_state = HAL_WIFI_SOFTAP_ACTIVE;
-    return true;
-}
-hal_wifi_state_t hal_wifi_get_state(void) { return g_wifi_state; }
-bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
-    if (!buf || !buf_len) return false;
-    snprintf(buf, buf_len, "%s", FM1_VIZ_SOFTAP_IP);
-    return true;
-}
-int8_t hal_wifi_get_rssi(void) { return 0; }
+/* Bare-metal FM-1 Wi-Fi (SoftAP + STA + DHCP + Captive DNS/mDNS + mini_tcp HTTP/WS) */
+#include "vizard_wifi_fm1.h"
 
 /* Drain USB-MIDI CIN packets from ISR ring, keep usb.c RX queues drained so EP1 OUT
  * never NAK-stalls the host, and feed captured UAC OUT PCM into local fixed-point FFT. */
@@ -705,6 +697,7 @@ static void vizard_baremetal_main(void) {
             fm1_enter_uboot();
         }
         drain_usb_inputs(&g_vizard_app);
+        vizard_wifi_poll();
         if (usb.ota_req) {
             usb.ota_req = 0;
             if (g_flash_ok) ota_session();
@@ -721,6 +714,7 @@ static void vizard_baremetal_main(void) {
             last_frame_ms = now;
             fm1_viz_app_step(&g_vizard_app, now);
             drain_usb_inputs(&g_vizard_app);
+            vizard_wifi_poll();
         }
     }
 }

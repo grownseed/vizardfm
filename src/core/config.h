@@ -12,6 +12,7 @@
 #define FM1_VIZ_PRODUCT_STRING  "VizardFM"
 #define FM1_VIZ_MDNS_HOSTNAME   "vizardfm"
 #define FM1_VIZ_SOFTAP_SSID     "VizardFM"
+#define FM1_VIZ_SOFTAP_PASS     "vizardfm"
 #define FM1_VIZ_SOFTAP_IP       "192.168.4.1"
 #define FM1_VIZ_HTTP_PORT       80
 

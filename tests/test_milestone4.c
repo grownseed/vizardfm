@@ -112,9 +112,13 @@ static void test_standalone_usb_host_boot_and_mode_switching(void) {
     assert(hs->usb_device_active == true);
     assert(app.net_srv.running == true);
 
-    /* Open GLO screen and verify QR code renders cleanly onto 240x240 framebuffer */
+    /* Open GLO screen in SoftAP: default QR encodes WIFI:T:WPA;S:VizardFM;P:vizardfm;; (V3 = 29x29),
+     * and toggling glo_qr_url_mode switches to http://192.168.4.1 (V2 = 25x25) */
     app.ui.screen = UI_SCREEN_GLO_SYSTEM;
     fm1_viz_app_step(&app, hs->sim_time_ms + 16);
+    assert(app.qr_cache.size == 29);
+    app.ui.glo_qr_url_mode = true;
+    fm1_viz_app_step(&app, hs->sim_time_ms + 32);
     assert(app.qr_cache.size == 25);
 
     /* Scenario C: Save Wi-Fi creds & switch sequentially to Mode 2 (STA) */

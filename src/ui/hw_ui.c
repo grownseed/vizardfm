@@ -407,12 +407,16 @@ void hw_ui_process_input(hw_ui_t *ui,
     }
 
     if (in->encoder_delta[ENC_SELECT] != 0 || (pressed & (1u << BTN_TEMPO_AUX))) {
-        int delta = in->encoder_delta[ENC_SELECT] ? in->encoder_delta[ENC_SELECT] : 1;
-        int next = ((int)ui->knob_page + delta) & 1;
-        ui->knob_page = (uint8_t)next;
-        char sub[24];
-        snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);
-        hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
+        if (ui->screen == UI_SCREEN_GLO_SYSTEM && ui->active_mode == FM1_MODE_WIFI_SOFTAP) {
+            ui->glo_qr_url_mode = !ui->glo_qr_url_mode;
+        } else {
+            int delta = in->encoder_delta[ENC_SELECT] ? in->encoder_delta[ENC_SELECT] : 1;
+            int next = ((int)ui->knob_page + delta) & 1;
+            ui->knob_page = (uint8_t)next;
+            char sub[24];
+            snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);
+            hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
+        }
     }
 
     /* ---- KNOB 1-4 (Normal = Scene params[0..7], Shift EDIT held = Global settings) ---- */
@@ -652,13 +656,30 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         (ui->active_mode == FM1_MODE_WIFI_STA)            ? "MODE 2: WIFI STA" :
                                                             "MODE 3: SOFTAP";
     gfx_draw_text(fb, 10, 30, mode_str, acc, 1);
-    gfx_draw_text(fb, 10, 42, ui->status_net, fg, 1);
-    gfx_draw_text(fb, 10, 54, ui->status_url, dim, 1);
 
-    /* QR Code area (centered 116x116 white card for scannable LAN/AP URL) */
+    char qr_payload[64];
+    if (ui->active_mode == FM1_MODE_WIFI_SOFTAP) {
+        char ap_line[36];
+        snprintf(ap_line, sizeof(ap_line), "AP:%s PW:%s", FM1_VIZ_SOFTAP_SSID, FM1_VIZ_SOFTAP_PASS);
+        gfx_draw_text(fb, 10, 42, ap_line, fg, 1);
+        if (!ui->glo_qr_url_mode) {
+            gfx_draw_text(fb, 10, 54, "QR: JOIN WIFI (SEL:URL)", dim, 1);
+            snprintf(qr_payload, sizeof(qr_payload), "WIFI:T:WPA;S:%s;P:%s;;",
+                     FM1_VIZ_SOFTAP_SSID, FM1_VIZ_SOFTAP_PASS);
+        } else {
+            gfx_draw_text(fb, 10, 54, ui->status_url, dim, 1);
+            snprintf(qr_payload, sizeof(qr_payload), "%s", ui->status_url);
+        }
+    } else {
+        gfx_draw_text(fb, 10, 42, ui->status_net, fg, 1);
+        gfx_draw_text(fb, 10, 54, ui->status_url, dim, 1);
+        snprintf(qr_payload, sizeof(qr_payload), "%s", ui->status_url);
+    }
+
+    /* QR Code area (centered 116x116 white card for Wi-Fi join or LAN/AP URL) */
     if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE && ui->cb.on_draw_qr) {
         gfx_fill_rect(fb, 60, 68, 120, 120, rgb565(255, 255, 255));
-        ui->cb.on_draw_qr(fb, 64, 72, 112, ui->status_url, ui->cb.ctx);
+        ui->cb.on_draw_qr(fb, 64, 72, 112, qr_payload, ui->cb.ctx);
     } else {
         gfx_draw_rect(fb, 28, 76, 184, 100, dim);
         gfx_draw_text(fb, 46, 104, "DIRECT FM-1 A LINK", fg, 1);
@@ -670,7 +691,9 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     snprintf(footer, sizeof(footer), "SYNC:%uMS  BR:%u%%", gcfg->sync_delay_ms,
              (unsigned)(gcfg->tft_brightness * 100u / 255u));
     gfx_draw_text(fb, 10, 198, footer, dim, 1);
-    gfx_draw_text(fb, 10, 214, "OCT-/+:MODE  HOME:EXIT", acc, 1);
+    gfx_draw_text(fb, 10, 214,
+                  (ui->active_mode == FM1_MODE_WIFI_SOFTAP) ? "OCT:MODE SEL:QR HOME:EX" : "OCT-/+:MODE  HOME:EXIT",
+                  acc, 1);
 }
 
 void hw_ui_render_overlay(const hw_ui_t *ui,

@@ -34,6 +34,16 @@ SECTIONS
     } > RAMTEXT AT > XIP
     _rt_load = LOADADDR(.ram_text);
 
+    /* Wi-Fi frame DMA buffers MUST sit below FM1_WIFI_DMA_TOP (0x01C20000).
+     * Placing .wifi_dma first in RAM pins them at 0x01C08000..0x01C09000. */
+    .wifi_dma (NOLOAD) : {
+        . = ALIGN(4);
+        _wifi_dma_start = .;
+        KEEP(*(.wifi_dma*))
+        . = ALIGN(4);
+        _wifi_dma_end = .;
+    } > RAM
+
     .data : {
         . = ALIGN(4);
         _data_start = .;

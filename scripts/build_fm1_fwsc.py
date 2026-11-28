@@ -53,6 +53,7 @@ VIZARD_C_SRCS = [
     "src/usb/usb_host_fm1.c",
     "src/net/wifi_manager.c",
     "src/net/http_ws_server.c",
+    "src/net/mini_tcp.c",
     "src/app/fm1_viz_app.c",
     "src/platform/fm1/vizard_fm1.c",
 ]
@@ -259,11 +260,18 @@ def main() -> int:
         run([str(clang), "-target", "pi32v2", "-c", str(bsp / "chip" / name), "-o", str(obj)])
         asm_objs.append(str(obj))
 
+    # Provide ble_rf_tables.h expected by felucca-bsp's fm1_ble_rf.h
+    rf_tbl_src = bsp / "chip" / "ble_rf_tables_v15.h"
+    if rf_tbl_src.exists():
+        shutil.copy2(rf_tbl_src, app_dir / "ble_rf_tables.h")
+
     c_flags = [
         *cc_base, "-std=c11", "-Wall", "-Wno-unused-function",
         "-DFM1_TARGET_FM1_BAREMETAL=1",
         f'-DFELUCCA_ID="{args.product}"',
+        f"-I{app_dir}",
         "-Isrc/platform/fm1/freestanding",
+        "-Isrc/platform/fm1/wifi",
         "-Isrc",
         *bsp_inc,
     ]
@@ -296,6 +304,10 @@ def main() -> int:
         raise SystemExit(f"ERROR: _start={start:#x}, expected {APP_XIP:#x}")
     rt_load = sym_addr("_rt_load")
     data_load = sym_addr("_data_load")
+    wifi_dma_end = sym_addr("_wifi_dma_end")
+    if wifi_dma_end > 0x01C20000:
+        raise SystemExit(f"ERROR: .wifi_dma ends at {wifi_dma_end:#x}, must be <= 0x01C20000 (FM1_WIFI_DMA_TOP)")
+    print(f"      .wifi_dma end: {wifi_dma_end:#x} (OK < 0x01c20000)")
 
     img = bytearray(text_bin.read_bytes())
     for at, part in sorted([(rt_load, rt_bin.read_bytes()), (data_load, data_bin.read_bytes())]):

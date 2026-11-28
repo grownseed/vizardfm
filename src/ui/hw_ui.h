@@ -69,6 +69,7 @@ typedef struct {
 
     /* Network / System status displayed on GLO screen */
     fm1_op_mode_t     active_mode;
+    bool              glo_qr_url_mode;  /* In SoftAP: false = WIFI: join QR, true = http://192.168.4.1 URL QR */
     char              status_url[48];
     char              status_net[32];
 
