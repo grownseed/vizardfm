@@ -1080,9 +1080,12 @@ function frameLoop(nowMs) {
     controlDirtyMask = 0;
   }
 
-  // Stream downsampled 60x60 indexed preview over USB WebMIDI (skip over bare-metal WS where RX buf is 3 kB)
+  // Stream downsampled 60x60 indexed preview over USB WebMIDI or local Split Bench WS
+  // (skip over bare-metal FM-1 Wi-Fi WS to keep radio bandwidth free for telemetry)
+  const allowPreview = transport.mode === 'WEBMIDI' ||
+    (transport.mode === 'WS' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost'));
   const previewIntervalMs = 100;
-  if (state.sceneId === 9 && transport.mode === 'WEBMIDI' && (nowMs - lastPreviewSentMs) >= previewIntervalMs) {
+  if (state.sceneId === 9 && allowPreview && (nowMs - lastPreviewSentMs) >= previewIntervalMs) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }
