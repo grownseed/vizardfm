@@ -589,22 +589,23 @@ static void vizard_wifi_poll(void) {
 
     if (g_vw.ap_up) {
         vw_drain_rx(32u);
+        uint32_t tnow = fm1_ms;
         /* 102 ms SoftAP Beacon */
-        if ((now - g_vw.t_beacon) >= VIZ_WA_BEACON_MS) {
-            g_vw.t_beacon = now;
+        if ((int32_t)(tnow - g_vw.t_beacon) >= (int32_t)VIZ_WA_BEACON_MS) {
+            g_vw.t_beacon = tnow;
             uint32_t blen = wifi_ap_build_beacon(&g_vw.ap, (uint64_t)vw_now_us(), vw_frame());
             vw_tx_raw(blen, VIZ_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
         }
         /* WPA2 4-way handshake timers */
         for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
-            vw_ap_hs_step(i, now);
+            vw_ap_hs_step(i, tnow);
         }
-        mini_tcp_poll(&g_vw.tcp, now);
+        mini_tcp_poll(&g_vw.tcp, fm1_ms);
     } else if (g_vw.sta_up) {
         vw_drain_rx(32u);
         uint32_t tx_len = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
         if (tx_len > 0u) vw_send_frame(tx_len);
-        mini_tcp_poll(&g_vw.tcp, now);
+        mini_tcp_poll(&g_vw.tcp, fm1_ms);
     }
 }
 

@@ -418,6 +418,9 @@ static void test_mini_tcp_http_ws(void) {
     assert(strstr((const char *)cap.data, "101 Switching Protocols") != NULL);
     assert(strstr((const char *)cap.data, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != NULL);
     assert(mini_tcp_ws_client_count(&srv) == 1u);
+    /* Regression: polling with a 1ms-stale timestamp must NEVER underflow & drop an active WS */
+    mini_tcp_poll(&srv, t + 19u);
+    assert(mini_tcp_ws_client_count(&srv) == 1u);
     uint32_t ws_ack = srv_seq + cap.data_len;
 
     /* Send masked binary telemetry frame */

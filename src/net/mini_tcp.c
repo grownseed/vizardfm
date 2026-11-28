@@ -18,6 +18,11 @@
 #define MINI_TCP_HTTP_IDLE      15000u
 #define MINI_TCP_WS_IDLE        60000u
 
+static inline uint32_t tcp_elapsed_ms(uint32_t now_ms, uint32_t ts_ms) {
+    int32_t d = (int32_t)(now_ms - ts_ms);
+    return (d > 0) ? (uint32_t)d : 0u;
+}
+
 static inline uint16_t rd_be16(const uint8_t *p) {
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
@@ -681,7 +686,7 @@ static mini_tcp_conn_t *alloc_conn(mini_tcp_server_t *srv, uint32_t now_ms) {
         const mini_tcp_conn_t *c = &srv->conns[i];
         bool closing = (c->state == MINI_TCP_FIN_WAIT_2 || c->state == MINI_TCP_FIN_WAIT_1 ||
                         c->state == MINI_TCP_LAST_ACK);
-        uint32_t age = now_ms - c->last_rx_ms;
+        uint32_t age = tcp_elapsed_ms(now_ms, c->last_rx_ms);
         if (closing && (victim < 0 || age > oldest)) {
             victim = (int)i;
             oldest = age;
@@ -695,7 +700,7 @@ static mini_tcp_conn_t *alloc_conn(mini_tcp_server_t *srv, uint32_t now_ms) {
     for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
         const mini_tcp_conn_t *c = &srv->conns[i];
         bool active_stream = (c->state == MINI_TCP_ESTABLISHED && (c->hdr_len + c->body_len) > 0u);
-        uint32_t age = now_ms - c->last_rx_ms;
+        uint32_t age = tcp_elapsed_ms(now_ms, c->last_rx_ms);
         if (!c->is_ws && !active_stream && (victim < 0 || age > oldest)) {
             victim = (int)i;
             oldest = age;
@@ -703,7 +708,7 @@ static mini_tcp_conn_t *alloc_conn(mini_tcp_server_t *srv, uint32_t now_ms) {
     }
     if (victim < 0) {
         for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
-            uint32_t age = now_ms - srv->conns[i].last_rx_ms;
+            uint32_t age = tcp_elapsed_ms(now_ms, srv->conns[i].last_rx_ms);
             if (!srv->conns[i].is_ws && (victim < 0 || age > oldest)) {
                 victim = (int)i;
                 oldest = age;
@@ -905,19 +910,19 @@ void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms) {
 
         uint32_t idle_limit = (c->state == MINI_TCP_FIN_WAIT_2) ? 2000u :
                               (c->is_ws ? MINI_TCP_WS_IDLE : MINI_TCP_HTTP_IDLE);
-        if ((now_ms - c->last_rx_ms) > idle_limit) {
+        if (tcp_elapsed_ms(now_ms, c->last_rx_ms) > idle_limit) {
             conn_reset(c);
             continue;
         }
 
         if (c->state == MINI_TCP_SYN_RCVD) {
-            if ((now_ms - c->last_tx_ms) >= MINI_TCP_RTO_MS) {
+            if (tcp_elapsed_ms(now_ms, c->last_tx_ms) >= MINI_TCP_RTO_MS) {
                 if (++c->retries > MINI_TCP_MAX_RETRIES) { conn_reset(c); continue; }
                 send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_SYN | TCP_FLAG_ACK, NULL, 0, true);
                 c->last_tx_ms = now_ms;
             }
         } else if (c->state == MINI_TCP_FIN_WAIT_1 || c->state == MINI_TCP_LAST_ACK) {
-            if ((now_ms - c->last_tx_ms) >= MINI_TCP_RTO_MS) {
+            if (tcp_elapsed_ms(now_ms, c->last_tx_ms) >= MINI_TCP_RTO_MS) {
                 if (++c->retries > 4u) { conn_reset(c); continue; }
                 send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0, false);
                 c->last_tx_ms = now_ms;
@@ -937,14 +942,14 @@ void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t rto_ms = base_rto << shift;
             if (rto_ms > 1500u) rto_ms = 1500u;
             uint8_t max_r = c->is_ws ? MINI_TCP_WS_MAX_RETRIES : MINI_TCP_MAX_RETRIES;
-            if (c->snd_nxt != c->snd_una && (now_ms - c->rto_start_ms) >= rto_ms) {
+            if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->rto_start_ms) >= rto_ms) {
                 if (++c->retries > max_r) { conn_reset(c); continue; }
                 /* Rewind snd_nxt to snd_una and retransmit (coalescing any queued WS bytes) */
                 c->snd_nxt = c->snd_una;
                 c->rto_start_ms = now_ms;
                 pump_tx(srv, c, now_ms);
             } else if (total > 0u && sent < total && inflight < wnd_cap &&
-                       (now_ms - c->last_tx_ms) >= MINI_TCP_PACE_MS) {
+                       tcp_elapsed_ms(now_ms, c->last_tx_ms) >= MINI_TCP_PACE_MS) {
                 /* Pace next in-flight segment without hammering MAC TX DMA */
                 pump_tx(srv, c, now_ms);
             }
@@ -1006,7 +1011,7 @@ void mini_tcp_poke_mac(mini_tcp_server_t *srv, const uint8_t mac[6], uint32_t no
         mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state != MINI_TCP_ESTABLISHED || !c->is_ws) continue;
         if (memcmp(c->peer_mac, mac, 6u) != 0) continue;
-        if (c->snd_nxt != c->snd_una && (now_ms - c->last_tx_ms) >= 25u) {
+        if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 25u) {
             c->snd_nxt = c->snd_una;
             c->rto_start_ms = now_ms;
             pump_tx(srv, c, now_ms);

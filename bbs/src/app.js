@@ -708,7 +708,7 @@ function initUi() {
       const res = await fetch('/api/status', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const st = await res.json();
-      const modeName = st.mode === 2 ? 'Wi-Fi STA' : (st.mode === 3 ? 'SoftAP' : 'USB Host');
+      const modeName = st.mode === 1 ? 'Wi-Fi STA' : (st.mode === 2 ? 'SoftAP' : 'USB Host');
       const saved = st.saved_ssid ? `"${st.saved_ssid}"` : '(none saved)';
       if (st.saved_ssid && !$('wifi-ssid').value) $('wifi-ssid').value = st.saved_ssid;
       if (infoEl) infoEl.textContent = `Mode: ${modeName} (${st.ip || '?'}) · Saved STA: ${saved} · Bat: ${st.battery ?? '?'}%`;
