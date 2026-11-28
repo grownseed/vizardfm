@@ -74,7 +74,10 @@ export class CanvasSource {
     this.chunks = [];
     this.avcC = null;
     if (typeof VideoEncoder === 'undefined') {
-      throw new Error('WebCodecs VideoEncoder unavailable in this browser');
+      const hint = (typeof window !== 'undefined' && !window.isSecureContext)
+        ? ` — blocked on plain HTTP (${location.origin}); enable chrome://flags/#unsafely-treat-insecure-origin-as-secure or use HTTPS/localhost`
+        : '';
+      throw new Error(`WebCodecs VideoEncoder unavailable in this browser${hint}`);
     }
     this.encoder = new VideoEncoder({
       output: (chunk, meta) => {

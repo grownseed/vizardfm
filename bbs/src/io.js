@@ -229,7 +229,25 @@ export class AudioHub {
     }
   }
 
+  requireMediaDevice(method, label) {
+    const md = navigator.mediaDevices;
+    if (md && typeof md[method] === 'function') return md;
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      const origin = `${location.protocol}//${location.host}`;
+      throw new Error(
+        `${label} is blocked by the browser on plain HTTP (${origin}).\n\n` +
+        `To enable it on Wi-Fi BBS (Chrome / Edge / Android):\n` +
+        `1. Open chrome://flags/#unsafely-treat-insecure-origin-as-secure\n` +
+        `2. Add ${origin} and set the flag to Enabled\n` +
+        `3. Relaunch the browser\n\n` +
+        `Or open BBS over HTTPS / localhost (e.g. USB WebMIDI or local proxy).`
+      );
+    }
+    throw new Error(`${label} is not supported in this browser.`);
+  }
+
   async startMicOrUsb(deviceId = '') {
+    const md = this.requireMediaDevice('getUserMedia', 'Mic / USB audio');
     this.ensureContext();
     const audioConstraints = {
       echoCancellation: false,
@@ -237,7 +255,7 @@ export class AudioHub {
       autoGainControl: false,
     };
     if (deviceId) audioConstraints.deviceId = { exact: deviceId };
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+    const stream = await md.getUserMedia({ audio: audioConstraints, video: false });
     this.stopSource();
     this.stream = stream;
     const src = this.ctx.createMediaStreamSource(this.stream);
@@ -245,10 +263,11 @@ export class AudioHub {
   }
 
   async startSystemAudio() {
+    const md = this.requireMediaDevice('getDisplayMedia', 'System Audio capture');
     this.ensureContext();
     let stream;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
+      stream = await md.getDisplayMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
@@ -258,8 +277,8 @@ export class AudioHub {
         video: true,
       });
     } catch (err) {
-      if (err && err.name === 'NotAllowedError') throw err;
-      stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) throw err;
+      stream = await md.getDisplayMedia({ audio: true, video: true });
     }
     // Stop unnecessary video track immediately; keep audio track
     stream.getVideoTracks().forEach((t) => t.stop());
@@ -629,8 +648,17 @@ export class Fm1Transport {
       this.midiAccess = await navigator.requestMIDIAccess({ sysex: true });
       this.sysexEnabled = true;
     } catch {
-      this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
-      this.sysexEnabled = false;
+      try {
+        this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+        this.sysexEnabled = false;
+      } catch (err) {
+        const hint = (typeof window !== 'undefined' && !window.isSecureContext)
+          ? ' (requires HTTPS or localhost)'
+          : '';
+        this.onStatus(`WebMIDI blocked${hint}`);
+        this.logMsg('SYS', 'MIDI', null, `WebMIDI failed: ${err?.message || err}`);
+        return false;
+      }
     }
 
     const isThrough = (name) => (name || '').toLowerCase().includes('midi through');
