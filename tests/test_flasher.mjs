@@ -91,7 +91,9 @@ assert.ok(fs.existsSync('build/site/playground/index.html'), 'Missing build/site
 assert.ok(fs.existsSync('build/site/downloads/latest.json'), 'Missing build/site/downloads/latest.json');
 assert.ok(fs.existsSync('build/site/_headers'), 'Missing build/site/_headers');
 assert.ok(fs.existsSync('build/site/screenshots/fm1-tft-scenes.png'), 'Missing native TFT screenshot');
+assert.ok(fs.existsSync('build/site/screenshots/bench-vizard-hat.png'), 'Missing Vizard Hat screenshot');
 assert.ok(fs.existsSync('build/site/screenshots/bench-talking-head.png'), 'Missing Talking Head screenshot');
+assert.ok(siteHtml.includes('Vizard Hat'), 'Missing Vizard Hat preset on site');
 assert.ok(siteHtml.includes('./media/vizardfm-showcase.mp4'), 'Missing hero showcase video in site');
 assert.ok(fs.existsSync('build/site/media/vizardfm-showcase.mp4'), 'Missing build/site/media/vizardfm-showcase.mp4');
 assert.ok(fs.existsSync('build/site/media/vizardfm-showcase-poster.jpg'), 'Missing build/site/media/vizardfm-showcase-poster.jpg');

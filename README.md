@@ -14,9 +14,10 @@ Plug a synth, groovebox, second FM-1, or computer audio into VizardFM and every 
 
 ## What VizardFM Does
 
-### 8 Built-in Visual Engines + Custom GLSL Shaders
+### 9 Built-in Visual Engines + Custom GLSL Shaders
 Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at full 1080p/4K resolution in the BBS web app:
 
+- **Vizard Hat** *(Scene 1)* — Signature audio-reactive 5-bar D3 wizard-hat logo equalizer featuring **8 Motion modes** *(EQ Pulse, back-to-front 3D Carousel, Slide Out, Undulate, Flip Stack, Orbit Fan, Accordion, Cascade)*, **8 Color modes** *(Logo Classic, Cycle Down/Up, Beat Shift, Palette Map/Cycle, Audio Heat, Neon Split)*, **8 ALGO-tinted Backdrops** *(Prism Aura, Synth Grid, Radial Glow, Starfield, Scanlines, Pulse Rings, Diag Stripes, Spectrum Wall)*, and **8 Depth Styles** *(D3 Extrude, Double Depth, Neon Outline, Split Shade, Ghost Echo, LED Blocks, Floor Mirror, Flat Crisp)*, plus continuous React, Speed, Gap, and Scale knobs.
 - **Horizon World** — A composable 5-layer retro-phosphor parallax world where each knob picks an independent layer (including `None`) across **Main Characters** with signature animated special actions *(Muscle Car, Groover, Cowboy, Motorbike, Dirt Bike wheelies, Penny-Farthing tumbles, Cloud Rider lightning, Capybara belly rubs, Breakdancing Robot)*, **Backgrounds** *(Trees, Street Life, Wild Animals, Morphing Shapes, Singing Choir, Bird Flocks, Bunnies, Traffic, Ball Toss)*, **Landscapes** *(Mountains, Midnight City, Beach & Ocean, Psychedelic Terrain, Cloud Sea, Giant Robots, Giant Faces, Morphing Blobs)*, **Skies** *(Sun & Clouds, Rainy Night, Deep Space, Fireworks, Snow, Alien Mothership, Tornado Eye, Bubbles)*, and **Audio Visualizers** *(Spectrum Bars, Waveform, 3D Mesh, Vectorscope, Radial Halo, Frequency Tunnel, Waterfall, Liquid Mesh)* — plus **Camera Zoom (`50%–200%`)** and **6 factory presets**.
 - **Zenith World** — A composable 5-layer **top-down vertical scrolling** aerial world (`None` + 8 choices per layer) featuring **Main Characters** with animated special actions *(Plane barrel-roll lasers, Helicopter spin shockwaves, UFO warp rings, Phoenix solar flare, Big Bee waggle dance, Flying Pig turbo-flap, Revolving 3 Circles slingshot, arms-wide Groover star-dive)*, **Backgrounds** *(Monsters, pixelated Alien Invaders, Birds, Planes, Small UFOs, Winged Sheep, Flies, Conway's Game of Life creatures)*, **Troposphere** *(Sparse/Dense Clouds, Bubbles, vertical Speed Streaks, multi-directional Lasers, Explosions, Wind Gusts, Flying Leaves)*, **Ground** *(Cityscape, Mountains/Rivers/Lakes, Trees, Giant Spaceship top hull, Army Vehicles, Wavy Ocean, right-angled Trippy Zig-Zags, Matrix Text)*, and **8 vertical/top-down Audio Visualizers** — plus **Camera Zoom (`50%–200%`)** and **3 factory presets**.
 - **Talking Head** — A bold, simple-graphics 5-layer broadcast scene (`None` + 8 choices per layer, rendered back-to-front as **Backdrop → Host → Desk → Ad Screen → Atmosphere**) featuring audio-reactive **Hosts** *(News Anchor, Charlie, Monster, Robot, Clown, Frog, Giant Baby, Ghost)*, **Desks** *(News Desk, DJ Booth, Synth Console, Podium, Bar Counter, Arcade Cabinet, Control Panel, Cauldron Altar)*, chunky large-pixel bottom **Ad Screens** *(BUY NOW!, Breaking News, OBEY, Free Pizza, Call 555, Test Pattern, Soda Pop, Vote Yes)*, **Backdrops** *(Velvet Curtain, Fire, Crowd, City Skyline, Sunburst Rays, Starfield, Brick Wall with audio-lit bricks, Audio Wall)*, and **Atmosphere FX** *(Smoke, Wind & Leaves, Rain, Confetti, CRT Glitch, Spotlights, Snow, Camera Flashes)* — plus **Camera Zoom (`50%–200%`)** and **3 factory presets**.
@@ -28,6 +29,10 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 - **Custom GLSL Shader** — Write or paste your own WebGL fragment shaders in BBS with live knob/audio uniforms (`u_bands[16]`, `u_rms`, `u_beat`, `u_knob1..8`) and stream a live 60×60 preview back onto the FM-1's screen.
 
 ### Screenshots
+
+**Vizard Hat — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode** *(Audio-reactive 5-bar D3 wizard-hat visualizer with Prism Aura backdrop and ALGO palette tinting)*:
+
+![Vizard Hat Bench View — Virtual FM-1 and BBS Graphics-Only mode](docs/screenshots/bench-vizard-hat.png)
 
 **Horizon World — Virtual FM-1 (240×240 C Engine) + BBS Graphics-Only Mode** *(Cloud Rider lightning, Giant Robots, Bird Flocks, Alien Mothership, and Liquid Mesh)*:
 
@@ -65,9 +70,9 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 
 ![Custom GLSL Shader Bench View — Virtual FM-1 60x60 preview and BBS WebGL mode](docs/screenshots/bench-custom-glsl.png)
 
-**Native 240×240 M-VAVE FM-1 Hardware TFT Renders (All 9 Presets)** *(Top: EYESY Orbit, Tek P31 Scope, Atari C240 · Middle: LZX Rasterizer, DX7 Wireframe, Horizon World · Bottom: Zenith World, Talking Head, Custom GLSL Preview)*:
+**Native 240×240 M-VAVE FM-1 Hardware TFT Renders (All 10 Presets)** *(Top: Vizard Hat, EYESY Orbit, Tek P31 Scope, Atari C240, LZX Rasterizer · Bottom: DX7 Wireframe, Horizon World, Zenith World, Talking Head, Custom GLSL Preview)*:
 
-![Native 240x240 RGB565 renders from the FM-1 hardware engine across all 9 presets](docs/screenshots/fm1-tft-scenes.png)
+![Native 240x240 RGB565 renders from the FM-1 hardware engine across all 10 presets](docs/screenshots/fm1-tft-scenes.png)
 
 ### Key Capabilities
 

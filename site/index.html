@@ -182,7 +182,7 @@ h3{font:700 16px/1.3 var(--mono);color:var(--mint);margin-bottom:8px}
   background:#091117;border:1px solid var(--border);color:#9cc7be;
 }
 .tft-showcase{
-  margin-top:28px;display:grid;grid-template-columns:minmax(260px,430px) 1fr;gap:24px;align-items:center;
+  margin-top:28px;display:grid;grid-template-columns:minmax(320px,560px) 1fr;gap:24px;align-items:center;
   background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:22px;
 }
 .tft-showcase img{border-radius:8px;border:1px solid var(--border-hi)}
@@ -327,32 +327,31 @@ footer{
     <div class="frame engine-card">
       <div class="frame-bar">
         <div class="dots"><span></span><span></span><span></span></div>
-        <span id="eng-bar-title">Horizon World &mdash; Split Bench View</span>
-        <span id="eng-bar-tag">Scene 6</span>
+        <span id="eng-bar-title">Vizard Hat &mdash; Split Bench View</span>
+        <span id="eng-bar-tag">Scene 1</span>
       </div>
-      <img id="eng-img" src="./screenshots/bench-horizon-world.png" alt="VizardFM visual engine screenshot">
+      <img id="eng-img" src="./screenshots/bench-vizard-hat.png" alt="VizardFM visual engine screenshot">
       <div class="engine-info">
         <div>
-          <h3 id="eng-title">Horizon World</h3>
+          <h3 id="eng-title">Vizard Hat</h3>
           <p id="eng-desc"></p>
           <div class="engine-knobs" id="eng-knobs"></div>
         </div>
-        <a id="eng-try" class="btn btn-primary btn-sm" href="./playground/?scene=5">Try in Playground &rarr;</a>
+        <a id="eng-try" class="btn btn-primary btn-sm" href="./playground/?scene=0">Try in Playground &rarr;</a>
       </div>
     </div>
 
     <div class="tft-showcase">
-      <img src="./screenshots/fm1-tft-scenes.png" alt="3x3 montage of native 240x240 RGB565 FM-1 hardware TFT renders across all 9 presets">
+      <img src="./screenshots/fm1-tft-scenes.png" alt="5x2 montage of native 240x240 RGB565 FM-1 hardware TFT renders across all 10 presets">
       <div>
         <span class="eyebrow">Real Hardware Output</span>
         <h3>Native 240&times;240 RGB565 TFT Renders</h3>
         <p style="color:#b7d3cc;font-size:14px;margin-bottom:12px">
-          Direct framebuffer captures from the FM-1 C engine — zero browser required. All 9 presets run right in your pocket:
+          Direct framebuffer captures from the FM-1 C engine — zero browser required. All 10 presets run right in your pocket:
         </p>
         <ul style="padding-left:18px;color:#b7d3cc;font-size:13px;display:flex;flex-direction:column;gap:4px">
-          <li><strong>Top row:</strong> EYESY Orbit &middot; Tek P31 Scope &middot; Atari C240</li>
-          <li><strong>Middle row:</strong> LZX Rasterizer &middot; DX7 Wireframe &middot; Horizon World</li>
-          <li><strong>Bottom row:</strong> Zenith World &middot; Talking Head &middot; Custom GLSL 60&times;60 Preview</li>
+          <li><strong>Top row:</strong> Vizard Hat &middot; EYESY Orbit &middot; Tek P31 Scope &middot; Atari C240 &middot; LZX Rasterizer</li>
+          <li><strong>Bottom row:</strong> DX7 Wireframe &middot; Horizon World &middot; Zenith World &middot; Talking Head &middot; Custom GLSL 60&times;60 Preview</li>
         </ul>
       </div>
     </div>
@@ -620,6 +619,12 @@ heroVid.addEventListener('timeupdate', () => {
 
 // ---- Interactive Engine Gallery ----
 const ENGINES = [
+  {
+    id: 0, name: 'Vizard Hat', tag: 'Scene 1 · Signature',
+    img: './screenshots/bench-vizard-hat.png',
+    desc: 'Audio-reactive 5-bar D3 wizard-hat logo equalizer with 8 motion modes (EQ Pulse, depth-sorted 3D Carousel, Slide Out, Undulate, Flip Stack, Orbit Fan, Accordion, Cascade), 8 color modes, 8 ALGO-tinted backdrops (Prism Aura, Synth Grid, Starfield, Spectrum Wall, and more), and 8 visual depth styles.',
+    knobs: ['K1 Motion (8)', 'K2 Colors (8)', 'K3 Backdrop (8)', 'K4 Style (8)', 'K5 React', 'K6 Speed', 'K7 Gap', 'K8 Scale'],
+  },
   {
     id: 6, name: 'Horizon World', tag: 'Scene 7 · Composable',
     img: './screenshots/bench-horizon-world.png',
