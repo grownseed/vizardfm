@@ -167,4 +167,4 @@ Built for `docker.io/gitea/runner:5-dind` using self-contained Dockerfiles (`doc
 
 ## License
 
-VizardFM is released under the [MIT License](LICENSE). Flashable FM-1 firmware images link with [felucca-bsp](https://github.com/hugelton/felucca-bsp) (MPL-2.0) and JieLi `fw-AC79_AIoT_SDK` boot/config blobs (Apache-2.0).
+VizardFM is released under the [Mozilla Public License 2.0 (MPL-2.0)](LICENSE). Flashable FM-1 firmware images link with [felucca-bsp](https://github.com/hugelton/felucca-bsp) (MPL-2.0) and JieLi `fw-AC79_AIoT_SDK` boot/config blobs (Apache-2.0).
