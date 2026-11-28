@@ -10,12 +10,13 @@
 #define TCP_FLAG_PSH 0x08u
 #define TCP_FLAG_ACK 0x10u
 
-#define MINI_TCP_RTO_MS      320u
-#define MINI_TCP_WS_RTO_MS   120u
-#define MINI_TCP_PACE_MS     3u
-#define MINI_TCP_MAX_RETRIES 10u
-#define MINI_TCP_HTTP_IDLE   15000u
-#define MINI_TCP_WS_IDLE     60000u
+#define MINI_TCP_RTO_MS         320u
+#define MINI_TCP_WS_RTO_MS      150u
+#define MINI_TCP_PACE_MS        3u
+#define MINI_TCP_MAX_RETRIES    10u
+#define MINI_TCP_WS_MAX_RETRIES 16u
+#define MINI_TCP_HTTP_IDLE      15000u
+#define MINI_TCP_WS_IDLE        60000u
 
 static inline uint16_t rd_be16(const uint8_t *p) {
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
@@ -900,9 +901,13 @@ void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t max_w = c->is_ws ? MINI_TCP_WS_TX_CAP : (3u * MINI_TCP_MSS);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
-            uint32_t rto_ms = c->is_ws ? MINI_TCP_WS_RTO_MS : MINI_TCP_RTO_MS;
+            uint32_t base_rto = c->is_ws ? MINI_TCP_WS_RTO_MS : MINI_TCP_RTO_MS;
+            uint32_t shift = (c->retries < 4u) ? (uint32_t)c->retries : 4u;
+            uint32_t rto_ms = base_rto << shift;
+            if (rto_ms > 1500u) rto_ms = 1500u;
+            uint8_t max_r = c->is_ws ? MINI_TCP_WS_MAX_RETRIES : MINI_TCP_MAX_RETRIES;
             if (c->snd_nxt != c->snd_una && (now_ms - c->rto_start_ms) >= rto_ms) {
-                if (++c->retries > MINI_TCP_MAX_RETRIES) { conn_reset(c); continue; }
+                if (++c->retries > max_r) { conn_reset(c); continue; }
                 /* Rewind snd_nxt to snd_una and retransmit (coalescing any queued WS bytes) */
                 c->snd_nxt = c->snd_una;
                 c->rto_start_ms = now_ms;

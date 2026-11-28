@@ -701,7 +701,28 @@ function initUi() {
     if (!ok) $('modal-preset').classList.remove('hidden');
   };
   $('btn-home').onclick = () => toggleGraphicsOnly();
-  $('btn-glo').onclick = () => { $('modal-wifi').classList.toggle('hidden'); syncUiFromState(); };
+  const refreshWifiModal = async () => {
+    const infoEl = $('wifi-saved-info');
+    if (infoEl) infoEl.textContent = 'Reading FM-1 Wi-Fi status...';
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const st = await res.json();
+      const modeName = st.mode === 2 ? 'Wi-Fi STA' : (st.mode === 3 ? 'SoftAP' : 'USB Host');
+      const saved = st.saved_ssid ? `"${st.saved_ssid}"` : '(none saved)';
+      if (st.saved_ssid && !$('wifi-ssid').value) $('wifi-ssid').value = st.saved_ssid;
+      if (infoEl) infoEl.textContent = `Mode: ${modeName} (${st.ip || '?'}) · Saved STA: ${saved} · Bat: ${st.battery ?? '?'}%`;
+      if (st.diag) $('wifi-status').textContent = `FM-1: ${st.diag}`;
+    } catch {
+      if (infoEl) infoEl.textContent = 'FM-1 HTTP status unavailable (connect via Wi-Fi)';
+    }
+  };
+  const openWifiModal = () => {
+    const hidden = $('modal-wifi').classList.toggle('hidden');
+    syncUiFromState();
+    if (!hidden) refreshWifiModal();
+  };
+  $('btn-glo').onclick = openWifiModal;
   $('btn-oct-minus').onclick = () => { state.sceneBank = 0; showToast('Scene Bank 1', 1000); syncUiFromState(); };
   $('btn-oct-plus').onclick = () => { state.sceneBank = 1; showToast('Scene Bank 2', 1000); syncUiFromState(); };
   $('btn-keys-toggle').onclick = () => {
@@ -736,7 +757,8 @@ function initUi() {
   // Connectivity section
   $('btn-connect-ws').onclick = () => transport.connectWebSocket();
   $('btn-connect-midi').onclick = () => transport.connectWebMidi();
-  $('btn-wifi-open').onclick = () => { $('modal-wifi').classList.toggle('hidden'); syncUiFromState(); };
+  $('btn-wifi-open').onclick = openWifiModal;
+  if ($('btn-wifi-refresh')) $('btn-wifi-refresh').onclick = refreshWifiModal;
   $('btn-graphics').onclick = () => toggleGraphicsOnly();
 
   // Recording section
@@ -792,9 +814,15 @@ function initUi() {
     const ssid = $('wifi-ssid').value.trim();
     const pass = $('wifi-pass').value;
     if (!ssid) return;
+    $('wifi-status').textContent = `Saving "${ssid}" to FM-1 flash...`;
     try {
       const res = await fetch('/api/wifi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ssid, pass }) });
-      $('wifi-status').textContent = res.ok ? 'Saved to flash — reboot/switch to STA' : 'Save failed';
+      if (res.ok) {
+        $('wifi-saved-info').textContent = `Saved STA: "${ssid}" (in FM-1 flash)`;
+        $('wifi-status').textContent = `Saved! FM-1 is now joining "${ssid}" (check FM-1 GLO screen for its new LAN IP; falls back to SoftAP if unreachable).`;
+      } else {
+        $('wifi-status').textContent = `Save failed (HTTP ${res.status})`;
+      }
     } catch {
       $('wifi-status').textContent = 'Device HTTP unreachable';
     }
@@ -1048,9 +1076,9 @@ function frameLoop(nowMs) {
     controlDirtyMask = 0;
   }
 
-  // Stream downsampled 60x60 indexed preview (~10 fps WebMIDI / ~6 fps WS) when custom shader is active
-  const previewIntervalMs = transport.mode === 'WS' ? 160 : 100;
-  if (state.sceneId === 9 && (nowMs - lastPreviewSentMs) >= previewIntervalMs) {
+  // Stream downsampled 60x60 indexed preview over USB WebMIDI (skip over bare-metal WS where RX buf is 3 kB)
+  const previewIntervalMs = 100;
+  if (state.sceneId === 9 && transport.mode === 'WEBMIDI' && (nowMs - lastPreviewSentMs) >= previewIntervalMs) {
     lastPreviewSentMs = nowMs;
     transport.sendPreview(engine.captureIndexedPreview());
   }

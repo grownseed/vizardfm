@@ -86,6 +86,7 @@ static struct {
     uint32_t             mac_tx_fail;
     uint32_t             t_stat;
     uint32_t             slow_until_ms; /* Adaptive CCK2 -> CCK1 fallback window */
+    char                 sta_err[24];   /* Last STA join result for GLO / /api/status */
 } g_vw;
 
 static inline uint8_t *vw_frame(void) {
@@ -623,17 +624,24 @@ bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
 }
 
 bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms) {
-    if (!ssid || ssid[0] == '\0') return false;
+    if (!ssid || ssid[0] == '\0') {
+        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "NO SAVED SSID");
+        return false;
+    }
     hal_wifi_power_off();
     g_vw.state = HAL_WIFI_STA_CONNECTING;
+    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCANNING");
 
     if (!vw_bring_radio_up()) {
+        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "RADIO FAIL");
         g_vw.state = HAL_WIFI_OFF;
         return false;
     }
     vw_init_mac();
 
-    uint32_t deadline = fm1_ms + (timeout_ms ? timeout_ms : 5000u);
+    /* Allow at least 10s for PBKDF2 + 13-ch scan + WPA2 4-way + DHCP */
+    uint32_t budget_ms = (timeout_ms >= 10000u) ? timeout_ms : 10000u;
+    uint32_t deadline = fm1_ms + budget_ms;
     uint32_t slen = (uint32_t)strlen(ssid);
 
     /* 1. Compute PMK (feeding WDT every slice) */
@@ -642,17 +650,21 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
     wc_pmk_begin(&job, pass ? pass : "", (const uint8_t *)ssid, slen);
     while (!wc_pmk_step(&job, 256u, pmk)) {
         fm1_wdt_feed();
-        if ((int32_t)(fm1_ms - deadline) >= 0) { g_vw.state = HAL_WIFI_OFF; return false; }
+        if ((int32_t)(fm1_ms - deadline) >= 0) {
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "KEYGEN TIMEOUT");
+            g_vw.state = HAL_WIFI_OFF;
+            return false;
+        }
     }
 
-    /* 2. Scan channels 1..13 for matching WPA2-PSK AP */
+    /* 2. Scan channels 1..13 for matching 2.4 GHz WPA2-PSK AP */
     uint8_t bssid[6] = {0};
     uint8_t found_ch = 0u;
     bool found = false;
     fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_ALL);
     for (uint8_t ch = 1u; ch <= 13u && !found; ch++) {
         fm1_wifi_set_channel(ch);
-        uint32_t ch_end = fm1_ms + 130u;
+        uint32_t ch_end = fm1_ms + 150u;
         while ((int32_t)(fm1_ms - ch_end) < 0 && !found) {
             fm1_wdt_feed();
             int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
@@ -672,6 +684,7 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
         if ((int32_t)(fm1_ms - deadline) >= 0) break;
     }
     if (!found) {
+        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "AP NOT FOUND");
         g_vw.state = HAL_WIFI_OFF;
         return false;
     }
@@ -682,9 +695,17 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
     wifi_sta_init(&g_vw.sta, g_vw.mac, vw_rand);
     wifi_sta_set_pmk(&g_vw.sta, pmk, (const uint8_t *)ssid, slen);
     wifi_sta_set_ap(&g_vw.sta, bssid);
+    /* CRITICAL: wifi_sta_set_ap sets WAIT_M1; start at AUTH to send Open Auth -> Assoc -> 4-way! */
+    g_vw.sta.state = WIFI_STA_STATE_AUTH;
+
+    /* Brief deauth first so the router clears any stale session for our MAC */
+    vw_tx_raw(wifi_sta_build_deauth(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+    fm1_delay_ms(60);
 
     uint32_t last_send = 0u;
-    while (g_vw.sta.state != WIFI_STA_STATE_CONNECTED && (int32_t)(fm1_ms - deadline) < 0) {
+    while (g_vw.sta.state != WIFI_STA_STATE_CONNECTED &&
+           g_vw.sta.state != WIFI_STA_STATE_FAILED &&
+           (int32_t)(fm1_ms - deadline) < 0) {
         fm1_wdt_feed();
         if (last_send == 0u || (fm1_ms - last_send) >= 350u) {
             if (g_vw.sta.state == WIFI_STA_STATE_IDLE || g_vw.sta.state == WIFI_STA_STATE_AUTH) {
@@ -715,6 +736,11 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
         }
     }
     if (g_vw.sta.state != WIFI_STA_STATE_CONNECTED) {
+        const char *why = (g_vw.sta.state == WIFI_STA_STATE_AUTH)   ? "AUTH FAIL" :
+                          (g_vw.sta.state == WIFI_STA_STATE_ASSOC)  ? "ASSOC FAIL" :
+                          (g_vw.sta.state == WIFI_STA_STATE_FAILED) ? "BAD PASSWORD" :
+                                                                      "4WAY TIMEOUT";
+        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "%s", why);
         wifi_sta_clear_hw_keys();
         g_vw.state = HAL_WIFI_OFF;
         return false;
@@ -741,6 +767,7 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
     }
 
     if (g_vw.wip.dhcp_state != WIFI_IP_DHCP_BOUND || g_vw.wip.ip == 0u) {
+        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "DHCP TIMEOUT");
         hal_wifi_power_off();
         return false;
     }
@@ -748,6 +775,7 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
     g_vw.ip = g_vw.wip.ip;
     g_vw.sta_want = true;
     g_vw.state = HAL_WIFI_STA_CONNECTED;
+    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "OK CH%u", (unsigned)found_ch);
     vw_attach_ip_services();
     return true;
 }
@@ -779,9 +807,26 @@ void hal_wifi_get_diag(char *buf, size_t buf_len) {
     for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
         if (g_vw.keyed[i]) cl++;
     }
-    snprintf(buf, buf_len, "CL:%u DH:%u HR:%u AK:%uK\nTC:%u TX:%u E:%u F:%u",
+    if (g_vw.sta_up) {
+        snprintf(buf, buf_len, "STA:%s WS:%u AK:%uK\nTC:%u TX:%u E:%u F:%u",
+                 g_vw.sta_err[0] ? g_vw.sta_err : "OK",
+                 (unsigned)mini_tcp_ws_client_count(&g_vw.tcp),
+                 (unsigned)((g_vw.tcp.bytes_acked / 1024u) % 1000u),
+                 (unsigned)(g_vw.tcp.rx_segs % 1000u), (unsigned)(g_vw.tcp.tx_segs % 1000u),
+                 (unsigned)(g_vw.tx_err % 100u), (unsigned)(g_vw.mac_tx_fail % 1000u));
+        return;
+    }
+    if (g_vw.sta_err[0] && g_vw.tcp.rx_segs == 0u) {
+        snprintf(buf, buf_len, "CL:%u DH:%u WS:%u AK:%uK\nSTA: %s",
+                 (unsigned)cl, (unsigned)(g_vw.dhcp_n % 100u),
+                 (unsigned)mini_tcp_ws_client_count(&g_vw.tcp),
+                 (unsigned)((g_vw.tcp.bytes_acked / 1024u) % 1000u),
+                 g_vw.sta_err);
+        return;
+    }
+    snprintf(buf, buf_len, "CL:%u DH:%u WS:%u AK:%uK\nTC:%u TX:%u E:%u F:%u",
              (unsigned)cl, (unsigned)(g_vw.dhcp_n % 100u),
-             (unsigned)(g_vw.tcp.http_reqs % 100u),
+             (unsigned)mini_tcp_ws_client_count(&g_vw.tcp),
              (unsigned)((g_vw.tcp.bytes_acked / 1024u) % 1000u),
              (unsigned)(g_vw.tcp.rx_segs % 1000u), (unsigned)(g_vw.tcp.tx_segs % 1000u),
              (unsigned)(g_vw.tx_err % 100u), (unsigned)(g_vw.mac_tx_fail % 1000u));

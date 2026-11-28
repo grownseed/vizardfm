@@ -318,10 +318,14 @@ button.active kbd{color:#d8fff5;border-color:#459d8a}
   <div id="modal-wifi" class="modal hud-chrome hidden">
     <div class="row" style="justify-content:space-between"><strong>FM-1 (B) System &amp; Wi-Fi (GLO)</strong><button class="step-btn modal-close" data-close="modal-wifi">&times;</button></div>
     <div id="glo-summary" class="muted">Link: Offline | Sync Delay: 0 ms | Brightness: 86%</div>
-    <input id="wifi-ssid" type="text" placeholder="2.4 GHz Router SSID">
+    <div id="wifi-saved-info" class="muted">Saved STA: Checking FM-1...</div>
+    <input id="wifi-ssid" type="text" placeholder="2.4 GHz Router SSID (WPA2-PSK)">
     <input id="wifi-pass" type="password" placeholder="Wi-Fi Password">
-    <button id="btn-wifi-save">Save Credentials to Flash</button>
-    <div id="wifi-status" class="muted">Saved STA auto-connects on boot (5s timeout -&gt; SoftAP)</div>
+    <div class="row">
+      <button id="btn-wifi-save">Save &amp; Connect STA</button>
+      <button id="btn-wifi-refresh" type="button">Refresh Status</button>
+    </div>
+    <div id="wifi-status" class="muted">2.4 GHz WPA2-PSK router; auto-joins on boot (falls back to SoftAP)</div>
   </div>
 
   <div id="modal-docs" class="modal-docs hud-chrome hidden" role="dialog" aria-label="VizardFM User Guide">

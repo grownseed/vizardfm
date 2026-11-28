@@ -31,6 +31,7 @@ typedef struct {
     uint32_t            last_local_fft_frames;
     uint32_t            last_local_audio_ms;
     uint32_t            last_sync_push_ms;
+    uint32_t            pending_sta_connect_ms;
     uint16_t            ext_stinger_mask;
 
     /* Cached QR code for GLO screen */

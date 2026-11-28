@@ -1,5 +1,6 @@
 #include "fm1_viz_app.h"
 #include "../hal/hal.h"
+#include "../viz/gfx.h"
 #include "../viz/palettes.h"
 #include "../viz/splash.h"
 #ifdef FM1_TARGET_HOST
@@ -167,6 +168,9 @@ static bool on_wifi_provision(const char *ssid, const char *pass, void *ctx) {
     if (flash_store_save_wifi_creds(ssid, pass)) {
         flash_store_load_config(&app->config);
         hw_ui_show_toast(&app->ui, "WIFI SAVED", ssid, hal_millis());
+        /* Schedule STA connect 900 ms after HTTP 200 OK flushes to the browser */
+        uint32_t t = hal_millis() + 900u;
+        app->pending_sta_connect_ms = t ? t : 1u;
         return true;
     }
     return false;
@@ -174,10 +178,22 @@ static bool on_wifi_provision(const char *ssid, const char *pass, void *ctx) {
 
 static void on_status_json(char *buf, size_t cap, void *ctx) {
     fm1_viz_app_t *app = (fm1_viz_app_t *)ctx;
+    char diag[64] = {0};
+    hal_wifi_get_diag(diag, sizeof(diag));
+    for (char *p = diag; *p; p++) {
+        if (*p == '\n' || *p == '"' || *p == '\\') *p = ' ';
+    }
+    char safe_ssid[36] = {0};
+    size_t si = 0;
+    for (const char *p = app->config.wifi_ssid; *p && si + 1u < sizeof(safe_ssid); p++) {
+        if (*p != '"' && *p != '\\' && (unsigned char)*p >= 32u) safe_ssid[si++] = *p;
+    }
+    safe_ssid[si] = '\0';
     snprintf(buf, cap,
-             "{\"product\":\"%s\",\"mode\":%d,\"ip\":\"%s\",\"url\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u}",
+             "{\"product\":\"%s\",\"mode\":%d,\"ip\":\"%s\",\"url\":\"%s\","
+             "\"saved_ssid\":\"%s\",\"diag\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u}",
              FM1_VIZ_PRODUCT_STRING, (int)app->mode, app->wifi.ip_str, app->wifi.url_str,
-             hal_battery_percent(), app->frame.scene_id, app->frame.palette_id);
+             safe_ssid, diag, hal_battery_percent(), app->frame.scene_id, app->frame.palette_id);
 }
 
 static void on_ui_ctrl_event(const viz_ctrl_pkt_t *evt, void *ctx) {
@@ -263,7 +279,25 @@ bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode) {
     /* Modes 2 & 3: Sequential Wi-Fi STA / SoftAP + USB Device ("Vizard") + HTTP/WS server */
     fm1_op_mode_t actual = FM1_MODE_WIFI_SOFTAP;
     if (target_mode == FM1_MODE_WIFI_STA) {
+        if (app->config.wifi_ssid[0] != '\0') {
+            /* Show live "JOINING <SSID>..." feedback on TFT before blocking scan/handshake */
+            uint16_t *fb = app->renderer.framebuffer;
+            gfx_clear(fb, rgb565(8, 12, 16));
+            gfx_draw_rect(fb, 6, 6, 228, 228, rgb565(40, 220, 175));
+            gfx_draw_text(fb, 20, 82, "CONNECTING WIFI STA", rgb565(40, 220, 175), 1);
+            gfx_draw_text(fb, 20, 102, app->config.wifi_ssid, rgb565(245, 250, 250), 2);
+            gfx_draw_text(fb, 20, 134, "2.4GHZ WPA2 (UP TO 10S)", rgb565(120, 140, 150), 1);
+            hal_display_flush(fb, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
+        }
         actual = wifi_manager_connect_auto(&app->wifi, &app->config);
+        if (actual == FM1_MODE_WIFI_STA) {
+            hw_ui_show_toast(&app->ui, "WIFI STA CONNECTED", app->wifi.ip_str, hal_millis());
+        } else if (app->config.wifi_ssid[0] != '\0') {
+            char diag[64] = {0};
+            hal_wifi_get_diag(diag, sizeof(diag));
+            char *nl = strchr(diag, '\n');
+            hw_ui_show_toast(&app->ui, "STA FAILED -> SOFTAP", nl ? (nl + 1) : diag, hal_millis());
+        }
     } else {
         wifi_manager_enter_softap(&app->wifi);
         actual = FM1_MODE_WIFI_SOFTAP;
@@ -367,6 +401,10 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     /* 1. Poll network server in Wi-Fi modes (non-blocking) */
     if (app->mode != FM1_MODE_USB_HOST_STANDALONE && app->net_srv.running) {
         net_server_poll(&app->net_srv, 1);
+    }
+    if (app->pending_sta_connect_ms && (int32_t)(now_ms - app->pending_sta_connect_ms) >= 0) {
+        app->pending_sta_connect_ms = 0u;
+        fm1_viz_app_switch_mode(app, FM1_MODE_WIFI_STA);
     }
 
     /* 2. Poll hardware encoders, pot, buttons, and 27 silicone keys */
