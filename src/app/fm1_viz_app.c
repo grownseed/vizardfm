@@ -2,6 +2,9 @@
 #include "../hal/hal.h"
 #include "../viz/palettes.h"
 #include "../viz/splash.h"
+#ifdef FM1_TARGET_HOST
+#include "../platform/host/hal_host.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -373,6 +376,16 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
 
     hal_input_state_t in;
     hal_input_poll(&in);
+
+#ifdef FM1_TARGET_HOST
+    if (hal_host_state()->replay_splash_req) {
+        hal_host_state()->replay_splash_req = false;
+        app->splash_active       = true;
+        app->splash_started      = false;
+        app->splash_prev_buttons = in.buttons_state;
+        app->splash_prev_keys    = in.keys_state;
+    }
+#endif
 
     bool splash_consumed_press = false;
     if (app->splash_active) {

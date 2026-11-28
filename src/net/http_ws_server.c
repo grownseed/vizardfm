@@ -199,6 +199,9 @@ static void apply_sim_input_query(const char *q) {
         if (val > 255) val = 255;
         hs->next_input.master_pot = (uint8_t)val;
     }
+    if (parse_query_int(q, "reboot", &val) && val) {
+        hs->replay_splash_req = true;
+    }
 }
 
 static void fill_sim_meta(uint8_t meta[48], const hal_host_state_t *hs) {
@@ -392,6 +395,9 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
         c->is_ws = true;
 #ifdef FM1_TARGET_HOST
         c->is_sim_ws = is_sim_ws;
+        if (is_sim_ws) {
+            hal_host_state()->replay_splash_req = true;
+        }
 #endif
 
         size_t consumed = (size_t)((hdr_end + 4) - req);

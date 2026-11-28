@@ -76,7 +76,7 @@ static const char g_sim_page_html[] =
 "<div class='chassis'>"
 "  <div class='head'>"
 "    <span class='brand'>M-VAVE FM-1 &middot; <svg viewBox='12 16 584 90' xmlns='http://www.w3.org/2000/svg' style='height:14px;width:auto;display:block' role='img' aria-label='VizardFM'><rect x='55.5' y='22.5' width='16' height='13' rx='3' fill='#1a9e7c'/><rect x='52' y='19' width='16' height='13' rx='3' fill='#52f2c8'/><rect x='47.5' y='39.5' width='32' height='13' rx='3' fill='#0e6fa8'/><rect x='44' y='36' width='32' height='13' rx='3' fill='#38bdf8'/><rect x='39.5' y='56.5' width='48' height='13' rx='3' fill='#a8184e'/><rect x='36' y='53' width='48' height='13' rx='3' fill='#ff4d8d'/><rect x='31.5' y='73.5' width='64' height='13' rx='3' fill='#bd6d0a'/><rect x='28' y='70' width='64' height='13' rx='3' fill='#ffb84d'/><rect x='17.5' y='90.5' width='92' height='13' rx='4' fill='#7335ba'/><rect x='14' y='87' width='92' height='13' rx='4' fill='#c084fc'/><path d='M92 19 L108 19 L136 80 L164 19 L180 19 L144 99 L128 99 Z' transform='translate(3.5,3.5)' fill='#1a9e7c'/><path d='M92 19 L108 19 L136 80 L164 19 L180 19 L144 99 L128 99 Z' fill='#52f2c8'/><g fill='#52f2c8' fill-rule='evenodd'><path d='M182 35 H195 V99 H182 Z'/><path d='M208 35 H254 V46.5 L223 87.5 H254 V99 H208 V87.5 L239 46.5 H208 Z'/><path d='M282 35 H296 L316 99 H302.5 L298 83 H280 L275.5 99 H262 Z M289 50 L294.5 72 H283.5 Z'/><path d='M327 35 H357 C368.5 35 374.5 42 374.5 53 C374.5 62 369 68 360.5 70 L376 99 H361.5 L348 71.5 H339.5 V99 H327 Z M339.5 46.5 H355 C360 46.5 362 49 362 53 C362 57 360 60 355 60 H339.5 Z'/><path d='M388 35 H411 C428 35 436.5 46.5 436.5 67 C436.5 87.5 428 99 411 99 H388 Z M400.5 46.5 H410.5 C419.5 46.5 423.5 53 423.5 67 C423.5 81 419.5 87.5 410.5 87.5 H400.5 Z'/></g><g fill='#ffb84d'><path d='M456 19 H507 V33 H471 V53 H500 V66.5 H471 V99 H456 Z'/><path d='M520 19 H536.5 L556 59 L575.5 19 H592 V99 H577.5 V46.5 L561 79 H551 L534.5 46.5 V99 H520 Z'/></g></svg></span>"
-"    <div class='meta'><span id='fps'>-- fps</span><a href='/bench' target='_top'>Split Bench</a><a href='/' target='_blank'>BBS</a></div>"
+"    <div class='meta'><span id='fps'>-- fps</span><a href='#' id='btn-splash' title='Replay FM-1 boot splash'>Splash</a><a href='/bench' target='_top'>Split Bench</a><a href='/' target='_blank'>BBS</a></div>"
 "  </div>"
 "  <div class='top-grid'>"
 "    <div class='tft-bezel'>"
@@ -171,6 +171,7 @@ static const char g_sim_page_html[] =
 "  requestAnimationFrame(rafTick);"
 "}"
 "connectSimWs();"
+"$('btn-splash').onclick=e=>{e.preventDefault();sendIn('reboot=1');};"
 "requestAnimationFrame(rafTick);"
 "</script></body></html>";
 

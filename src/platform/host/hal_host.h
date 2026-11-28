@@ -46,6 +46,9 @@ typedef struct {
     /* Emulated SPI flash partitions (4KB each) */
     uint8_t          flash_config[4096];
     uint8_t          flash_presets[4096];
+
+    /* Host Bench hook: replay boot splash from t=0 when /sim connects or user clicks Splash */
+    bool             replay_splash_req;
 } hal_host_state_t;
 
 hal_host_state_t *hal_host_state(void);
