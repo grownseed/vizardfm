@@ -82,6 +82,9 @@ static struct {
     uint32_t             dhcp_n;
     uint32_t             dns_n;
     uint32_t             data_rx_n;
+    uint32_t             tx_err;
+    uint32_t             mac_tx_fail;
+    uint32_t             t_stat;
 } g_vw;
 
 static inline uint8_t *vw_frame(void) {
@@ -160,45 +163,50 @@ static int vw_ap_slot_of(const uint8_t mac[6]) {
     return cl ? (int)(cl - g_vw.ap.clients) : -1;
 }
 
-/* Transmit frame currently in g_wifi_txb */
-static void vw_tx_raw(uint32_t len, uint32_t wcid, uint32_t ack, uint32_t rate) {
-    if (len == 0u || len > VIZ_WIFI_TX_MAX) return;
+/* Transmit frame currently in g_wifi_txb (returns false on DMA timeout) */
+static bool vw_tx_raw(uint32_t len, uint32_t wcid, uint32_t ack, uint32_t rate) {
+    if (len == 0u || len > VIZ_WIFI_TX_MAX) return false;
     fm1_wifi_tx_prepare_rate(g_wifi_txb, len, wcid, ack, rate);
-    (void)fm1_wifi_tx(g_wifi_txb);
+    if (fm1_wifi_tx(g_wifi_txb) != 0) {
+        g_vw.tx_err++;
+        return false;
+    }
+    return true;
 }
 
-static void vw_send_frame(uint32_t len) {
+static bool vw_send_frame(uint32_t len) {
     uint8_t *f = vw_frame();
-    if (len == 0u || len > VIZ_WIFI_TX_MAX) return;
+    if (len == 0u || len > VIZ_WIFI_TX_MAX) return false;
 
     if (g_vw.ap_up) {
         if (!(f[0] == 0x08u && (f[1] & 0x40u))) {
             /* Plain: beacons, management, EAPOL */
-            vw_tx_raw(len, VIZ_WA_PLAIN, (f[4] & 1u) ? 0u : 1u, FM1_WIFI_RATE_CCK1);
-            return;
+            return vw_tx_raw(len, VIZ_WA_PLAIN, (f[4] & 1u) ? 0u : 1u, FM1_WIFI_RATE_CCK1);
         }
         if (f[4] & 1u) {
             /* Group/broadcast protected data: send unicast copy to each keyed client */
+            bool ok = false;
             for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
                 if (!g_vw.keyed[i]) continue;
                 memcpy(f + 4, g_vw.ap.clients[i].mac, 6u);
-                vw_tx_raw(len, i + 1u, 1u, FM1_WIFI_RATE_CCK1);
+                if (vw_tx_raw(len, i + 1u, 1u, FM1_WIFI_RATE_CCK1)) ok = true;
             }
-            return;
+            return ok;
         }
         int s = vw_ap_slot_of(f + 4);
         if (s >= 0 && g_vw.keyed[s]) {
             /* Use hardware-proven CCK 1 Mbps rate for all AP unicast frames */
-            vw_tx_raw(len, (uint32_t)s + 1u, 1u, FM1_WIFI_RATE_CCK1);
+            return vw_tx_raw(len, (uint32_t)s + 1u, 1u, FM1_WIFI_RATE_CCK1);
         }
-        return;
+        return false;
     }
 
     if (g_vw.sta_up) {
         bool prot = (f[0] == 0x08u && (f[1] & 0x40u));
         uint32_t wcid = prot ? 1u : VIZ_WA_PLAIN;
-        vw_tx_raw(len, wcid, 1u, FM1_WIFI_RATE_CCK1);
+        return vw_tx_raw(len, wcid, 1u, FM1_WIFI_RATE_CCK1);
     }
+    return false;
 }
 
 /* ---- mini_tcp TX callback (wraps TCP segment into IPv4 + 802.11 and sends via DMA) ---- */
@@ -207,8 +215,7 @@ static bool vw_tcp_tx_cb(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
     (void)ctx;
     uint32_t flen = wifi_ip_send_tcp(&g_vw.wip, dst_ip, dst_mac, tcp_seg, tcp_len, vw_frame());
     if (flen == 0u) return false;
-    vw_send_frame(flen);
-    return true;
+    return vw_send_frame(flen);
 }
 
 /* ---- wifi_ip RX callbacks: TCP port 80, Captive Portal DNS (53), mDNS (5353), DHCP (67) ---- */
@@ -529,6 +536,14 @@ static void vizard_wifi_poll(void) {
         vw_ap_bring_up();
     }
 
+    if (g_vw.ap_up || g_vw.sta_up) {
+        if ((now - g_vw.t_stat) >= 1000u) {
+            g_vw.t_stat = now;
+            /* RT3070 TX_STA_CNT0 (0x170C): [15:0] frames unacknowledged after all retries */
+            g_vw.mac_tx_fail += fm1_wifi_mac_rd(0x170Cu) & 0xFFFFu;
+        }
+    }
+
     if (g_vw.ap_up) {
         vw_drain_rx(32u);
         /* 102 ms SoftAP Beacon */
@@ -734,9 +749,12 @@ void hal_wifi_get_diag(char *buf, size_t buf_len) {
     for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
         if (g_vw.keyed[i]) cl++;
     }
-    snprintf(buf, buf_len, "CL:%u DH:%u TC:%u TX:%u",
+    snprintf(buf, buf_len, "CL:%u DH:%u HR:%u AK:%uK\nTC:%u TX:%u E:%u F:%u",
              (unsigned)cl, (unsigned)(g_vw.dhcp_n % 100u),
-             (unsigned)(g_vw.tcp.rx_segs % 1000u), (unsigned)(g_vw.tcp.tx_segs % 1000u));
+             (unsigned)(g_vw.tcp.http_reqs % 100u),
+             (unsigned)((g_vw.tcp.bytes_acked / 1024u) % 1000u),
+             (unsigned)(g_vw.tcp.rx_segs % 1000u), (unsigned)(g_vw.tcp.tx_segs % 1000u),
+             (unsigned)(g_vw.tx_err % 100u), (unsigned)(g_vw.mac_tx_fail % 1000u));
 }
 
 /* ---- http_ws_server.c bare-metal hooks ---- */

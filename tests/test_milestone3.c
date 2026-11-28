@@ -359,13 +359,15 @@ static void test_mini_tcp_http_ws(void) {
     mini_tcp_poll(&srv, t);
     assert(cap.data_len > 0u);
 
-    /* ACK segments until server sends FIN */
+    /* ACK segments + run 4ms TX pacer until server sends FIN */
     int guard = 0;
-    while (!(cap.last_flags & 0x01u) && guard++ < 400) {
+    while (!(cap.last_flags & 0x01u) && guard++ < 600) {
         t += 5u;
+        mini_tcp_poll(&srv, t);
         feed_client_tcp(&srv, 45001u, cseq, srv_seq + cap.data_len, 0x10u, NULL, 0u, t);
     }
     assert((cap.last_flags & 0x01u) != 0u); /* Clean FIN after full BBS transfer */
+    assert(srv.bytes_acked >= g_bbs_html_gz_len);
     /* Locate body after \r\n\r\n and verify exact gzipped BBS byte-for-byte match */
     const uint8_t *hdr_end = NULL;
     for (uint32_t i = 0; i + 3u < cap.data_len; i++) {
@@ -378,6 +380,18 @@ static void test_mini_tcp_http_ws(void) {
     uint32_t body_got = cap.data_len - (uint32_t)(hdr_end - cap.data);
     assert(body_got == g_bbs_html_gz_len);
     assert(memcmp(hdr_end, g_bbs_html_gz, g_bbs_html_gz_len) == 0);
+
+    /* 1b. GET /favicon.ico returns fast 204 No Content (never 302 redirect) */
+    memset(&cap, 0, sizeof(cap));
+    cseq = 15000u;
+    feed_client_tcp(&srv, 45003u, cseq, 0u, 0x02u, NULL, 0u, t + 10u);
+    srv_seq = cap.last_seq + 1u;
+    cseq++;
+    feed_client_tcp(&srv, 45003u, cseq, srv_seq, 0x10u, NULL, 0u, t + 15u);
+    const char *fav_req = "GET /favicon.ico HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n";
+    feed_client_tcp(&srv, 45003u, cseq, srv_seq, 0x18u, (const uint8_t *)fav_req, (uint32_t)strlen(fav_req), t + 20u);
+    cap.data[cap.data_len] = '\0';
+    assert(strstr((const char *)cap.data, "204 No Content") != NULL);
 
     /* 2. WebSocket upgrade + masked binary telemetry RX + control broadcast TX */
     memset(&cap, 0, sizeof(cap));

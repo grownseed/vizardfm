@@ -687,15 +687,22 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         gfx_draw_text(fb, 44, 144, "LOCAL FIXED-PT FFT", acc, 1);
     }
 
-    char footer[36];
+    char footer[64];
     if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE) {
         hal_wifi_get_diag(footer, sizeof(footer));
     } else {
         snprintf(footer, sizeof(footer), "SYNC:%uMS  BR:%u%%", gcfg->sync_delay_ms,
                  (unsigned)(gcfg->tft_brightness * 100u / 255u));
     }
-    gfx_draw_text(fb, 10, 198, footer, dim, 1);
-    gfx_draw_text(fb, 10, 214,
+    char *nl = strchr(footer, '\n');
+    if (nl) {
+        *nl = '\0';
+        gfx_draw_text(fb, 10, 192, footer, fg, 1);
+        gfx_draw_text(fb, 10, 202, nl + 1, dim, 1);
+    } else {
+        gfx_draw_text(fb, 10, 198, footer, dim, 1);
+    }
+    gfx_draw_text(fb, 10, 215,
                   (ui->active_mode == FM1_MODE_WIFI_SOFTAP) ? "OCT:MODE SEL:QR HOME:EX" : "OCT-/+:MODE  HOME:EXIT",
                   acc, 1);
 }

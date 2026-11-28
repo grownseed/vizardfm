@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include "http_ws_server.h"
 
-#define MINI_TCP_MAX_CONNS   4u
-#define MINI_TCP_MSS         512u
+#define MINI_TCP_MAX_CONNS   8u
+#define MINI_TCP_MSS         432u
 #define MINI_TCP_RX_CAP      3072u
 #define MINI_TCP_HDR_CAP     384u
 #define MINI_TCP_WS_TX_CAP   256u
@@ -34,6 +34,7 @@ typedef struct {
     uint32_t         last_tx_ms;
     uint32_t         last_rx_ms;
     uint8_t          retries;
+    uint8_t          dup_acks;
 
     bool             is_ws;
     bool             close_after_tx;
@@ -72,6 +73,7 @@ typedef struct {
     uint32_t         rx_segs;
     uint32_t         tx_segs;
     uint32_t         http_reqs;
+    uint32_t         bytes_acked;
 } mini_tcp_server_t;
 
 void mini_tcp_init(mini_tcp_server_t *srv,

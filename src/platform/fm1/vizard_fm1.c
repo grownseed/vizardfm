@@ -319,10 +319,20 @@ void hal_display_set_brightness(uint8_t level) {
     irq_restore(f);
 }
 
+static void vizard_wifi_poll(void);
+
 void hal_display_flush(const uint16_t *fb_rgb565, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
     if (!fb_rgb565 || !w || !h) return;
     if (x == 0 && y == 0 && w == VIZ_DISP_WIDTH && h == VIZ_DISP_HEIGHT) {
-        fm1_lcd_blit(0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT, fb_rgb565, VIZ_DISP_PIXELS);
+        /* Split 115.2 kB SPI blit into 4x60-row bands (~5.7 ms each) so Wi-Fi RX/TX
+         * pacing never pauses for >25 ms during full-screen TFT refresh. */
+        const uint16_t band_h = 60u;
+        for (uint16_t row = 0; row < VIZ_DISP_HEIGHT; row = (uint16_t)(row + band_h)) {
+            fm1_lcd_blit(0, row, VIZ_DISP_WIDTH, band_h,
+                         fb_rgb565 + (size_t)row * VIZ_DISP_WIDTH,
+                         (uint32_t)VIZ_DISP_WIDTH * band_h);
+            vizard_wifi_poll();
+        }
     } else {
         /* Sub-rectangle flush row by row */
         for (uint16_t r = 0; r < h; r++) {
