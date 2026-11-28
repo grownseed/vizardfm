@@ -4,6 +4,8 @@
 
 # VizardFM — Tactile Audio-Reactive Visual Synth for the M-VAVE FM-1
 
+**Homepage & Web Flasher:** https://vizardfm.com · **Live Browser Playground:** https://vizardfm.com/playground
+
 **VizardFM** turns an **M-VAVE FM-1** into a dedicated, hands-on **hardware visual synthesizer** and live VJ controller — paired with a self-hosted **Browser-Based "Sister" (BBS)** web app for full-screen 1080p/4K projection, live shader authoring, and automatic MP4 video recording.
 
 Plug a synth, groovebox, second FM-1, or computer audio into VizardFM and every knob, button, and backlit key becomes an immediate, zero-menu-diving performance instrument for real-time visuals.

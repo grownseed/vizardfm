@@ -1,5 +1,7 @@
 # VizardFM User Guide
 
+**Homepage & Web Flasher:** https://vizardfm.com · **Live Playground:** https://vizardfm.com/playground
+
 Welcome to **VizardFM** — a tactile visual synthesizer firmware for the **M-VAVE FM-1** (**FM-1 B**) paired with the self-hosted **Browser-Based "Sister" (BBS)** web app for 1080p/4K rendering, preset design, custom GLSL shaders, and automatic MP4 recording.
 
 ---
