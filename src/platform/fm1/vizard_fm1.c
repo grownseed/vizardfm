@@ -24,7 +24,7 @@
 #define FELUCCA_USB_MANUFACTURER "VizardFM"
 #define FELUCCA_USB_PRODUCT      "VizardFM"
 #ifndef FELUCCA_ID
-#define FELUCCA_ID               "FM-1_950"
+#define FELUCCA_ID               "FM-1_5891"
 #endif
 #define FELUCCA_OTA              1
 #define FELUCCA_SX_IN            2048u

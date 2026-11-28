@@ -54,25 +54,25 @@ const mkId = (str) => {
   for (let i = 0; i < str.length; i++) b[6 + i] = str.charCodeAt(i);
   return new Uint8Array([0xF0, ...pack7(b), 0xF7]);
 };
-const idRun = parseIdentity(mkId('FM-1_950'));
-assert.deepEqual(idRun, { text: 'FM-1_950', model: 'FM-1', version: 950, loader: false });
+const idRun = parseIdentity(mkId('FM-1_5891'));
+assert.deepEqual(idRun, { text: 'FM-1_5891', model: 'FM-1', version: 5891, loader: false });
 const idOta = parseIdentity(mkId('ota-FM-1_100'));
 assert.deepEqual(idOta, { text: 'ota-FM-1_100', model: 'ota-FM-1', version: 100, loader: true });
 
 // 6. Synthetic .fwsc package decoding & validation
 const rawFwsc = new Uint8Array(BLOCKS * BLK + 64);
 rawFwsc.fill(0x33);
-const prod = 'FM-1_950';
+const prod = 'FM-1_5891';
 for (let i = 0; i < BLOCKS; i++) {
   rawFwsc[i * BLK + KEEP] = i < prod.length ? ((prod.charCodeAt(i) + i + 1) & 0xFF) : 0x7D;
 }
 const markBytes = new TextEncoder().encode(LOADER_MARK);
 rawFwsc.set(markBytes, BLOCKS * BLK + 8);
-assert.equal(productOf(rawFwsc), 'FM-1_950');
+assert.equal(productOf(rawFwsc), 'FM-1_5891');
 const logImg = logicalImage(rawFwsc);
 assert.equal(logImg.length, rawFwsc.length - BLOCKS);
 const pkg = await parsePackage(rawFwsc);
-assert.equal(pkg.product, 'FM-1_950');
+assert.equal(pkg.product, 'FM-1_5891');
 assert.equal(pkg.model, 'FM-1');
 assert.equal(pkg.hasLoader, true);
 
