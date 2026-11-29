@@ -1,5 +1,5 @@
 {
-  "what": "Audio-reactive visual synthesizer firmware with 9 built-in engines, 28 palettes, 15 white-key VJ effects, USB-C audio and MIDI host support, plus a self-hosted browser companion over Wi-Fi or WebMIDI for high-res projection, custom GLSL shaders, and MP4 auto-recording.",
+  "what": "Audio-reactive visual synthesizer firmware with 9 built-in engines, 28 palettes, 15 white-key VJ effects, CPU1 dual-core rendering, USB-C audio/MIDI host, 3.5 mm TRS & BLE MIDI IN, plus a self-hosted browser companion over USB Ethernet (CDC-NCM), Wi-Fi, or WebMIDI.",
   "kinds": [
     "other"
   ],

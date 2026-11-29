@@ -80,10 +80,12 @@ Every built-in engine runs natively on the FM-1's 240×240 color TFT **and** at 
 
 - **Zero-Menu-Diving Hardware Control:** The FM-1's screen stays full-frame visuals at all times (with clean 1.5 s translucent arc readouts only while turning a knob, plus an isolated 2-square top-right page indicator untouched by trails or effects). All 7 encoders, the `MASTER` sensitivity pot, function buttons (`FX` trails, `ENV` beat punch, `LFO` drift, `ARP` 2-way/4-way kaleidoscope symmetry, `SEQ` auto-randomizer, `PLAY` freeze, `REC` tap tempo — solid red only while recording), and all **27 backlit keys** (**Black Keys 1–10** for instant scene/preset hot-selects + **White Keys 1–15** for momentary **VJ effects** like invert, flash, glitch, spin, mosaic, RGB split, and beat drop) work immediately.
 - **Smart Auto-Randomize & Instant Randomizers:** Let visuals evolve automatically every N bars or seconds across any combination of **Presets**, **Options**, and **Colors** (`28` global palettes via `ALGO`), or trigger instant one-shot **Rand Opts** (`EDIT + SEQ` / `;`), **Rand Preset** (`EDIT + PLAY` / `'`), and **Rand Colors** (`EDIT + REC` / `\`) on hardware or in the browser.
-- **Three Ways to Play:**
-  - **Standalone Pocket Visualizer (USB-C Direct):** Connect another FM-1 (or class-compliant UAC1 synth/groovebox) via a powered USB-C hub (or powered source unit) in Mode 1 — Wi-Fi stays off for battery life while VizardFM captures live **UAC1 USB audio (16/24-bit, 44.1/48 kHz)** + **USB-MIDI clock/notes**, runs local Q15 fixed-point FFT visuals on its screen, and passes drift-locked audio to its headphone jack.
-  - **Wi-Fi Companion (Studio LAN or Live Gig Hotspot):** Connect to your 2.4 GHz router (10 s timeout, numeric IP + QR under `GLO`) or join VizardFM's built-in hotspot (`VizardFM` / `http://192.168.4.1`) to open BBS offline — it **automatically connects over Wi-Fi WebSocket** on load. *(Note: browsers restrict Mic/USB & System Audio on plain `http://` LAN IPs; enable `chrome://flags/#unsafely-treat-insecure-origin-as-secure` for the FM-1's IP or use HTTPS + USB WebMIDI.)*
-  - **Wired USB-C WebMIDI + Audio:** Plug VizardFM into a computer or phone for zero-latency bidirectional knob/key/audio sync with BBS (plus UAC1 USB audio input with headphone pass-through).
+- **Three Ways to Play + TRS/BLE MIDI & Dual-Core Rendering:**
+  - **Standalone Pocket Visualizer (USB-C Direct):** Connect another FM-1 (or class-compliant UAC1 synth/groovebox) in Mode 1. Wi-Fi stays off for battery life while VizardFM captures live **UAC1 USB audio (16/24-bit, 44.1/48 kHz)** + **USB-MIDI clock/notes**, runs local Q15 fixed-point FFT visuals on its screen, and passes drift-locked audio to its headphone jack.
+  - **Wired USB-C BBS (CDC-NCM Ethernet + WebMIDI + Audio):** Plug VizardFM into a computer or phone over USB-C and it simultaneously exposes **USB-MIDI**, **UAC1 Audio**, and a driverless **USB CDC-NCM Ethernet adapter** (`http://192.168.7.1` / `http://vizard.local`) serving the self-hosted BBS web UI, WebSockets, and 60x60 shader streaming directly over USB-C without touching your internet connection.
+  - **Wi-Fi Companion (Studio LAN or Live Gig Hotspot):** Connect to your 2.4 GHz router (10 s timeout, numeric IP + QR under `GLO`) or join VizardFM's built-in hotspot (`VizardFM` / `http://192.168.4.1`) to open BBS offline with automatic Wi-Fi WebSocket connect. *(Note: browsers restrict Mic/USB & System Audio on plain `http://` LAN IPs; enable `chrome://flags/#unsafely-treat-insecure-origin-as-secure` for the FM-1's IP or use HTTPS + USB WebMIDI.)*
+  - **3.5 mm TRS MIDI IN & BLE-MIDI Peripheral:** Sync BPM clock (`0xF8`), trigger beat pulses (Note On), modulate knobs `K1–K8` (`CC 1–8`) and palettes (`CC 9`), or switch scenes (`Program Change`) from any hardware synth via the **3.5 mm TRS MIDI jack** (UART1 DMA) or wirelessly via **BLE-MIDI** (`VizardFM XXXX`), active across all modes.
+  - **Dual-Core CPU1 Rendering & 360 MHz Clock Sync:** Automatically normalizes the AC7911B to full **360 MHz** (even under `m-bootloader`) and splits 240x240 symmetry, 360-degree spin rotation, pixel stingers, and framebuffer copies across **CPU0 + CPU1** with automatic single-core fallback.
 - **Clean Projection & Automatic MP4 Video Recording:** Press **`O`** (or `HOME` on hardware) for distraction-free **Graphics-Only Mode** on a projector or capture card, or record clean 60 fps H.264/AAC MP4 videos directly from the browser canvas (HUD overlays are never burned into the recording). **Auto-Record** automatically starts recording the moment your music crosses a draggable dBFS threshold on the live waveform monitor and stops/saves when you finish playing.
 - **Preset & Palette Designer:** Craft custom 3-stop RGB565 color palettes and save up to 24 presets directly into the FM-1's onboard flash.
 - **Audio-to-Visual Sync Delay:** Dial in `0–250 ms` of delay (`EDIT + KNOB 2`) so visuals stay locked to the beat even over Bluetooth speakers or large PA systems.
@@ -104,12 +106,12 @@ src/
 ├── viz/        # RGB565 palettes, integer gfx primitives, 9 C scenes (scenes/) + BBS preview, QR generator
 ├── ui/         # Zero-menu-diving hardware UI, 1.5s HUD arc overlays, GLO system screen, LEDs
 ├── dsp/        # Q15 fixed-point 256-pt FFT, onset detector, 0-250ms sync delay ring buffer
-├── usb/        # USB Device ("VizardFM" UAC1 + WebMIDI), UAC1+MIDI host descriptor parser & Mode 1 host bridge
-├── net/        # Sequential Wi-Fi STA/SoftAP manager, mDNS/DNS helpers, bare-metal mini_tcp + HTTP/WS server
+├── usb/        # USB Device ("VizardFM" UAC1 + WebMIDI), TRS MIDI UART parser, UAC1+MIDI host parser & Mode 1 bridge
+├── net/        # Sequential Wi-Fi STA/SoftAP manager, USB CDC-NCM Ethernet bridge, bare-metal mini_tcp + HTTP/WS server
 ├── storage/    # CRC-protected SPI flash partitions (Wi-Fi/global config & 24x 128B user presets)
 ├── drivers/    # ST7789 240x240 RGB565 SPI TFT driver (line-swapped DMA)
 ├── hal/        # Platform Hardware Abstraction Layer header (hal.h)
-├── platform/   # Target adapters: fm1/ (bare-metal felucca-bsp, UAC1 ISO IN USB Host, Wi-Fi), wl82/ & host/
+├── platform/   # Target adapters: fm1/ (felucca-bsp, CPU1 dual-core, TRS MIDI, BLE-MIDI, CDC-NCM, UAC1 Host, Wi-Fi), wl82/ & host/
 └── app/        # Top-level fm1_viz_app_t mode orchestrator + src/main.c entry point
 
 bbs/            # Self-hosted Browser-Based "Sister" (Canvas/WebGL scenes, Mediabunny MP4, waveform monitor)

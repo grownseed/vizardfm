@@ -25,9 +25,13 @@ FM-1 (B) running VizardFM automatically chooses its operating mode at power-on a
 * **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 10 seconds.
 * **How to open BBS:** Hold `GLO` to scan the **Wi-Fi Join QR** (or join **`VizardFM`**, password **`VIZARDFM`**), then open `http://192.168.4.1` (press `SEL` on `GLO` to toggle Wi-Fi Join / URL QR). Use **Wi-Fi Setup** in BBS (live status + auto-connect) to save your 2.4 GHz router credentials.
 
-### Wired USB-C to BBS (Zero Wireless Latency)
-* In Modes 2 or 3, plug FM-1 (B) into your computer via USB-C. It appears as **`VizardFM`** (USB MIDI + UAC1 Audio).
-* Click **USB WebMIDI** in BBS to stream 60 Hz telemetry and knob/key sync directly over USB-C without Wi-Fi.
+### Wired USB-C to BBS (CDC-NCM Ethernet + WebMIDI + Audio)
+* In Modes 2 or 3, plug FM-1 (B) into your computer or phone via USB-C. It appears as **`VizardFM FM-1`** (USB-MIDI + UAC1 Audio) **and** a driverless **USB CDC-NCM Ethernet** adapter (`http://192.168.7.1` / `http://vizard.local`) serving the self-hosted BBS & WebSockets over USB-C without affecting your internet connection.
+* You can also click **USB WebMIDI** in BBS to stream 60 Hz telemetry and knob/key sync over WebMIDI without Wi-Fi.
+
+### 3.5 mm TRS MIDI IN & BLE-MIDI Peripheral (All Modes)
+* Connect any hardware synth/groovebox to the **3.5 mm TRS MIDI IN** jack or pair wirelessly via **BLE-MIDI** (`VizardFM XXXX`): MIDI Clock (`0xF8`) syncs BPM, Note On triggers beat pulses, `CC 1–8` modulate `K1–K8`, `CC 9` picks the palette, and `Program Change` switches scenes.
+* Dual-core **CPU1** pixel rendering and **360 MHz** clock normalization run automatically at startup.
 
 ---
 

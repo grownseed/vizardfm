@@ -441,24 +441,21 @@ footer{
     <h2>Pocket standalone, wired USB-C, or wireless stage hotspot.</h2>
     <div class="grid-3">
       <div class="card">
-        <h3>1. Standalone USB-C Direct</h3>
+        <h3>1. Standalone USB-C, TRS &amp; BLE MIDI</h3>
         <p>
-          Connect another FM-1 or class-compliant UAC1 synth/groovebox via a powered USB-C hub (or powered source unit).
-          Wi-Fi stays off for battery life while VizardFM captures live USB audio (44.1/48 kHz) &amp; MIDI clock, runs local Q15 FFT visuals on its TFT, and passes drift-locked audio to headphones.
+          Connect another FM-1 or class-compliant UAC1 synth in Mode 1 for live USB audio (44.1/48 kHz) &amp; MIDI clock with headphone pass-through, or drive BPM, beat pulses, knobs (<code>CC 1&ndash;9</code>), and scenes (<code>PC</code>) via <strong>3.5 mm TRS MIDI IN</strong> or wireless <strong>BLE-MIDI</strong> (<code>VizardFM XXXX</code>) in any mode.
         </p>
       </div>
       <div class="card">
-        <h3>2. Wired USB-C WebMIDI + Audio</h3>
+        <h3>2. Wired USB-C BBS (CDC-NCM + WebMIDI)</h3>
         <p>
-          Plug VizardFM into your laptop or desktop over USB-C and open the <a href="./playground/">Playground (BBS)</a> —
-          zero-latency bidirectional knob, key, stinger, Mic/System Audio, and WebCodecs MP4 recording directly in Chrome/Edge over WebMIDI.
+          Plug VizardFM into your laptop or phone over USB-C: it exposes USB-MIDI, UAC1 Audio, and a driverless <strong>USB Ethernet (CDC-NCM)</strong> adapter serving BBS &amp; WebSockets directly at <code>http://192.168.7.1</code> (or open the <a href="./playground/">Playground</a> over WebMIDI).
         </p>
       </div>
       <div class="card">
-        <h3>3. Studio Wi-Fi &amp; Gig Hotspot</h3>
+        <h3>3. Studio Wi-Fi, Hotspot &amp; Dual-Core 360 MHz</h3>
         <p>
-          Connect to your 2.4 GHz studio router or let VizardFM spin up its built-in <code>VizardFM</code> hotspot
-          (<code>192.168.4.1</code>, with an on-screen QR code under <code>GLO</code>) to serve BBS offline with automatic Wi-Fi WebSocket connect.
+          Join your 2.4 GHz router or VizardFM's built-in <code>VizardFM</code> hotspot (<code>192.168.4.1</code>, QR under <code>GLO</code>) while the FM-1 runs at full <strong>360 MHz</strong> with <strong>CPU1 dual-core</strong> pixel FX rendering and automatic single-core fallback.
         </p>
       </div>
     </div>
