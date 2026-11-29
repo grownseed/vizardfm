@@ -8,6 +8,8 @@
 #include "../src/usb/uac_host_desc.h"
 #include "../src/usb/midi_uart_parser.h"
 #include "../src/net/usb_ncm_net.h"
+#define BLE_API static __attribute__((unused))
+#include "../src/platform/fm1/ble/ble_midi.c"
 #include "../src/app/fm1_viz_app.h"
 #include "../src/viz/palettes.h"
 #include "../src/viz/gfx.h"
@@ -680,6 +682,53 @@ static void test_usb_ncm_wired_bbs(void) {
     usb_ncm_net_stop(&ncm);
 }
 
+static void ble_sink_capture(void *ctx, uint32_t pkt, uint16_t ts) {
+    (void)ts;
+    test_midi_cap_t *c = (test_midi_cap_t *)ctx;
+    if (c->count < 32u) c->pkts[c->count++] = pkt;
+}
+
+static void test_ble_midi_decoder_and_routing(void) {
+    struct ble_midi_dec dec;
+    ble_midi_dec_reset(&dec);
+    test_midi_cap_t cap = {0};
+
+    /* Standard BLE-MIDI 1.0 packet: header 0x80 (ts hi=0), then:
+     *   0x81 0x90 0x3C 0x70  (Note On C4 vel 112 @ ts=1)
+     *   0x82 0xF8            (Clock @ ts=2)
+     *   0x83 0xB0 0x02 0x50  (CC 2 = 80 @ ts=3)
+     *   0x84 0xC0 0x05       (Program Change 5 @ ts=4) */
+    static const uint8_t ble_pkt[] = {
+        0x80,
+        0x81, 0x90, 0x3C, 0x70,
+        0x82, 0xF8,
+        0x83, 0xB0, 0x02, 0x50,
+        0x84, 0xC0, 0x05,
+    };
+    assert(ble_midi_dec(&dec, ble_pkt, (uint16_t)sizeof(ble_pkt), ble_sink_capture, &cap) == 1);
+    assert(ble_midi_last_ts(ble_pkt, (uint16_t)sizeof(ble_pkt)) == 4u);
+    assert(cap.count == 4u);
+
+    hal_host_reset();
+    fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    app.frame.scene_id = 0u;
+    app.frame.params[1] = 0u;
+    app.dsp.beat_pulse = 0u;
+
+    for (size_t i = 0; i < cap.count; i++) {
+        uint32_t pkt = cap.pkts[i];
+        uint8_t cin = (uint8_t)(pkt & 0x0Fu);
+        uint8_t bytes[3] = { (uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24) };
+        size_t n = (cin == 0xFu) ? 1u : (cin == 0xCu || cin == 0xDu) ? 2u : 3u;
+        fm1_viz_app_on_ext_midi(&app, bytes, n, 1000u + (uint32_t)i);
+    }
+    assert(app.dsp.beat_pulse >= 220u);
+    assert(app.frame.params[1] == 160u);
+    assert(app.frame.scene_id == 5u);
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -691,6 +740,7 @@ int main(void) {
     test_trs_midi_uart_parser_and_routing();
     test_dual_core_renderer_and_fallback();
     test_usb_ncm_wired_bbs();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_ble_midi_decoder_and_routing();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, BLE-MIDI decoder, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }

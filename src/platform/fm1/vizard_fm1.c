@@ -783,6 +783,9 @@ static void vizard_usb_ncm_poll(void) {
     usb_ncm_net_poll(&g_usb_ncm_net, fm1_ms);
 }
 
+/* Bare-metal FM-1 BLE-MIDI peripheral (shares 2.4 GHz RF with Wi-Fi via rf_share.h) */
+#include "vizard_ble_fm1.h"
+
 /* Bare-metal FM-1 Wi-Fi (SoftAP + STA + DHCP + Captive DNS/mDNS + mini_tcp HTTP/WS) */
 #include "vizard_wifi_fm1.h"
 
@@ -835,6 +838,9 @@ static void drain_usb_inputs(fm1_viz_app_t *app) {
             }
         }
     }
+
+    /* 1b. Drain BLE-MIDI peripheral packets (cable 2 -> unified external MIDI) */
+    drain_ble_midi(app);
 
     /* 2. Drain USB Audio OUT samples captured by fm1_alnk0_irq() into local fixed-point FFT */
     static int16_t fft_chunk[64u * 2u];
@@ -920,6 +926,9 @@ static void vizard_baremetal_main(void) {
     if (fm1_cpu1_on) {
         viz_renderer_set_worker(&g_vizard_app.renderer, vizard_cpu1_worker_run, vizard_cpu1_worker_wait);
     }
+    /* Start BLE-MIDI advertising ("VizardFM XXXX") in all modes (including Mode 1 USB Host) */
+    vw_init_mac();
+    vizard_ble_ensure_started(g_vw.mac);
 
     uint32_t last_frame_ms = fm1_ms;
     for (;;) {
@@ -932,6 +941,7 @@ static void vizard_baremetal_main(void) {
 
         /* Soft-key SysEx to enter UBOOT rescue or M-UPGRADE OTA over USB-MIDI */
         if (usb.uboot_req) {
+            vizard_ble_stop();
             fm1_cpu1_stop();
             vizard_usb_host_detach();
             usb_detach();
@@ -942,6 +952,7 @@ static void vizard_baremetal_main(void) {
         vizard_wifi_poll();
         if (usb.ota_req) {
             usb.ota_req = 0;
+            vizard_ble_stop();
             if (g_flash_ok) ota_session();
         }
 

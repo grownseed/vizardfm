@@ -275,6 +275,7 @@ def main() -> int:
         f"-I{app_dir}",
         "-Isrc/platform/fm1/freestanding",
         "-Isrc/platform/fm1/wifi",
+        "-Isrc/platform/fm1/ble",
         "-Isrc",
         *bsp_inc,
     ]

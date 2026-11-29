@@ -15,10 +15,6 @@
 #include "../../net/mini_tcp.h"
 #include "../../net/wifi_manager.h"
 
-/* Empty BLE IRQ stubs (fm1_ble.h declares them; BLE IRQs are never attached) */
-void ble_wl82_event_irq(void) {}
-void ble_wl82_rx_irq(void) {}
-
 #define VIZ_WIFI_TX_MAX    1536u
 #define VIZ_WIFI_RX_MAX    1536u
 #define VIZ_WA_PLAIN       8u      /* Unkeyed WCID for beacons, management, EAPOL */
@@ -118,16 +114,10 @@ static void vw_init_mac(void) {
 
 static bool vw_bring_radio_up(void) {
     if (g_vw.radio_up) return true;
-    /* Standard AC79 board defaults; fm1_rf_cal_on=1 calibrates live on silicon */
-    static const uint8_t k_x106[2]  = { 0x0Bu, 0x0Bu };
-    static const uint8_t k_x107[7]  = { 1u, 7u, 4u, 7u, 11u, 1u, 7u };
-    static const uint8_t k_x108[20] = { 0 };
-    static const uint8_t k_x187[68] = { 0 };
 
-    silence_audio_dma();
-    fm1_wdt_feed();
-    fm1_rf_cal_on = 1u;
-    fm1_ble_rf_init(k_x106, k_x107, k_x108, k_x187);
+    vw_init_mac();
+    /* Bring up shared 2.4 GHz RF + BLE-MIDI peripheral once (rfs_rf_up prevents double calibration) */
+    vizard_ble_ensure_started(g_vw.mac);
     fm1_wdt_feed();
     fm1_wifi_up(fm1_wlc_hi, fm1_wlc_c, FM1_WLC_N);
     fm1_wifi_fallback_sdk();
