@@ -77,6 +77,8 @@ def main() -> int:
             'content="./media/vizardfm-showcase-poster.jpg"',
             f'content="{base_url}/media/vizardfm-showcase-poster.jpg"',
         )
+    flasher_ver = sha256_file(SITE_SRC / "flasher.js")[:10]
+    index_html = index_html.replace("from './flasher.js'", f"from './flasher.js?v={flasher_ver}'")
     (out / "index.html").write_text(index_html, encoding="utf-8")
     shutil.copy2(SITE_SRC / "flasher.js", out / "flasher.js")
     media_src = SITE_SRC / "media"
@@ -176,6 +178,8 @@ def main() -> int:
         "  X-Content-Type-Options: nosniff\n"
         "  Referrer-Policy: strict-origin-when-cross-origin\n"
         "  Permissions-Policy: midi=(self), microphone=(self), display-capture=(self)\n\n"
+        "/flasher.js\n"
+        "  Cache-Control: public, max-age=0, must-revalidate\n\n"
         "/downloads/latest.json\n"
         "  Cache-Control: public, max-age=60\n\n"
         "/screenshots/*\n"
