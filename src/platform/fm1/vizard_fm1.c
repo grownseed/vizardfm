@@ -67,8 +67,10 @@ static uint32_t g_flash_jedec;
 #include "fm1_lcd.h"
 #include "fm1_audio.h"
 #include "fm1_flash.h"
+#include "fm1_uart.h"
 #include "fm1_ble.h"
 #include "fm1_wifi.h"
+#include "../../usb/midi_uart_parser.h"
 #include "libc.c"
 #include "usb.c"
 #include "ota.c"
@@ -238,6 +240,43 @@ void fm1_alnk0_irq(void) {
     }
 }
 
+/* 3.5 mm TRS MIDI IN: UART1 RX DMA ring (PH8, 31,250 baud) -> cable 1 packets */
+#define VIZ_TRS_MIDI_RING_N 128u
+static volatile uint8_t g_trs_midi_ring[VIZ_TRS_MIDI_RING_N] __attribute__((aligned(16)));
+static viz_midi_uart_parser_t g_trs_midi_parser;
+static uint32_t g_trs_midi_rd;
+static uint32_t g_trs_midi_pend;
+
+static void vizard_trs_midi_emit(uint32_t pkt, void *ctx) {
+    (void)ctx;
+    vizard_bsp_midi_rx_pkt(pkt);
+}
+
+static void vizard_trs_midi_init(void) {
+    viz_midi_uart_init(&g_trs_midi_parser, 1u); /* cable 1 = 3.5 mm TRS MIDI IN */
+    g_trs_midi_rd = 0u;
+    g_trs_midi_pend = 0u;
+    fm1_uart1_midi_init(g_trs_midi_ring, VIZ_TRS_MIDI_RING_N);
+}
+
+static void vizard_trs_midi_poll(void) {
+    uint32_t n = fm1_uart1_rx_take();
+    if (n == 0u) return;
+    g_trs_midi_pend += n;
+    if (g_trs_midi_pend > VIZ_TRS_MIDI_RING_N) {
+        g_trs_midi_parser.drops += g_trs_midi_pend - VIZ_TRS_MIDI_RING_N;
+        g_trs_midi_rd = (g_trs_midi_rd + g_trs_midi_pend - VIZ_TRS_MIDI_RING_N) & (VIZ_TRS_MIDI_RING_N - 1u);
+        g_trs_midi_pend = VIZ_TRS_MIDI_RING_N;
+        viz_midi_uart_reset(&g_trs_midi_parser);
+    }
+    while (g_trs_midi_pend) {
+        uint8_t b = g_trs_midi_ring[g_trs_midi_rd];
+        g_trs_midi_rd = (g_trs_midi_rd + 1u) & (VIZ_TRS_MIDI_RING_N - 1u);
+        g_trs_midi_pend--;
+        viz_midi_uart_feed_byte(&g_trs_midi_parser, b, vizard_trs_midi_emit, NULL);
+    }
+}
+
 void fm1_timer5_irq(void) {
     static uint32_t sub, last, acc;
     static uint8_t  init, usb_due;
@@ -268,6 +307,7 @@ void fm1_timer5_irq(void) {
     }
     if (usb_due && !g_in_audio) {
         usb_due = 0u;
+        vizard_trs_midi_poll();
         if (vizard_usb_host_active()) {
             vuh_poll();
         } else {
@@ -724,11 +764,12 @@ static void drain_usb_inputs(fm1_viz_app_t *app) {
         fm1_wdt_feed();
     }
 
-    /* 1. Drain USB-MIDI packets -> decode CIN payload length (1..3 bytes) */
+    /* 1. Drain USB/TRS/BLE MIDI CIN packets -> decode payload length (1..3 bytes) */
     while (g_midi_rx_r != g_midi_rx_w) {
         uint32_t pkt = g_midi_rx_ring[g_midi_rx_r & (VIZ_MIDI_RX_RING_N - 1u)];
         g_midi_rx_r++;
-        uint8_t cin = (uint8_t)(pkt & 0x0Fu);
+        uint8_t cable = (uint8_t)((pkt >> 4) & 0x0Fu);
+        uint8_t cin   = (uint8_t)(pkt & 0x0Fu);
         uint8_t bytes[3] = { (uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24) };
         size_t n = 0;
         if (cin == 0x4u || cin == 0x7u || cin == 0x8u || cin == 0x9u ||
@@ -737,8 +778,18 @@ static void drain_usb_inputs(fm1_viz_app_t *app) {
         else if (cin == 0x5u || cin == 0xFu) n = 1u;
 
         if (n > 0) {
-            if (g_usb_dev_on && g_dev_midi_cb) g_dev_midi_cb(bytes, n, g_dev_ctx);
-            else if (g_usb_host_on && g_host_midi_cb) g_host_midi_cb(bytes, n, g_host_ctx);
+            if (cable == 1u || cable == 2u) {
+                /* Cable 1 = 3.5 mm TRS MIDI IN, Cable 2 = BLE MIDI -> always drive visuals */
+                fm1_viz_app_on_ext_midi(app, bytes, n, fm1_ms);
+            } else {
+                /* Cable 0 = USB Device (BBS SysEx + musical MIDI) or USB Host */
+                if (g_usb_dev_on && g_dev_midi_cb) g_dev_midi_cb(bytes, n, g_dev_ctx);
+                else if (g_usb_host_on && g_host_midi_cb) g_host_midi_cb(bytes, n, g_host_ctx);
+                /* Also route non-SysEx musical MIDI (Clock, Note On, CC, PC) from USB Device */
+                if (g_usb_dev_on && cin != 0x4u && cin != 0x5u && cin != 0x6u && cin != 0x7u) {
+                    fm1_viz_app_on_ext_midi(app, bytes, n, fm1_ms);
+                }
+            }
         }
     }
 
@@ -777,6 +828,7 @@ static void vizard_baremetal_main(void) {
 
     fm1_input_init();
     fm1_adc_init();
+    vizard_trs_midi_init(); /* UART1 RX DMA on PH8 before TIMER5 starts (PORTH RMW) */
     g_input_ready = true;
 
     usb_start();

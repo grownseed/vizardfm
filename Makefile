@@ -47,6 +47,7 @@ NET_SRCS := \
 
 M4_SRCS := \
 	src/dsp/audio_fft.c \
+	src/usb/midi_uart_parser.c \
 	src/usb/usb_host_fm1.c \
 	src/app/fm1_viz_app.c
 

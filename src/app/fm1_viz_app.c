@@ -510,6 +510,65 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     }
 }
 
+void fm1_viz_app_on_ext_midi(fm1_viz_app_t *app, const uint8_t *midi_bytes, size_t len, uint32_t now_ms) {
+    if (!app || !midi_bytes || len == 0u) return;
+    uint8_t status = midi_bytes[0];
+    app->ext_midi_msgs++;
+
+    /* MIDI Clock (24 PPQN) -> sync BPM */
+    if (status == 0xF8u) {
+        app->ext_midi_clock_ticks++;
+        if ((app->ext_midi_clock_ticks % 24u) == 0u) {
+            if (app->ext_midi_last_clock_ms > 0u && now_ms > app->ext_midi_last_clock_ms) {
+                uint32_t qn_ms = now_ms - app->ext_midi_last_clock_ms;
+                if (qn_ms >= 250u && qn_ms <= 1500u) {
+                    app->ui.bpm = (uint8_t)(60000u / qn_ms);
+                }
+            }
+            app->ext_midi_last_clock_ms = now_ms ? now_ms : 1u;
+            app->ui.last_beat_ms = now_ms;
+        }
+        return;
+    }
+    if (status == 0xFAu || status == 0xFBu) {
+        /* MIDI Start / Continue -> align clock phase */
+        app->ext_midi_clock_ticks = 0u;
+        app->ext_midi_last_clock_ms = now_ms ? now_ms : 1u;
+        return;
+    }
+
+    uint8_t type = (uint8_t)(status & 0xF0u);
+    if (type == 0x90u && len >= 3u) {
+        /* Note On -> trigger beat pulse & pitch-mapped band energy */
+        uint8_t note = midi_bytes[1] & 0x7Fu;
+        uint8_t vel  = midi_bytes[2] & 0x7Fu;
+        if (vel > 0u) {
+            uint8_t pulse = (vel >= 127u) ? 255u : (uint8_t)(vel * 2u);
+            if (pulse > app->dsp.beat_pulse) app->dsp.beat_pulse = pulse;
+            uint8_t band = (uint8_t)((note * VIZ_NUM_BANDS) / 128u);
+            if (band >= VIZ_NUM_BANDS) band = VIZ_NUM_BANDS - 1u;
+            if (pulse > app->dsp.smooth_bands[band]) app->dsp.smooth_bands[band] = pulse;
+            if ((uint8_t)(pulse / 2u) > app->dsp.smooth_rms) app->dsp.smooth_rms = (uint8_t)(pulse / 2u);
+        }
+    } else if (type == 0xB0u && len >= 3u) {
+        /* CC 1..8 -> scene params[0..7]; CC 9 -> palette */
+        uint8_t cc  = midi_bytes[1] & 0x7Fu;
+        uint8_t val = midi_bytes[2] & 0x7Fu;
+        uint8_t scaled = (val >= 127u) ? 255u : (uint8_t)(val * 2u);
+        if (cc >= 1u && cc <= 8u) {
+            app->frame.params[cc - 1u] = scaled;
+        } else if (cc == 9u) {
+            uint8_t np = viz_palettes_count();
+            if (np > 0u) app->frame.palette_id = (uint8_t)((val * np) / 128u);
+        }
+    } else if (type == 0xC0u && len >= 2u) {
+        /* Program Change -> select built-in scene */
+        uint8_t prog = midi_bytes[1] & 0x7Fu;
+        uint8_t ns = viz_scenes_count();
+        if (ns > 0u) app->frame.scene_id = (uint8_t)(prog % ns);
+    }
+}
+
 void fm1_viz_app_shutdown(fm1_viz_app_t *app) {
     if (!app) return;
     teardown_all_transports(app);

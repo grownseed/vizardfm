@@ -38,6 +38,11 @@ typedef struct {
     qr_matrix_t         qr_cache;
     char                qr_cached_url[48];
 
+    /* External musical MIDI (3.5 mm TRS MIDI IN, BLE MIDI, USB MIDI) clock & telemetry */
+    uint32_t            ext_midi_clock_ticks;
+    uint32_t            ext_midi_last_clock_ms;
+    uint32_t            ext_midi_msgs;
+
     /* 2.0s Startup boot splash (skippable on any button/key press) */
     bool                splash_active;
     bool                splash_started;
@@ -48,6 +53,7 @@ typedef struct {
 
 bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrough);
 bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode);
+void fm1_viz_app_on_ext_midi(fm1_viz_app_t *app, const uint8_t *midi_bytes, size_t len, uint32_t now_ms);
 void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms);
 void fm1_viz_app_shutdown(fm1_viz_app_t *app);
 

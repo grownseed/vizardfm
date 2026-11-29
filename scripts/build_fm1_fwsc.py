@@ -49,6 +49,7 @@ VIZARD_C_SRCS = [
     "src/ui/hw_ui.c",
     "src/storage/flash_store.c",
     "src/dsp/audio_fft.c",
+    "src/usb/midi_uart_parser.c",
     "src/usb/usb_device_viz.c",
     "src/usb/usb_host_fm1.c",
     "src/net/wifi_manager.c",

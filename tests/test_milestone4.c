@@ -6,6 +6,7 @@
 #include "../src/dsp/audio_fft.h"
 #include "../src/usb/usb_host_fm1.h"
 #include "../src/usb/uac_host_desc.h"
+#include "../src/usb/midi_uart_parser.h"
 #include "../src/app/fm1_viz_app.h"
 #include "../src/viz/palettes.h"
 #include "../src/viz/gfx.h"
@@ -430,6 +431,76 @@ static void test_uac1_host_descriptor_parser(void) {
     assert(vuh_parse_config(fm1_cfg, 15u, &dev) == 0);
 }
 
+typedef struct {
+    uint32_t pkts[32];
+    size_t   count;
+} test_midi_cap_t;
+
+static void capture_midi_pkt(uint32_t pkt, void *ctx) {
+    test_midi_cap_t *c = (test_midi_cap_t *)ctx;
+    if (c->count < 32u) c->pkts[c->count++] = pkt;
+}
+
+static void test_trs_midi_uart_parser_and_routing(void) {
+    viz_midi_uart_parser_t p;
+    viz_midi_uart_init(&p, 1u); /* cable 1 = 3.5 mm TRS MIDI IN */
+    test_midi_cap_t cap = {0};
+
+    /* Stream: Note On + interleaved 0xF8 Clock + Running Status Note On + SysEx (ignored) + 1-byte Program Change + CC */
+    static const uint8_t stream[] = {
+        0x90, 0x3C, 0xF8, 0x64,             /* Note On C4 vel 100 with Clock inside */
+        0x40, 0x7F,                          /* Running status Note On E4 vel 127 */
+        0xF0, 0x7E, 0x01, 0x02, 0xF8, 0xF7,  /* SysEx ignored, interleaved Clock still passes! */
+        0xC0, 0x04,                          /* 1-byte Program Change -> scene 4 */
+        0xB0, 0x01, 0x40,                    /* CC 1 = 64 -> param[0] = 128 */
+        0xFA,                                /* MIDI Start */
+    };
+    viz_midi_uart_feed(&p, stream, sizeof(stream), capture_midi_pkt, &cap);
+    assert(cap.count == 7u);
+    /* 0: Clock 0xF8 on cable 1 */
+    assert(cap.pkts[0] == (0x1Fu | (0xF8u << 8)));
+    /* 1: Note On C4 vel 100 on cable 1 */
+    assert(cap.pkts[1] == (0x19u | (0x90u << 8) | (0x3Cu << 16) | (0x64u << 24)));
+    /* 2: Running-status Note On E4 vel 127 */
+    assert(cap.pkts[2] == (0x19u | (0x90u << 8) | (0x40u << 16) | (0x7Fu << 24)));
+    /* 3: Interleaved Clock inside SysEx */
+    assert(cap.pkts[3] == (0x1Fu | (0xF8u << 8)));
+    /* 4: Program Change 4 */
+    assert(cap.pkts[4] == (0x1Cu | (0xC0u << 8) | (0x04u << 16)));
+    /* 5: CC 1 = 64 */
+    assert(cap.pkts[5] == (0x1Bu | (0xB0u << 8) | (0x01u << 16) | (0x40u << 24)));
+    /* 6: Start 0xFA */
+    assert(cap.pkts[6] == (0x1Fu | (0xFAu << 8)));
+
+    /* Verify unified external musical MIDI routing into fm1_viz_app_t */
+    hal_host_reset();
+    fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    app.frame.scene_id = 0u;
+    app.frame.params[0] = 0u;
+    app.dsp.beat_pulse = 0u;
+
+    const uint8_t pc[2] = { 0xC0, 0x03 };
+    fm1_viz_app_on_ext_midi(&app, pc, 2u, 1000u);
+    assert(app.frame.scene_id == 3u);
+
+    const uint8_t cc1[3] = { 0xB0, 0x01, 0x7F };
+    fm1_viz_app_on_ext_midi(&app, cc1, 3u, 1005u);
+    assert(app.frame.params[0] == 255u);
+
+    const uint8_t note[3] = { 0x90, 0x24, 0x78 };
+    fm1_viz_app_on_ext_midi(&app, note, 3u, 1010u);
+    assert(app.dsp.beat_pulse >= 240u);
+
+    /* 48 MIDI clocks at 500ms per quarter note -> 120 BPM */
+    const uint8_t clk[1] = { 0xF8 };
+    for (uint32_t i = 0; i < 48u; i++) {
+        fm1_viz_app_on_ext_midi(&app, clk, 1u, 2000u + (i * 500u) / 24u);
+    }
+    assert(app.ui.bpm >= 118u && app.ui.bpm <= 122u);
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -438,6 +509,7 @@ int main(void) {
     test_boot_splash();
     test_page_squares_isolated_from_fx();
     test_uac1_host_descriptor_parser();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_trs_midi_uart_parser_and_routing();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }
