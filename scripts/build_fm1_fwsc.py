@@ -229,6 +229,11 @@ def main() -> int:
             raise SystemExit(f"ERROR: Missing JieLi AC79 SDK file: {sdk / rel}")
     if not (bsp / "tools" / "fm1pkg.py").exists():
         raise SystemExit(f"ERROR: Missing felucca-bsp at {bsp}")
+    if "usb_ncm_ready" not in (bsp / "chip" / "usb.c").read_text(errors="ignore"):
+        raise SystemExit(
+            f"ERROR: felucca-bsp at {bsp} is too old (missing FELUCCA_NCM / usb_ncm_ready). "
+            "Update felucca-bsp to commit fdd709f or newer (e.g. rebuild docker/Dockerfile.wl82)."
+        )
 
     OUT.mkdir(parents=True, exist_ok=True)
     ldr_dir = OUT / "loader"

@@ -9,6 +9,7 @@ ARG WL82_TOOLCHAIN_URL="https://pkgman.jieliapp.com/s/linux-toolchain"
 ARG WL82_SDK_REPO="https://github.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
 ARG WL82_SDK_REF=""
 ARG FELUCCA_BSP_REPO="https://github.com/hugelton/felucca-bsp.git"
+ARG FELUCCA_BSP_REF="1469240242ff4bd7a5d8b0fe4ea910cb3c894daa"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     JIELI_TOOLCHAIN=/opt/jieli/toolchain \
@@ -35,8 +36,12 @@ RUN mkdir -p /opt/jieli && \
     ln -sfn "${TC}" /opt/jieli/toolchain && \
     test -x /opt/jieli/toolchain/pi32v2/bin/clang
 
-# 2. Clone MPL-2.0 M-VAVE FM-1 Board Support Package (felucca-bsp)
-RUN git clone --depth 1 "${FELUCCA_BSP_REPO}" "${FELUCCA_BSP}"
+# 2. Clone MPL-2.0 M-VAVE FM-1 Board Support Package (felucca-bsp) at pinned ref (includes CDC-NCM, CPU1, UART1, BLE)
+RUN mkdir -p "${FELUCCA_BSP}" && cd "${FELUCCA_BSP}" && \
+    git init -q . && \
+    git fetch -q --depth 1 "${FELUCCA_BSP_REPO}" "${FELUCCA_BSP_REF}" && \
+    git checkout -q FETCH_HEAD && \
+    grep -q usb_ncm_ready "${FELUCCA_BSP}/chip/usb.c"
 
 # 3. Fetch JieLi AC79 SDK (needs cpu/wl82/tools/{uboot.boot,cfg_tool.bin,cfg/eq_cfg_hw.bin})
 #    Tries WL82_SDK_REPO first, falling back to JieLi's official Gitee repo if GitHub lacks it.
