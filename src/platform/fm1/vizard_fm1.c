@@ -34,6 +34,8 @@
 #define FELUCCA_SX_IN            2048u
 #define SXQ                      128u
 #define FELUCCA_CDC              0
+#define FELUCCA_NCM              1
+#define FELUCCA_NCM_TX_MAX       1518u
 #define FELUCCA_UAC              1
 #define FELUCCA_UAC_OUT          1
 #define FELUCCA_UAC_48K          0
@@ -91,6 +93,7 @@ static uint32_t g_flash_jedec;
 
 #include "../../hal/hal.h"
 #include "../../app/fm1_viz_app.h"
+#include "../../net/usb_ncm_net.h"
 #include "../../viz/gfx.h"
 
 /* Linker symbols from vizard_fm1.ld */
@@ -746,6 +749,40 @@ void hal_audio_dac_deinit(void) {
     g_dac_r = g_dac_w;
 }
 
+/* Bare-metal USB CDC-NCM wired Ethernet bridge (http://192.168.7.1 over USB-C) */
+static usb_ncm_net_t g_usb_ncm_net;
+
+static bool vizard_ncm_eth_tx(void *ctx, const uint8_t *eth, uint32_t len) {
+    (void)ctx;
+    if (!usb_ncm_ready() || len > FELUCCA_NCM_TX_MAX) return false;
+    uint32_t t0 = fm1_ms;
+    uint8_t *dst = usb_ncm_tx_frame();
+    while (!dst && (uint32_t)(fm1_ms - t0) < 5u) {
+        fm1_wdt_feed();
+        dst = usb_ncm_tx_frame();
+    }
+    if (!dst) return false;
+    memcpy(dst, eth, len);
+    return usb_ncm_tx_send(len) != 0;
+}
+
+static void vizard_ncm_on_datagram(void *ctx, const uint8_t *eth, uint32_t len) {
+    (void)ctx;
+    usb_ncm_net_rx_eth(&g_usb_ncm_net, eth, len, fm1_ms);
+}
+
+static void vizard_usb_ncm_poll(void) {
+    if (!g_usb_ncm_net.running || !usb_ncm_ready()) return;
+    for (uint32_t i = 0; i < 4u; i++) {
+        const uint8_t *ntb = NULL;
+        uint32_t n = usb_ncm_rx(&ntb);
+        if (!n) break;
+        (void)ncm_ntb_each(ntb, n, vizard_ncm_on_datagram, NULL);
+        usb_ncm_rx_done();
+    }
+    usb_ncm_net_poll(&g_usb_ncm_net, fm1_ms);
+}
+
 /* Bare-metal FM-1 Wi-Fi (SoftAP + STA + DHCP + Captive DNS/mDNS + mini_tcp HTTP/WS) */
 #include "vizard_wifi_fm1.h"
 
@@ -850,6 +887,10 @@ static void vizard_baremetal_main(void) {
     vizard_trs_midi_init(); /* UART1 RX DMA on PH8 before TIMER5 starts (PORTH RMW) */
     g_input_ready = true;
 
+    {
+        static const uint8_t k_ncm_host_mac[6] = { 0x02u, 0x56u, 0x49u, 0x5Au, 0x46u, 0x4Eu };
+        usb_ncm_set_mac(k_ncm_host_mac);
+    }
     usb_start();
 
     /* Attach ALNK0 I2S DMA ISR BEFORE locking top of RAM & enabling IRQs.

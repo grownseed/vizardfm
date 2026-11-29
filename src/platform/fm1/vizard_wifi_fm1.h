@@ -543,7 +543,8 @@ static void vw_drain_rx(uint32_t max_frames) {
 }
 
 static bool vizard_wifi_http_busy(void) {
-    return (g_vw.ap_up || g_vw.sta_up) && mini_tcp_is_streaming(&g_vw.tcp);
+    return ((g_vw.ap_up || g_vw.sta_up) && mini_tcp_is_streaming(&g_vw.tcp)) ||
+           usb_ncm_net_is_streaming(&g_usb_ncm_net);
 }
 
 /* Main-loop cooperative Wi-Fi poll (called continuously between display frames) */
@@ -845,29 +846,39 @@ void hal_wifi_get_diag(char *buf, size_t buf_len) {
              (unsigned)(g_vw.tx_err % 100u), (unsigned)(g_vw.mac_tx_fail % 1000u));
 }
 
-/* ---- http_ws_server.c bare-metal hooks ---- */
+/* ---- http_ws_server.c bare-metal hooks (Wi-Fi + USB CDC-NCM) ---- */
 bool fm1_wifi_net_start(uint16_t port, bool captive_portal, const net_server_cb_t *cb) {
+    static const uint8_t k_ncm_dev_mac[6] = { 0x02u, 0x56u, 0x49u, 0x5Au, 0x46u, 0x4Du };
     g_vw.net_want = true;
     g_vw.net_port = port ? port : 80u;
     g_vw.net_captive = captive_portal;
     if (cb) g_vw.net_cb = *cb;
     uint32_t ip = g_vw.ip ? g_vw.ip : VIZ_WA_IP;
     mini_tcp_init(&g_vw.tcp, g_vw.net_port, ip, captive_portal, cb, vw_tcp_tx_cb, NULL);
+    usb_ncm_net_init(&g_usb_ncm_net, k_ncm_dev_mac, g_vw.net_port, cb, vizard_ncm_eth_tx, NULL);
     return true;
 }
 
 void fm1_wifi_net_stop(void) {
     g_vw.net_want = false;
     mini_tcp_stop(&g_vw.tcp);
+    usb_ncm_net_stop(&g_usb_ncm_net);
 }
 
 void fm1_wifi_net_poll(void) {
+    vizard_usb_ncm_poll();
     vizard_wifi_poll();
 }
 
 bool fm1_wifi_net_broadcast_ctrl(const viz_ctrl_pkt_t *evt) {
-    if (!g_vw.ap_up && !g_vw.sta_up) return false;
-    return mini_tcp_broadcast_ctrl(&g_vw.tcp, evt, fm1_ms);
+    bool ok = false;
+    if (g_usb_ncm_net.running && usb_ncm_ready()) {
+        ok |= usb_ncm_net_broadcast_ctrl(&g_usb_ncm_net, evt, fm1_ms);
+    }
+    if (g_vw.ap_up || g_vw.sta_up) {
+        ok |= mini_tcp_broadcast_ctrl(&g_vw.tcp, evt, fm1_ms);
+    }
+    return ok;
 }
 
 #endif /* VIZARD_WIFI_FM1_H */

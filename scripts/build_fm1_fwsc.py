@@ -55,6 +55,7 @@ VIZARD_C_SRCS = [
     "src/net/wifi_manager.c",
     "src/net/http_ws_server.c",
     "src/net/mini_tcp.c",
+    "src/net/usb_ncm_net.c",
     "src/app/fm1_viz_app.c",
     "src/platform/fm1/vizard_fm1.c",
 ]

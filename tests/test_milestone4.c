@@ -7,6 +7,7 @@
 #include "../src/usb/usb_host_fm1.h"
 #include "../src/usb/uac_host_desc.h"
 #include "../src/usb/midi_uart_parser.h"
+#include "../src/net/usb_ncm_net.h"
 #include "../src/app/fm1_viz_app.h"
 #include "../src/viz/palettes.h"
 #include "../src/viz/gfx.h"
@@ -553,6 +554,132 @@ static void test_dual_core_renderer_and_fallback(void) {
     assert(memcmp(viz_renderer_fb(&r_single), viz_renderer_fb(&r_fb), VIZ_DISP_FB_BYTES) == 0);
 }
 
+typedef struct {
+    uint8_t  last_frame[USB_NCM_ETH_MAX];
+    uint32_t last_len;
+    uint32_t count;
+} test_ncm_cap_t;
+
+static bool capture_ncm_tx(void *ctx, const uint8_t *eth, uint32_t len) {
+    test_ncm_cap_t *c = (test_ncm_cap_t *)ctx;
+    if (len > sizeof(c->last_frame)) return false;
+    memcpy(c->last_frame, eth, len);
+    c->last_len = len;
+    c->count++;
+    return true;
+}
+
+static uint16_t test_ip_csum(const uint8_t *p, uint32_t n) {
+    uint32_t s = 0u;
+    for (uint32_t i = 0; i + 1u < n; i += 2u) s += ((uint32_t)p[i] << 8) | p[i + 1u];
+    while (s >> 16) s = (s & 0xFFFFu) + (s >> 16);
+    return (uint16_t)(~s & 0xFFFFu);
+}
+
+static void test_usb_ncm_wired_bbs(void) {
+    static usb_ncm_net_t ncm;
+    test_ncm_cap_t cap = {0};
+    const uint8_t dev_mac[6]  = { 0x02, 0x56, 0x49, 0x5A, 0x46, 0x4D };
+    const uint8_t host_mac[6] = { 0x02, 0x56, 0x49, 0x5A, 0x46, 0x4E };
+    usb_ncm_net_init(&ncm, dev_mac, 80u, NULL, capture_ncm_tx, &cap);
+
+    /* 1. ARP Who-Has 192.168.7.1 -> ARP Reply with dev_mac */
+    uint8_t arp[42] = {0};
+    memset(arp, 0xFF, 6);
+    memcpy(arp + 6, host_mac, 6);
+    arp[12] = 0x08; arp[13] = 0x06;
+    arp[15] = 1; arp[16] = 0x08; arp[18] = 6; arp[19] = 4; arp[21] = 1;
+    memcpy(arp + 22, host_mac, 6);
+    arp[28] = 192; arp[29] = 168; arp[30] = 7; arp[31] = 2;
+    arp[38] = 192; arp[39] = 168; arp[40] = 7; arp[41] = 1;
+    usb_ncm_net_rx_eth(&ncm, arp, sizeof(arp), 100u);
+    assert(ncm.arp_replies == 1u);
+    assert(cap.last_len == 42u && cap.last_frame[21] == 2u);
+    assert(memcmp(cap.last_frame + 22, dev_mac, 6) == 0);
+
+    /* 2. ICMP Echo Request -> Echo Reply */
+    uint8_t icmp[14 + 20 + 12] = {0};
+    memcpy(icmp, dev_mac, 6); memcpy(icmp + 6, host_mac, 6);
+    icmp[12] = 0x08; icmp[13] = 0x00;
+    uint8_t *ip = icmp + 14;
+    ip[0] = 0x45; ip[3] = 32; ip[8] = 64; ip[9] = 1;
+    ip[12] = 192; ip[13] = 168; ip[14] = 7; ip[15] = 2;
+    ip[16] = 192; ip[17] = 168; ip[18] = 7; ip[19] = 1;
+    uint16_t cs = test_ip_csum(ip, 20u);
+    ip[10] = (uint8_t)(cs >> 8); ip[11] = (uint8_t)(cs & 0xFFu);
+    ip[20] = 8u; /* Echo Request */
+    ip[28] = 'V'; ip[29] = 'I'; ip[30] = 'Z'; ip[31] = '!';
+    usb_ncm_net_rx_eth(&ncm, icmp, sizeof(icmp), 110u);
+    assert(ncm.icmp_replies == 1u);
+    assert(cap.last_frame[34] == 0u); /* Echo Reply */
+
+    /* 3. DHCP DISCOVER -> DHCPOFFER (192.168.7.2, no gateway opt 3) */
+    uint8_t dhcp[14 + 20 + 8 + 248] = {0};
+    memset(dhcp, 0xFF, 6); memcpy(dhcp + 6, host_mac, 6);
+    dhcp[12] = 0x08; dhcp[13] = 0x00;
+    ip = dhcp + 14;
+    ip[0] = 0x45; ip[2] = (uint8_t)((20 + 8 + 248) >> 8); ip[3] = (uint8_t)((20 + 8 + 248) & 0xFFu);
+    ip[8] = 64; ip[9] = 17;
+    ip[16] = 255; ip[17] = 255; ip[18] = 255; ip[19] = 255;
+    cs = test_ip_csum(ip, 20u);
+    ip[10] = (uint8_t)(cs >> 8); ip[11] = (uint8_t)(cs & 0xFFu);
+    uint8_t *udp = ip + 20;
+    udp[1] = 68; udp[3] = 67;
+    udp[4] = (uint8_t)((8 + 248) >> 8); udp[5] = (uint8_t)((8 + 248) & 0xFFu);
+    uint8_t *bootp = udp + 8;
+    bootp[0] = 1; bootp[1] = 1; bootp[2] = 6;
+    bootp[4] = 0x12; bootp[5] = 0x34; bootp[6] = 0x56; bootp[7] = 0x78;
+    bootp[10] = 0x80; /* broadcast flag */
+    memcpy(bootp + 28, host_mac, 6);
+    bootp[236] = 0x63; bootp[237] = 0x82; bootp[238] = 0x53; bootp[239] = 0x63;
+    bootp[240] = 53; bootp[241] = 1; bootp[242] = 1; bootp[243] = 255;
+    usb_ncm_net_rx_eth(&ncm, dhcp, sizeof(dhcp), 120u);
+    assert(ncm.dhcp_replies == 1u);
+    /* Verify offered IP = 192.168.7.2 at BOOTP yiaddr (14 + 20 + 8 + 16 = 58) */
+    assert(cap.last_frame[58] == 192 && cap.last_frame[59] == 168 &&
+           cap.last_frame[60] == 7 && cap.last_frame[61] == 2);
+
+    /* 4. mDNS query for vizard.local -> A record 192.168.7.1 */
+    uint8_t mdns[14 + 20 + 8 + 30] = {0};
+    memcpy(mdns + 6, host_mac, 6);
+    mdns[12] = 0x08; mdns[13] = 0x00;
+    ip = mdns + 14;
+    ip[0] = 0x45; ip[3] = 20 + 8 + 30; ip[8] = 64; ip[9] = 17;
+    ip[12] = 192; ip[13] = 168; ip[14] = 7; ip[15] = 2;
+    ip[16] = 224; ip[17] = 0; ip[18] = 0; ip[19] = 251;
+    cs = test_ip_csum(ip, 20u);
+    ip[10] = (uint8_t)(cs >> 8); ip[11] = (uint8_t)(cs & 0xFFu);
+    udp = ip + 20;
+    udp[0] = 0x14; udp[1] = 0xE9; udp[2] = 0x14; udp[3] = 0xE9; udp[5] = 8 + 30;
+    uint8_t *dns = udp + 8;
+    dns[5] = 1; /* QDCOUNT=1 */
+    dns[12] = 6; memcpy(dns + 13, "vizard", 6);
+    dns[19] = 5; memcpy(dns + 20, "local", 5);
+    dns[25] = 0; dns[27] = 1; dns[29] = 1;
+    usb_ncm_net_rx_eth(&ncm, mdns, sizeof(mdns), 130u);
+    assert(ncm.mdns_replies == 1u);
+
+    /* 5. TCP SYN to port 80 -> SYN-ACK from mini_tcp */
+    uint8_t syn[14 + 20 + 20] = {0};
+    memcpy(syn, dev_mac, 6); memcpy(syn + 6, host_mac, 6);
+    syn[12] = 0x08; syn[13] = 0x00;
+    ip = syn + 14;
+    ip[0] = 0x45; ip[3] = 40; ip[8] = 64; ip[9] = 6;
+    ip[12] = 192; ip[13] = 168; ip[14] = 7; ip[15] = 2;
+    ip[16] = 192; ip[17] = 168; ip[18] = 7; ip[19] = 1;
+    cs = test_ip_csum(ip, 20u);
+    ip[10] = (uint8_t)(cs >> 8); ip[11] = (uint8_t)(cs & 0xFFu);
+    uint8_t *tcp = ip + 20;
+    tcp[0] = 0xC0; tcp[1] = 0x01; tcp[3] = 80; /* src 49153 -> dst 80 */
+    tcp[12] = 0x50; tcp[13] = 0x02; /* SYN */
+    tcp[14] = 0x20; tcp[15] = 0x00;
+    uint32_t tx_before = cap.count;
+    usb_ncm_net_rx_eth(&ncm, syn, sizeof(syn), 140u);
+    assert(cap.count == tx_before + 1u);
+    assert((cap.last_frame[14 + 20 + 13] & 0x12u) == 0x12u); /* SYN + ACK */
+    usb_ncm_net_stop(&ncm);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -563,6 +690,7 @@ int main(void) {
     test_uac1_host_descriptor_parser();
     test_trs_midi_uart_parser_and_routing();
     test_dual_core_renderer_and_fallback();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_usb_ncm_wired_bbs();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }

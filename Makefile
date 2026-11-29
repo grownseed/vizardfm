@@ -43,7 +43,8 @@ NET_SRCS := \
 	src/viz/qr_code.c \
 	src/net/wifi_manager.c \
 	src/net/http_ws_server.c \
-	src/net/mini_tcp.c
+	src/net/mini_tcp.c \
+	src/net/usb_ncm_net.c
 
 M4_SRCS := \
 	src/dsp/audio_fft.c \
