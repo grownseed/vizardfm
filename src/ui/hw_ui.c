@@ -467,13 +467,43 @@ void hw_ui_process_input(hw_ui_t *ui,
         snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", viz_palette_get(frame->palette_id)->name);
     }
 
-    if (in->encoder_delta[ENC_SELECT] != 0 || (pressed & (1u << BTN_TEMPO_AUX))) {
-        int delta = in->encoder_delta[ENC_SELECT] ? in->encoder_delta[ENC_SELECT] : 1;
-        int next = ((int)ui->knob_page + delta) & 1;
+    if (in->encoder_delta[ENC_SELECT] != 0) {
+        int next = ((int)ui->knob_page + in->encoder_delta[ENC_SELECT]) & 1;
         ui->knob_page = (uint8_t)next;
         char sub[24];
         snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);
         hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
+    }
+
+    /* ---- SEL button (Canvas): 1-tap Instant Randomize ----
+     * - Normal tap with SEQ active: fires the active SEQ auto-rand mask immediately
+     * - Normal tap with SEQ off:    randomizes All (Preset + Options + Colors)
+     * - EDIT + SEL:                 randomizes Options + Colors (keeps current scene) */
+    if (pressed & (1u << BTN_TEMPO_AUX)) {
+        uint8_t mask;
+        const char *title;
+        if (edit_held) {
+            mask = (uint8_t)(VIZ_AUTO_OPTIONS | VIZ_AUTO_COLORS);
+            title = "RAND LOOK";
+        } else if (ui->auto_rand_mode != VIZ_AUTO_OFF) {
+            mask = ui->auto_rand_mode;
+            title = "RANDOMIZE";
+            ui->beat_count = 0;
+            ui->last_beat_ms = now_ms;
+        } else {
+            mask = (uint8_t)(VIZ_AUTO_PRESETS | VIZ_AUTO_OPTIONS | VIZ_AUTO_COLORS);
+            title = "RANDOM ALL";
+        }
+        ui->rng_state ^= now_ms ^ 0xA5A5F133u;
+        if (mask & VIZ_AUTO_PRESETS) hw_randomize_preset(ui, frame);
+        if (mask & VIZ_AUTO_OPTIONS) hw_randomize_options(ui, frame);
+        if (mask & VIZ_AUTO_COLORS)  hw_randomize_colors(ui, frame);
+        ui->sel_flash_until_ms = now_ms + 250u;
+        hw_ui_show_toast(ui, title,
+                         (mask == VIZ_AUTO_COLORS)
+                             ? viz_palette_get(frame->palette_id)->name
+                             : viz_scene_get(frame->scene_id)->name,
+                         now_ms);
     }
 
     /* ---- KNOB 1-4 (Normal = Scene params[0..7], Shift EDIT held = Global settings) ---- */
@@ -677,7 +707,8 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
     } else {
         hal_led_set_button(BTN_OCT_MINUS, ui->scene_bank == 0 ? LED_ON : LED_DIM);
         hal_led_set_button(BTN_OCT_PLUS,  ui->scene_bank > 0  ? LED_ON : LED_DIM);
-        hal_led_set_button(BTN_TEMPO_AUX, LED_DIM);
+        bool sel_lit = (ui->sel_flash_until_ms != 0u) && ((int32_t)(now_ms - ui->sel_flash_until_ms) < 0);
+        hal_led_set_button(BTN_TEMPO_AUX, sel_lit ? LED_ON : LED_DIM);
     }
 
     /* Clear all 27 key LEDs first so unused keys (11th black F#5, 16th white G5) stay dark */

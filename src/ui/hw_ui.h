@@ -65,6 +65,7 @@ typedef struct {
     bool              ext_clock_master; /* True while linked to BBS: BBS owns SEQ auto-randomize timer */    /* True when BBS MP4 recorder is RECORDING */
     uint8_t           auto_rand_mode;   /* viz_auto_rand_mode_t: 0..7 bitmask (Presets|Options|Colors) */
     uint32_t          rng_state;        /* Lightweight xorshift32 PRNG for auto-randomize */
+    uint32_t          sel_flash_until_ms; /* Brief 250ms LED flash on SEL instant randomize */
 
     /* Transient 1.5s HUD overlay */
     ui_hud_kind_t     hud_kind;

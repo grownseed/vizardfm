@@ -403,6 +403,33 @@ static void test_hw_ui_and_usb_device(void) {
     in.buttons_state = 0;
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1360);
 
+    /* Test SEL button 1-tap Instant Randomize (does NOT change knob page!) */
+    uint8_t page_before_sel = ui.knob_page;
+    prev_sc = f.scene_id;
+    prev_pal = f.palette_id;
+    in.buttons_state = (1u << BTN_TEMPO_AUX);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1400);
+    assert(ui.knob_page == page_before_sel);
+    assert(strcmp(ui.hud_label, "RANDOM ALL") == 0);
+    assert(f.scene_id != prev_sc);
+    assert(f.palette_id != prev_pal);
+    hw_ui_update_leds(&ui, &f, 1450);
+    assert(hs->button_leds[BTN_TEMPO_AUX] == LED_ON);
+    hw_ui_update_leds(&ui, &f, 1700);
+    assert(hs->button_leds[BTN_TEMPO_AUX] == LED_DIM);
+    /* EDIT + SEL randomizes Options + Colors while preserving current scene */
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1720);
+    prev_sc = f.scene_id;
+    prev_pal = f.palette_id;
+    in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_TEMPO_AUX);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1740);
+    assert(strcmp(ui.hud_label, "RAND LOOK") == 0);
+    assert(f.scene_id == prev_sc);
+    assert(f.palette_id != prev_pal);
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1760);
+
     /* Test GLO short-press toggle -> Settings menu -> OCT+ mode switcher -> GLO exit */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;

@@ -61,6 +61,7 @@ The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (pre
 | **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
 | **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
 | **`HOME` (Short)** | Dismiss HUD / `GLO` screen & toggle BBS **Graphics-Only Mode** | Lit when overlay open |
+| **`SEL`** | 1-tap **Instant Randomize** (follows `SEQ` mode, or Random All if `SEQ` off; `EDIT+SEL` = Rand Look); toggles items in `GLO` | Flashes on tap |
 | **`GLO` (Short)** | Toggle Settings Menu (USB/Wi-Fi/BLE IPs, Mode, Radio Power, QR Codes) | Green when open |
 | **`OCT−` / `OCT+`** | Shift 10-key scene/preset bank (or change selected item in `GLO`) | Shows active bank |
 
