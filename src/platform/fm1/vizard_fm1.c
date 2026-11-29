@@ -50,10 +50,12 @@ static void vizard_bsp_midi_rx_pkt(uint32_t pkt) {
 }
 #define FELUCCA_MIDI_IN_RAW vizard_bsp_midi_rx_pkt
 
-/* Monotonic ms counter (shared with felucca-bsp usb_host.c) and detected flash JEDEC ID */
+/* Monotonic ms counter (shared with USB host) and detected flash JEDEC ID.
+ * Leave OTA_FLASH_ID() at its default (0) so bytes 24..26 of the 27-byte SysEx
+ * identity reply stay NUL-padded for web flashers using trailing-NUL trimming
+ * (e.g. thefirmwarehub.com's parseIdentity). */
 static volatile uint32_t fm1_ms;
 static uint32_t g_flash_jedec;
-#define OTA_FLASH_ID() g_flash_jedec
 
 #include "fm1_time.h"
 #include "fm1_sys.h"
