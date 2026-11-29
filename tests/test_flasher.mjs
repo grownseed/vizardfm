@@ -80,6 +80,9 @@ assert.equal(pkg.hasLoader, true);
 await assert.rejects(() => parsePackage(new Uint8Array(100)));
 
 // 7. Verify built static site output in build/site/
+const flasherSrc = fs.readFileSync('build/site/flasher.js', 'utf8');
+assert.ok(flasherSrc.includes('classic = true'), 'WebMIDI flasher must default to classic 512 B mode');
+assert.ok(flasherSrc.includes('this.inp.close()') && flasherSrc.includes('this.out.close()'), 'WebMidiLink.close() must close input/output ports');
 const siteHtml = fs.readFileSync('build/site/index.html', 'utf8');
 assert.ok(siteHtml.includes('<span class="brand-word" aria-label="VizardFM"><svg'), 'Missing VizardFM SVG logo in site');
 assert.ok(siteHtml.includes('viewBox=\'0 0 120 120\''), 'Missing new D3 hat SVG favicon in site');

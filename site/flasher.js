@@ -323,13 +323,18 @@ class WebMidiLink {
     });
   }
 
-  close() {
+  async close() {
     try { this.inp.removeEventListener('midimessage', this._onMsg); } catch {}
     while (this.waiters.length) {
       const w = this.waiters.shift();
       clearTimeout(w.timer);
       w.resolve(null);
     }
+    await sleep(100);
+    await Promise.allSettled([
+      typeof this.inp.close === 'function' ? this.inp.close() : Promise.resolve(),
+      typeof this.out.close === 'function' ? this.out.close() : Promise.resolve(),
+    ]);
   }
 }
 
@@ -421,7 +426,7 @@ export class WebMidiFm1Flasher {
           return { link, id: ident, name: link.name };
         }
       } catch {}
-      link.close();
+      await link.close();
     }
     return null;
   }
@@ -442,7 +447,7 @@ export class WebMidiFm1Flasher {
       const ports = this.access ? Array.from(this.access.inputs.values()).map((p) => p.name).filter(Boolean) : [];
       throw new Error(`No FM-1 answered handshake. Check your USB data cable and close other MIDI apps. Seen MIDI ports: ${ports.length ? ports.join(', ') : '(none)'}`);
     }
-    dev.link.close();
+    await dev.link.close();
     return { id: dev.id, portName: dev.name };
   }
 
@@ -517,7 +522,9 @@ export class WebMidiFm1Flasher {
     }
   }
 
-  async install(rawBytes, { onStep = () => {}, onLog = () => {}, classic = false, force = false } = {}) {
+  // Default to classic 512-byte mode over WebMIDI: Linux ALSA sequencer / PipeWire
+  // (used by Chromium WebMIDI) silently drops 4.7 KiB fast-mode SysEx bursts at ~3%.
+  async install(rawBytes, { onStep = () => {}, onLog = () => {}, classic = true, force = false } = {}) {
     const pkg = await parsePackage(rawBytes, { force });
     onLog(`Package verified: ${pkg.product} (${(pkg.rawSize / 1024).toFixed(1)} KiB, SHA-256 ${pkg.sha256.slice(0, 12)}…)`);
 
@@ -529,7 +536,7 @@ export class WebMidiFm1Flasher {
     onLog(`Connected: ${dev.id.text} on "${dev.name}"${dev.id.loader ? ' (already in update mode)' : ''}`);
 
     if (modelOf(dev.id.text) !== pkg.model) {
-      dev.link.close();
+      await dev.link.close();
       throw new Error(`Model mismatch: device is ${dev.id.text}, package is for ${pkg.product}`);
     }
 
@@ -543,7 +550,7 @@ export class WebMidiFm1Flasher {
       const res = await this.serve(dev.link, pkg.image, FINISH_CHECK, 10000, (k) => {
         onStep('check', Math.min(20, 8 + Math.floor(k / 3)), `Verifying package (${k} reads)…`);
       });
-      dev.link.close();
+      await dev.link.close();
       if (!res.finished) {
         throw new Error(`FM-1 ${res.lost ? 'disconnected' : 'stopped responding'} during package check after ${res.served} reads. Nothing was written.`);
       }
@@ -557,17 +564,19 @@ export class WebMidiFm1Flasher {
       onLog(`Update loader ready: ${ota.id.text} on "${ota.name}"`);
     }
 
-    // Step 2: Write firmware (fast 4 KiB diff if loader accepts, otherwise classic)
+    // Step 2: Write firmware (classic 512 B SysEx by default for WebMIDI compatibility)
     const allowFast = !classic && pkg.hasLoader;
     const fast = allowFast ? await this.fastHello(ota.link) : false;
     onLog(fast
       ? 'Step 2/3: Fast sector-diff install active (4 KiB chunks, skips unchanged flash sectors)'
-      : 'Step 2/3: Classic M-UPGRADE install active (full flash stream)');
-    onStep('write', 26, fast ? 'Writing changed sectors (fast mode)…' : 'Writing firmware (classic mode)…');
+      : 'Step 2/3: Classic M-UPGRADE install active (512 B WebMIDI-safe SysEx frames)');
+    onStep('write', 26, fast ? 'Writing changed sectors (fast mode)…' : 'Writing firmware…');
 
     let barPct = 0;
     let tableOff = null;
     let tableCount = 0;
+    let classicBytes = 0;
+    const classicTotal = Math.max(pkg.image.length, pkg.image.length * 2 - 0x8000);
     const pushWritePct = (pct) => {
       if (pct > barPct) {
         barPct = pct;
@@ -589,7 +598,8 @@ export class WebMidiFm1Flasher {
         } else if (tableOff !== null && tableCount > 0 && addr >= tableOff) {
           pushWritePct(Math.min(99, Math.floor(((Math.floor((addr - tableOff) / FAST_CHUNK) + 1) * 100) / tableCount)));
         } else {
-          pushWritePct(Math.min(99, Math.floor(((addr + n) * 100) / pkg.image.length)));
+          classicBytes += n;
+          pushWritePct(Math.min(99, Math.floor((classicBytes * 100) / classicTotal)));
         }
       },
       {
@@ -600,7 +610,7 @@ export class WebMidiFm1Flasher {
         },
       },
     );
-    ota.link.close();
+    await ota.link.close();
     if (!wres.finished) {
       throw new Error(`Update loader ${wres.lost ? 'disconnected' : 'timed out'} after ${wres.served} reads. Replug USB and run Flash again to resume.`);
     }
@@ -613,8 +623,10 @@ export class WebMidiFm1Flasher {
     if (!back) {
       throw new Error('Firmware written, but FM-1 did not re-enumerate within 40s. Try power-cycling your FM-1.');
     }
-    back.link.close();
-    if (back.id.text !== pkg.product) {
+    await back.link.close();
+    const idOk = back.id.text === pkg.product ||
+      (/^[^_]+_\d{3}$/.test(back.id.text) && pkg.product.startsWith(back.id.text));
+    if (!idOk) {
       throw new Error(`Written, but FM-1 reported "${back.id.text}" instead of "${pkg.product}".`);
     }
     onStep('done', 100, `Installed ${back.id.text} successfully!`);
