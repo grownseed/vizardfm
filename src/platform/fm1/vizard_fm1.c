@@ -703,13 +703,24 @@ void hal_audio_dac_deinit(void) {
 /* Bare-metal FM-1 Wi-Fi (SoftAP + STA + DHCP + Captive DNS/mDNS + mini_tcp HTTP/WS) */
 #include "vizard_wifi_fm1.h"
 
+/* Answer M-UPGRADE identity handshakes with the full FELUCCA_ID ("FM-1_5891")
+ * even on the plain 7-byte HS_QUERY so The Firmware Hub's exact whoIs() matcher
+ * recognizes VizardFM directly instead of seeing a 3-digit truncated "FM-1_589". */
+static uint32_t vizard_ota_service(void) {
+    uint32_t d = ota_take();
+    if (ota_hs(d)) {
+        ota_reply_identity(1);
+    }
+    return d;
+}
+
 /* Drain USB-MIDI CIN packets from ISR ring, keep usb.c RX queues drained so EP1 OUT
  * never NAK-stalls the host, and feed captured UAC OUT PCM into local fixed-point FFT. */
 static void drain_usb_inputs(fm1_viz_app_t *app) {
     /* 0. Keep felucca-bsp's built-in MIDI & OTA SysEx rings drained so ep1_take() never NAK-stalls! */
     mi_r = mi_w;
     midi_in_overflow = 0u;
-    while (ota_service()) {
+    while (vizard_ota_service()) {
         fm1_wdt_feed();
     }
 
@@ -787,7 +798,7 @@ static void vizard_baremetal_main(void) {
         while ((fm1_ms - usb_wait_start) < 600u) {
             fm1_wdt_feed();
             usb_retry(fm1_ms);
-            while (ota_service()) {}
+            while (vizard_ota_service()) {}
             if (usb.config != 0u || usb.up != 0u) break;
             fm1_delay_ms(5);
         }
