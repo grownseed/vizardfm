@@ -15,11 +15,12 @@
 #include "../../net/mini_tcp.h"
 #include "../../net/wifi_manager.h"
 
-#define VIZ_WIFI_TX_MAX    1536u
-#define VIZ_WIFI_RX_MAX    1536u
-#define VIZ_WA_PLAIN       8u      /* Unkeyed WCID for beacons, management, EAPOL */
-#define VIZ_WA_BEACON_MS   102u
-#define VIZ_WA_M1_DELAY_MS 20u
+#define VIZ_WIFI_TX_MAX       1536u
+#define VIZ_WIFI_RX_MAX       1536u
+#define VIZ_WA_PLAIN          8u      /* Unkeyed WCID for beacons, management, EAPOL */
+#define VIZ_WA_BEACON_MS      102u
+#define VIZ_WA_BEACON_IDLE_MS 300u    /* Power-saving SoftAP beacon when 0 clients joined */
+#define VIZ_WA_M1_DELAY_MS    20u
 #define VIZ_WA_HS_RETRY_MS 1000u
 #define VIZ_WA_HS_TRIES    4u
 #define VIZ_WA_STRAY_MS    1000u
@@ -82,6 +83,7 @@ static struct {
     uint32_t             mac_tx_fail;
     uint32_t             t_stat;
     uint32_t             slow_until_ms; /* Adaptive CCK2 -> CCK1 fallback window */
+    bool                 slow_beacon;   /* true = 300 ms idle SoftAP beacon, false = 102 ms */
     char                 sta_err[24];   /* Last STA join result for GLO / /api/status */
 } g_vw;
 
@@ -116,8 +118,9 @@ static bool vw_bring_radio_up(void) {
     if (g_vw.radio_up) return true;
 
     vw_init_mac();
-    /* Bring up shared 2.4 GHz RF + BLE-MIDI peripheral once (rfs_rf_up prevents double calibration) */
-    vizard_ble_ensure_started(g_vw.mac);
+    /* Bring up shared 2.4 GHz RF once (rfs_rf_up prevents double calibration);
+     * keep BLE advertising off if user disabled BLE-MIDI. */
+    vizard_ble_ensure_radio(g_vw.mac, g_ble_enabled);
     fm1_wdt_feed();
     fm1_wifi_up(fm1_wlc_hi, fm1_wlc_c, FM1_WLC_N);
     fm1_wifi_fallback_sdk();
@@ -581,8 +584,9 @@ static void vizard_wifi_poll(void) {
     if (g_vw.ap_up) {
         vw_drain_rx(32u);
         uint32_t tnow = fm1_ms;
-        /* 102 ms SoftAP Beacon */
-        if ((int32_t)(tnow - g_vw.t_beacon) >= (int32_t)VIZ_WA_BEACON_MS) {
+        /* Adaptive SoftAP Beacon: 102 ms active / 300 ms idle (0 clients) */
+        uint32_t beacon_ms = g_vw.slow_beacon ? VIZ_WA_BEACON_IDLE_MS : VIZ_WA_BEACON_MS;
+        if ((int32_t)(tnow - g_vw.t_beacon) >= (int32_t)beacon_ms) {
             g_vw.t_beacon = tnow;
             uint32_t blen = wifi_ap_build_beacon(&g_vw.ap, (uint64_t)vw_now_us(), vw_frame());
             vw_tx_raw(blen, VIZ_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
@@ -602,7 +606,7 @@ static void vizard_wifi_poll(void) {
 
 /* ================= Vizard HAL Wi-Fi & Net Server Hooks ================= */
 
-bool hal_wifi_power_off(void) {
+static void vw_stop_sessions(void) {
     vw_ap_teardown();
     if (g_vw.sta_up) {
         uint32_t dlen = wifi_sta_build_deauth(&g_vw.sta, vw_frame());
@@ -614,12 +618,23 @@ bool hal_wifi_power_off(void) {
     g_vw.sta_want = false;
     g_vw.ip = 0u;
     g_vw.state = HAL_WIFI_OFF;
+}
+
+bool hal_wifi_power_off(void) {
+    vw_stop_sessions();
+    if (g_vw.radio_up) {
+        /* Halt wl30 MAC TX/RX (MAC_SYS_CTRL 0x1004 bits 2..3) and gate Wi-Fi RF path
+         * (FM1_WL_EN bit 1) while leaving bit 0 (BT/BLE) untouched. */
+        fm1_wifi_mac_wr(0x1004u, fm1_wifi_mac_rd(0x1004u) & ~0x0Cu);
+        fm1_wifi_wr(FM1_WL_EN, fm1_wifi_rd(FM1_WL_EN) & ~FM1_WL_EN_WIFI);
+        g_vw.radio_up = false;
+    }
     return true;
 }
 
 bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
     (void)ssid; (void)ip_addr;
-    hal_wifi_power_off();
+    vw_stop_sessions();
     g_vw.ap_want = true;
     g_vw.ip = VIZ_WA_IP;
     g_vw.state = HAL_WIFI_SOFTAP_ACTIVE;
@@ -632,7 +647,7 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
         snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "NO SAVED SSID");
         return false;
     }
-    hal_wifi_power_off();
+    vw_stop_sessions();
     g_vw.state = HAL_WIFI_STA_CONNECTING;
     snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCANNING");
 
@@ -797,10 +812,30 @@ bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
 
 int8_t hal_wifi_get_rssi(void) { return g_vw.rssi; }
 
+uint8_t hal_wifi_client_count(void) {
+    if (g_vw.ap_up) {
+        uint8_t cl = 0u;
+        for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+            if (g_vw.keyed[i]) cl++;
+        }
+        return cl;
+    }
+    return g_vw.sta_up ? 1u : 0u;
+}
+
+void hal_wifi_set_fast_beacon(bool fast) {
+    g_vw.slow_beacon = !fast;
+}
+
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     if (!g_vw.radio_up) {
-        snprintf(buf, buf_len, "RADIO STARTING...");
+        if (!g_vw.ap_want && !g_vw.sta_want) {
+            snprintf(buf, buf_len, "WIFI RF OFF%s",
+                     usb_ncm_ready() ? " | USB-NET UP" : "");
+        } else {
+            snprintf(buf, buf_len, "RADIO STARTING...");
+        }
         return;
     }
     if (g_vw.ap_want && !g_vw.ap_up) {

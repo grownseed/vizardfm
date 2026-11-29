@@ -682,6 +682,10 @@ bool hal_usb_device_is_connected(void) {
     return g_usb_dev_on && usb.config != 0u;
 }
 
+bool hal_usb_ncm_is_ready(void) {
+    return g_usb_dev_on && usb_ncm_ready() != 0;
+}
+
 bool hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
     g_host_audio_cb    = audio_cb;
     g_host_midi_cb     = midi_cb;
@@ -788,6 +792,34 @@ static void vizard_usb_ncm_poll(void) {
 
 /* Bare-metal FM-1 Wi-Fi (SoftAP + STA + DHCP + Captive DNS/mDNS + mini_tcp HTTP/WS) */
 #include "vizard_wifi_fm1.h"
+
+/* ================= Vizard HAL BLE-MIDI Power & Status Hooks ================= */
+
+void hal_ble_set_enabled(bool enable) {
+    if (enable) {
+        vw_init_mac();
+        vizard_ble_ensure_radio(g_vw.mac, true);
+    } else {
+        vizard_ble_stop();
+    }
+}
+
+bool hal_ble_is_enabled(void) {
+    return g_ble_enabled;
+}
+
+bool hal_ble_is_connected(void) {
+    return g_ble_enabled && g_ble_ready != 0u;
+}
+
+void hal_ble_set_fast_adv(bool fast) {
+    vizard_ble_set_fast_adv(fast);
+}
+
+void hal_ble_get_name(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    snprintf(buf, buf_len, "%s", g_ble_name_cache);
+}
 
 /* Answer M-UPGRADE identity handshakes with the full FELUCCA_ID ("FM-1_5891")
  * even on the plain 7-byte HS_QUERY so The Firmware Hub's exact whoIs() matcher
@@ -926,9 +958,6 @@ static void vizard_baremetal_main(void) {
     if (fm1_cpu1_on) {
         viz_renderer_set_worker(&g_vizard_app.renderer, vizard_cpu1_worker_run, vizard_cpu1_worker_wait);
     }
-    /* Start BLE-MIDI advertising ("VizardFM XXXX") in all modes (including Mode 1 USB Host) */
-    vw_init_mac();
-    vizard_ble_ensure_started(g_vw.mac);
 
     uint32_t last_frame_ms = fm1_ms;
     for (;;) {

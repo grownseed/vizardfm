@@ -306,7 +306,48 @@ int8_t hal_wifi_get_rssi(void) {
     return (g_host.wifi_state == HAL_WIFI_STA_CONNECTED) ? -54 : 0;
 }
 
+bool hal_usb_ncm_is_ready(void) {
+    ensure_init();
+    return g_host.usb_ncm_ready || g_host.usb_device_active;
+}
+
+uint8_t hal_wifi_client_count(void) {
+    ensure_init();
+    return g_host.wifi_clients;
+}
+
+void hal_wifi_set_fast_beacon(bool fast) {
+    ensure_init();
+    g_host.wifi_fast_beacon = fast;
+}
+
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     snprintf(buf, buf_len, "HOST SIM WIFI OK");
+}
+
+void hal_ble_set_enabled(bool enable) {
+    ensure_init();
+    g_host.ble_enabled = enable;
+    if (!enable) g_host.ble_connected = false;
+}
+
+bool hal_ble_is_enabled(void) {
+    ensure_init();
+    return g_host.ble_enabled;
+}
+
+bool hal_ble_is_connected(void) {
+    ensure_init();
+    return g_host.ble_enabled && g_host.ble_connected;
+}
+
+void hal_ble_set_fast_adv(bool fast) {
+    ensure_init();
+    g_host.ble_fast_adv = fast;
+}
+
+void hal_ble_get_name(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    snprintf(buf, buf_len, "VizardFM SIM");
 }

@@ -191,9 +191,14 @@ static void on_status_json(char *buf, size_t cap, void *ctx) {
     safe_ssid[si] = '\0';
     snprintf(buf, cap,
              "{\"product\":\"%s\",\"mode\":%d,\"ip\":\"%s\",\"url\":\"%s\","
-             "\"saved_ssid\":\"%s\",\"diag\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u}",
+             "\"saved_ssid\":\"%s\",\"diag\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u,"
+             "\"wifi_on\":%u,\"ble_on\":%u,\"usb_eco\":%u,\"wifi_paused\":%u}",
              FM1_VIZ_PRODUCT_STRING, (int)app->mode, app->wifi.ip_str, app->wifi.url_str,
-             safe_ssid, diag, hal_battery_percent(), app->frame.scene_id, app->frame.palette_id);
+             safe_ssid, diag, hal_battery_percent(), app->frame.scene_id, app->frame.palette_id,
+             (unsigned)(app->config.globals.wifi_enabled != 0u),
+             (unsigned)(app->config.globals.ble_enabled != 0u),
+             (unsigned)(app->config.globals.wifi_usb_auto_off != 0u),
+             (unsigned)(app->wifi_auto_paused ? 1u : 0u));
 }
 
 static void on_ui_ctrl_event(const viz_ctrl_pkt_t *evt, void *ctx) {
@@ -236,8 +241,39 @@ static void on_ui_mode_req(fm1_op_mode_t new_mode, void *ctx) {
 
 static void on_ui_global_cfg(const viz_global_cfg_t *cfg, void *ctx) {
     fm1_viz_app_t *app = (fm1_viz_app_t *)ctx;
+    bool wifi_changed = (app->prev_wifi_enabled != (cfg->wifi_enabled != 0u));
+    bool ble_changed  = (app->prev_ble_enabled  != (cfg->ble_enabled != 0u));
+    bool eco_changed  = (app->prev_wifi_usb_auto_off != (cfg->wifi_usb_auto_off != 0u));
+    bool wake_paused  = app->wifi_auto_paused && !app->ui.wifi_auto_paused && (cfg->wifi_enabled != 0u);
+
     app->config.globals = *cfg;
+    app->prev_wifi_enabled      = (cfg->wifi_enabled != 0u);
+    app->prev_ble_enabled       = (cfg->ble_enabled != 0u);
+    app->prev_wifi_usb_auto_off = (cfg->wifi_usb_auto_off != 0u);
     usb_host_fm1_set_smoothing(&app->usb_host, cfg->fft_smoothing);
+
+    if (ble_changed) {
+        hal_ble_set_enabled(app->prev_ble_enabled);
+    }
+    if (wifi_changed || ble_changed || eco_changed) {
+        flash_store_save_config(&app->config);
+    }
+    if (app->mode != FM1_MODE_USB_HOST_STANDALONE) {
+        if (wifi_changed && !app->prev_wifi_enabled) {
+            wifi_manager_stop(&app->wifi);
+            app->wifi_auto_paused = false;
+            app->ui.wifi_auto_paused = false;
+            app->usb_active_since_ms = 0u;
+            hw_ui_set_network_status(&app->ui, app->mode, "WIFI OFF (USB NET)", "http://192.168.7.1");
+        } else if ((wifi_changed && app->prev_wifi_enabled) ||
+                   wake_paused ||
+                   (eco_changed && !app->prev_wifi_usb_auto_off && app->wifi_auto_paused)) {
+            app->wifi_auto_paused = false;
+            app->ui.wifi_auto_paused = false;
+            app->usb_active_since_ms = 0u;
+            fm1_viz_app_switch_mode(app, app->mode);
+        }
+    }
 }
 
 static void on_ui_draw_qr(uint16_t *fb, int x, int y, int size, const char *url, void *ctx) {
@@ -264,6 +300,9 @@ static void teardown_all_transports(fm1_viz_app_t *app) {
 bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode) {
     if (!app) return false;
     teardown_all_transports(app);
+    app->wifi_auto_paused    = false;
+    app->ui.wifi_auto_paused = false;
+    app->usb_active_since_ms = 0u;
 
     if (target_mode == FM1_MODE_USB_HOST_STANDALONE) {
         /* Mode 1: Wi-Fi strictly OFF, force USB Host for FM-1 A -> FM-1 B */
@@ -276,31 +315,34 @@ bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode) {
         return true;
     }
 
-    /* Modes 2 & 3: Sequential Wi-Fi STA / SoftAP + USB Device ("Vizard") + HTTP/WS server */
-    fm1_op_mode_t actual = FM1_MODE_WIFI_SOFTAP;
-    if (target_mode == FM1_MODE_WIFI_STA) {
-        if (app->config.wifi_ssid[0] != '\0') {
-            /* Show live "JOINING <SSID>..." feedback on TFT before blocking scan/handshake */
-            uint16_t *fb = app->renderer.framebuffer;
-            gfx_clear(fb, rgb565(8, 12, 16));
-            gfx_draw_rect(fb, 6, 6, 228, 228, rgb565(40, 220, 175));
-            gfx_draw_text(fb, 20, 82, "CONNECTING WIFI STA", rgb565(40, 220, 175), 1);
-            gfx_draw_text(fb, 20, 102, app->config.wifi_ssid, rgb565(245, 250, 250), 2);
-            gfx_draw_text(fb, 20, 134, "2.4GHZ WPA2 (UP TO 10S)", rgb565(120, 140, 150), 1);
-            hal_display_flush(fb, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
+    /* Modes 2 & 3: Sequential Wi-Fi STA / SoftAP (if wifi_enabled) + USB Device ("Vizard") + HTTP/WS server */
+    fm1_op_mode_t actual = target_mode;
+    bool wifi_on = (app->config.globals.wifi_enabled != 0u);
+    if (wifi_on) {
+        if (target_mode == FM1_MODE_WIFI_STA) {
+            if (app->config.wifi_ssid[0] != '\0') {
+                /* Show live "JOINING <SSID>..." feedback on TFT before blocking scan/handshake */
+                uint16_t *fb = app->renderer.framebuffer;
+                gfx_clear(fb, rgb565(8, 12, 16));
+                gfx_draw_rect(fb, 6, 6, 228, 228, rgb565(40, 220, 175));
+                gfx_draw_text(fb, 20, 82, "CONNECTING WIFI STA", rgb565(40, 220, 175), 1);
+                gfx_draw_text(fb, 20, 102, app->config.wifi_ssid, rgb565(245, 250, 250), 2);
+                gfx_draw_text(fb, 20, 134, "2.4GHZ WPA2 (UP TO 10S)", rgb565(120, 140, 150), 1);
+                hal_display_flush(fb, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
+            }
+            actual = wifi_manager_connect_auto(&app->wifi, &app->config);
+            if (actual == FM1_MODE_WIFI_STA) {
+                hw_ui_show_toast(&app->ui, "WIFI STA CONNECTED", app->wifi.ip_str, hal_millis());
+            } else if (app->config.wifi_ssid[0] != '\0') {
+                char diag[64] = {0};
+                hal_wifi_get_diag(diag, sizeof(diag));
+                char *nl = strchr(diag, '\n');
+                hw_ui_show_toast(&app->ui, "STA FAILED -> SOFTAP", nl ? (nl + 1) : diag, hal_millis());
+            }
+        } else {
+            wifi_manager_enter_softap(&app->wifi);
+            actual = FM1_MODE_WIFI_SOFTAP;
         }
-        actual = wifi_manager_connect_auto(&app->wifi, &app->config);
-        if (actual == FM1_MODE_WIFI_STA) {
-            hw_ui_show_toast(&app->ui, "WIFI STA CONNECTED", app->wifi.ip_str, hal_millis());
-        } else if (app->config.wifi_ssid[0] != '\0') {
-            char diag[64] = {0};
-            hal_wifi_get_diag(diag, sizeof(diag));
-            char *nl = strchr(diag, '\n');
-            hw_ui_show_toast(&app->ui, "STA FAILED -> SOFTAP", nl ? (nl + 1) : diag, hal_millis());
-        }
-    } else {
-        wifi_manager_enter_softap(&app->wifi);
-        actual = FM1_MODE_WIFI_SOFTAP;
     }
     app->mode = actual;
 
@@ -322,10 +364,14 @@ bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode) {
         .on_get_status_json = on_status_json,
         .ctx                = app
     };
-    bool captive = (actual == FM1_MODE_WIFI_SOFTAP);
+    bool captive = wifi_on && (actual == FM1_MODE_WIFI_SOFTAP);
     net_server_start(&app->net_srv, app->http_port, captive, &ncb);
 
-    hw_ui_set_network_status(&app->ui, app->mode, app->wifi.net_label, app->wifi.url_str);
+    if (wifi_on) {
+        hw_ui_set_network_status(&app->ui, app->mode, app->wifi.net_label, app->wifi.url_str);
+    } else {
+        hw_ui_set_network_status(&app->ui, app->mode, "WIFI OFF (USB NET)", "http://192.168.7.1");
+    }
     return true;
 }
 
@@ -340,6 +386,13 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
 
     flash_store_load_config(&app->config);
     hal_display_set_brightness(app->config.globals.tft_brightness);
+    app->boot_ms                = hal_millis();
+    app->prev_wifi_enabled      = (app->config.globals.wifi_enabled != 0u);
+    app->prev_ble_enabled       = (app->config.globals.ble_enabled != 0u);
+    app->prev_wifi_usb_auto_off = (app->config.globals.wifi_usb_auto_off != 0u);
+    hal_ble_set_enabled(app->prev_ble_enabled);
+    hal_ble_set_fast_adv(true);
+    hal_wifi_set_fast_beacon(true);
 
     viz_frame_init(&app->frame);
     viz_renderer_init(&app->renderer);
@@ -393,6 +446,45 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
     }
 
     return fm1_viz_app_switch_mode(app, initial_mode);
+}
+
+static void fm1_update_wireless_power(fm1_viz_app_t *app, uint32_t now_ms) {
+    bool in_boot_win = elapsed_ms_since(now_ms, app->boot_ms) < 60000u;
+    bool glo_open    = (app->ui.screen == UI_SCREEN_GLO_SYSTEM);
+    uint8_t wifi_cl  = hal_wifi_client_count();
+
+    /* Adaptive BLE advertising (100 ms first 60s or while GLO open -> 500 ms idle) */
+    hal_ble_set_fast_adv(in_boot_win || glo_open);
+
+    /* Adaptive SoftAP beacons (102 ms when clients joined / first 60s / GLO open -> 300 ms idle) */
+    hal_wifi_set_fast_beacon(in_boot_win || glo_open || (wifi_cl > 0u));
+
+    /* USB Eco: auto-pause SoftAP Wi-Fi RF after 30s when wired USB-C BBS is active & 0 Wi-Fi clients */
+    if (app->mode == FM1_MODE_WIFI_SOFTAP &&
+        app->config.globals.wifi_enabled != 0u &&
+        app->config.globals.wifi_usb_auto_off != 0u) {
+        bool usb_wired = hal_usb_ncm_is_ready() || hal_usb_device_is_connected();
+        if (!app->wifi_auto_paused) {
+            if (usb_wired && wifi_cl == 0u && !glo_open) {
+                if (app->usb_active_since_ms == 0u) {
+                    app->usb_active_since_ms = now_ms ? now_ms : 1u;
+                } else if (elapsed_ms_since(now_ms, app->usb_active_since_ms) >= 30000u) {
+                    wifi_manager_stop(&app->wifi);
+                    app->wifi_auto_paused    = true;
+                    app->ui.wifi_auto_paused = true;
+                    hw_ui_set_network_status(&app->ui, app->mode, "WIFI PAUSED (USB)", "http://192.168.7.1");
+                }
+            } else {
+                app->usb_active_since_ms = 0u;
+            }
+        } else if (!usb_wired) {
+            app->wifi_auto_paused    = false;
+            app->ui.wifi_auto_paused = false;
+            app->usb_active_since_ms = 0u;
+            wifi_manager_enter_softap(&app->wifi);
+            hw_ui_set_network_status(&app->ui, app->mode, app->wifi.net_label, app->wifi.url_str);
+        }
+    }
 }
 
 void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
@@ -451,6 +543,7 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
         hw_ui_process_input(&app->ui, &in, &app->frame, &app->config.globals, now_ms);
     }
     hw_ui_tick(&app->ui, &app->frame, &app->config.globals, now_ms);
+    fm1_update_wireless_power(app, now_ms);
 
     /* 3. Pull unified audio telemetry (local Q15 FFT or browser WS/WebMIDI) with sync delay */
     (void)fm1_has_local_audio(app, now_ms);

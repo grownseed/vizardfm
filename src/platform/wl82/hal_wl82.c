@@ -320,9 +320,21 @@ int8_t hal_wifi_get_rssi(void) {
     return (g_wifi_state == HAL_WIFI_STA_CONNECTED) ? (int8_t)wifi_get_rssi() : 0;
 }
 
+bool hal_usb_ncm_is_ready(void) { return g_usb_dev_active; }
+uint8_t hal_wifi_client_count(void) { return 0u; }
+void hal_wifi_set_fast_beacon(bool fast) { (void)fast; }
+
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     snprintf(buf, buf_len, "WL82 WIFI");
+}
+
+void hal_ble_set_enabled(bool enable) { (void)enable; }
+bool hal_ble_is_enabled(void) { return false; }
+bool hal_ble_is_connected(void) { return false; }
+void hal_ble_set_fast_adv(bool fast) { (void)fast; }
+void hal_ble_get_name(char *buf, size_t buf_len) {
+    if (buf && buf_len) snprintf(buf, buf_len, "VizardFM");
 }
 
 #endif /* FM1_TARGET_WL82 */

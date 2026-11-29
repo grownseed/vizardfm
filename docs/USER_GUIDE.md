@@ -8,26 +8,26 @@ Welcome to **VizardFM** — a tactile visual synthesizer firmware for the **M-VA
 
 ## 1. Quick Start & Operating Modes
 
-FM-1 (B) running VizardFM automatically chooses its operating mode at power-on and lets you switch modes anytime from the **GLO System Screen** (hold `GLO` for 0.6s, then press `OCT−` / `OCT+`).
+FM-1 (B) chooses its operating mode at power-on and lets you configure modes and wireless power anytime in the **GLO Settings Menu** (short-press `GLO`; turn `PRESETS`/`K1` to navigate, press `SEL`/`OCT−`/`OCT+` to change).
 
 ### Mode 1: Direct Standalone USB-C (`FM-1 A → FM-1 B`)
 * **Best for:** Cable-only live jams without a computer, phone, or Wi-Fi.
-* **How to enter:** Boot FM-1 (B) unplugged from a PC (or switch to **Mode 1: USB HOST** from the `GLO` screen via `OCT−`/`OCT+`), and connect FM-1 (A) (or any class-compliant UAC1 synth) via a **powered USB hub** (or powered source unit — FM-1 USB-C does not output 5V VBUS).
-* **What happens:** Wi-Fi stays OFF for battery life. FM-1 (B) enumerates UAC1 audio (16/24-bit, 44.1/48 kHz) + USB-MIDI clock/notes, runs local Q15 FFT visuals on its TFT, passes drift-locked audio to headphones, and shows live `UAC`/`MIDI`/`APKT` stats on `GLO`.
+* **How to enter:** Boot FM-1 (B) unplugged (or pick **1:USB HOST** in `GLO`), and connect FM-1 (A) (or any UAC1 synth) via a **powered USB hub** (FM-1 USB-C does not output 5V VBUS).
+* **What happens:** Wi-Fi RF powers completely OFF for battery life. FM-1 (B) enumerates UAC1 audio + USB-MIDI, runs local Q15 FFT visuals, passes drift-locked audio to headphones, and shows `UAC`/`MIDI`/`APKT` on `GLO`.
 
 ### Mode 2: Studio / Home Wi-Fi (`STA` Mode)
 * **Best for:** Using BBS on a laptop, tablet, or phone on your studio router.
-* **How to enter:** Boot on USB power/PC or hold `GLO` at boot. With Wi-Fi credentials saved in flash, FM-1 (B) joins your 2.4 GHz WPA2 router (10 s timeout).
-* **How to open BBS:** Visit the IP shown on `GLO` (or `http://vizardfm.local`) or scan the `GLO` QR code — BBS **auto-connects over Wi-Fi WebSocket** on load.
+* **How to enter:** Boot on USB power/PC or hold `GLO` at boot. With saved Wi-Fi credentials, FM-1 (B) joins your 2.4 GHz WPA2 router (10 s timeout).
+* **How to open BBS:** Visit the Wi-Fi or USB IP shown on `GLO` (or `http://vizardfm.local`) or open **QR CODES** in `GLO`.
 
 ### Mode 3: Live Gig Hotspot (`SoftAP` Fallback)
 * **Best for:** Venues without Wi-Fi or first-time Wi-Fi setup.
-* **How to enter:** Activates automatically if no Wi-Fi credentials are saved or if the router is unreachable after 10 seconds.
-* **How to open BBS:** Hold `GLO` to scan the **Wi-Fi Join QR** (or join **`VizardFM`**, password **`VIZARDFM`**), then open `http://192.168.4.1` (press `SEL` on `GLO` to toggle Wi-Fi Join / URL QR). Use **Wi-Fi Setup** in BBS (live status + auto-connect) to save your 2.4 GHz router credentials.
+* **How to enter:** Activates automatically if no Wi-Fi credentials are saved or the router is unreachable after 10 s.
+* **How to open BBS:** Press `GLO`, open **QR CODES** to scan **Join SoftAP** (`VizardFM` / `vizardfm`), **Wi-Fi URL** (`http://192.168.4.1`), or **USB URL** (`http://192.168.7.1`). Use **Wi-Fi Setup** in BBS to save router credentials.
 
-### Wired USB-C to BBS (CDC-NCM Ethernet + WebMIDI + Audio)
-* In Modes 2 or 3, plug FM-1 (B) into your computer or phone via USB-C. It appears as **`VizardFM FM-1`** (USB-MIDI + UAC1 Audio) **and** a driverless **USB CDC-NCM Ethernet** adapter (`http://192.168.7.1` / `http://vizard.local`) serving the self-hosted BBS & WebSockets over USB-C without affecting your internet connection.
-* You can also click **USB WebMIDI** in BBS to stream 60 Hz telemetry and knob/key sync over WebMIDI without Wi-Fi.
+### Wired USB-C & Wireless Power Saving
+* In Modes 2/3 over USB-C, FM-1 (B) exposes **`VizardFM FM-1`** (USB-MIDI + UAC1 Audio) and a **USB CDC-NCM Ethernet** bridge (`http://192.168.7.1`, always shown in `GLO`) without touching your internet connection.
+* **Power Saving (`GLO`):** Toggle **WIFI RADIO** or **BLE MIDI** off independently (saved in flash; true RF hardware off). **USB ECO** auto-pauses SoftAP after 30 s on USB-C with 0 Wi-Fi clients (re-wakes on unplug), and idle SoftAP beacons (300 ms) + BLE advertising (500 ms) slow automatically.
 
 ### 3.5 mm TRS MIDI IN & BLE-MIDI Peripheral (All Modes)
 * Connect any hardware synth/groovebox to the **3.5 mm TRS MIDI IN** jack or pair wirelessly via **BLE-MIDI** (`VizardFM XXXX`): MIDI Clock (`0xF8`) syncs BPM, Note On triggers beat pulses, `CC 1–8` modulate `K1–K8`, `CC 9` picks the palette, and `Program Change` switches scenes.
@@ -61,8 +61,8 @@ The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (pre
 | **`EDIT` + `KNOB 1–4`** | Hold `EDIT` (Shift) and turn knobs for Global Settings (see below) | — |
 | **`SAVE`** | Snapshot current scene, palette, params & flags to flash | Brief confirmation toast |
 | **`HOME` (Short)** | Dismiss HUD / `GLO` screen & toggle BBS **Graphics-Only Mode** | Lit when overlay open |
-| **`GLO` (Long 0.6s)** | Open System/Network screen (Wi-Fi status, IP/mDNS, QR code) | Green when open |
-| **`OCT−` / `OCT+`** | Shift 10-key scene/preset bank (or switch Operating Mode in `GLO` screen) | Shows active bank |
+| **`GLO` (Short)** | Toggle Settings Menu (USB/Wi-Fi/BLE IPs, Mode, Radio Power, QR Codes) | Green when open |
+| **`OCT−` / `OCT+`** | Shift 10-key scene/preset bank (or change selected item in `GLO`) | Shows active bank |
 
 ### Global Settings (`Hold EDIT + KNOB 1–4`)
 * **`EDIT + KNOB 1` — TFT Brightness:** Adjust display backlight (`4%–100%`).
@@ -212,7 +212,7 @@ BBS records **only `#viz-canvas`** (automatically rounded to even H.264 pixel di
 
 ## 5. Troubleshooting
 
-* **Can't reach `http://vizardfm.local`?** Hold `GLO` on FM-1 (B) to view the numeric IP address and scannable QR code. If your router is unavailable, FM-1 (B) automatically falls back to Wi-Fi hotspot **`VizardFM`** at `http://192.168.4.1`.
+* **Can't reach `http://vizardfm.local`?** Press `GLO` on FM-1 (B) to view both the USB IP (`http://192.168.7.1`) and Wi-Fi IP / QR codes. If your router is unavailable, FM-1 (B) falls back to hotspot **`VizardFM`** (`http://192.168.4.1`).
 * **WebMIDI or WebCodecs unavailable?** Use a Chromium-based browser (Chrome, Edge, Brave) for full WebMIDI SysEx + WebCodecs H.264/AAC MP4 recording. Safari/Firefox still support Wi-Fi WebSocket visuals and HUD control.
 * **Visuals feel slightly ahead or behind the speakers?** Hold **`EDIT` + turn `KNOB 2`** to dial in `0–250 ms` of Audio-to-Visual Sync Delay.
 * **Mic / USB or System Audio blocked on `http://192.168.x.x`?** Browsers restrict `mediaDevices` on non-`localhost` HTTP origins. Open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add `http://192.168.4.1` and your FM-1 LAN IP, enable, and relaunch Chrome — or use HTTPS BBS over **USB WebMIDI**.

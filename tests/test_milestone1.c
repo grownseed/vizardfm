@@ -403,19 +403,28 @@ static void test_hw_ui_and_usb_device(void) {
     in.buttons_state = 0;
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1360);
 
-    /* Test GLO long press -> System screen -> OCT+ mode switcher -> HOME exit */
+    /* Test GLO short-press toggle -> Settings menu -> OCT+ mode switcher -> GLO exit */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;
     in.buttons_state = (1u << BTN_GLO);
     hw_ui_process_input(&ui, &in, &f, &gcfg, 2000);
-    assert(ui.screen == UI_SCREEN_CANVAS);
-    hw_ui_process_input(&ui, &in, &f, &gcfg, 2700);
     assert(ui.screen == UI_SCREEN_GLO_SYSTEM);
+    assert(ui.glo_sel == GLO_ITEM_MODE);
     in.buttons_state = (1u << BTN_OCT_PLUS);
-    hw_ui_process_input(&ui, &in, &f, &gcfg, 2750);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2050);
     assert(g_mode_req == FM1_MODE_WIFI_STA);
+    /* Short-press GLO again immediately exits back to canvas */
+    in.buttons_state = (1u << BTN_GLO);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2100);
+    assert(ui.screen == UI_SCREEN_CANVAS);
+    /* Re-open via GLO and confirm HOME also exits */
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2120);
+    in.buttons_state = (1u << BTN_GLO);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2140);
+    assert(ui.screen == UI_SCREEN_GLO_SYSTEM);
     in.buttons_state = (1u << BTN_HOME);
-    hw_ui_process_input(&ui, &in, &f, &gcfg, 2800);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 2180);
     assert(ui.screen == UI_SCREEN_CANVAS);
 
     /* Test REC LED stays OFF when idle (no beat blinking) and solid red when BBS recording */

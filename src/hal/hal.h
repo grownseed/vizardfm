@@ -88,6 +88,7 @@ bool     hal_usb_device_start(const char *product_string, hal_usb_midi_rx_cb_t m
 void     hal_usb_device_stop(void);
 bool     hal_usb_device_midi_send(const uint8_t *midi_bytes, size_t len);
 bool     hal_usb_device_is_connected(void);
+bool     hal_usb_ncm_is_ready(void);     /* True when wired USB CDC-NCM Ethernet (192.168.7.1) is up */
 
 /* Mode 1: Software-forced USB Host without 5V VBUS boost (wl82 usb_host_mount) */
 bool     hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx);
@@ -114,6 +115,15 @@ bool             hal_wifi_start_softap(const char *ssid, const char *ip_addr);
 hal_wifi_state_t hal_wifi_get_state(void);
 bool             hal_wifi_get_ip_str(char *buf, size_t buf_len);
 int8_t           hal_wifi_get_rssi(void);
+uint8_t          hal_wifi_client_count(void);
+void             hal_wifi_set_fast_beacon(bool fast);
 void             hal_wifi_get_diag(char *buf, size_t buf_len);
+
+/* ================= BLE-MIDI Peripheral ================= */
+void             hal_ble_set_enabled(bool enable);
+bool             hal_ble_is_enabled(void);
+bool             hal_ble_is_connected(void);
+void             hal_ble_set_fast_adv(bool fast);
+void             hal_ble_get_name(char *buf, size_t buf_len);
 
 #endif /* FM1_HAL_H */

@@ -10,14 +10,17 @@
 void flash_store_default_config(fm1_stored_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->magic = FLASH_CFG_MAGIC;
-    cfg->version = 1;
+    cfg->version = 2;
     cfg->has_wifi = 0;
-    cfg->globals.tft_brightness  = 220;
-    cfg->globals.sync_delay_ms   = 0;
-    cfg->globals.fft_smoothing   = 128;
-    cfg->globals.auto_cycle_bars = 4;
-    cfg->globals.master_gain     = 128;
-    cfg->globals.preferred_mode  = 0; /* Auto */
+    cfg->globals.tft_brightness    = 220;
+    cfg->globals.sync_delay_ms     = 0;
+    cfg->globals.fft_smoothing     = 128;
+    cfg->globals.auto_cycle_bars   = 4;
+    cfg->globals.master_gain       = 128;
+    cfg->globals.preferred_mode    = 0; /* Auto */
+    cfg->globals.wifi_enabled      = 1;
+    cfg->globals.ble_enabled       = 1;
+    cfg->globals.wifi_usb_auto_off = 1;
 }
 
 bool flash_store_load_config(fm1_stored_config_t *cfg) {
@@ -27,14 +30,22 @@ bool flash_store_load_config(fm1_stored_config_t *cfg) {
         flash_store_default_config(cfg);
         return false;
     }
-    if (tmp.magic != FLASH_CFG_MAGIC || tmp.version != 1) {
+    if (tmp.magic != FLASH_CFG_MAGIC || (tmp.version != 1 && tmp.version != 2)) {
         flash_store_default_config(cfg);
         return false;
     }
-    uint16_t expected = viz_crc16((const uint8_t *)&tmp, offsetof(fm1_stored_config_t, crc16));
-    if (expected != tmp.crc16) {
-        flash_store_default_config(cfg);
-        return false;
+    if (tmp.version == 2) {
+        uint16_t expected = viz_crc16((const uint8_t *)&tmp, offsetof(fm1_stored_config_t, crc16));
+        if (expected != tmp.crc16) {
+            flash_store_default_config(cfg);
+            return false;
+        }
+    } else {
+        /* Migrate v1 config cleanly (preserve saved Wi-Fi SSID/password + globals) */
+        tmp.version = 2;
+        tmp.globals.wifi_enabled      = 1;
+        tmp.globals.ble_enabled       = 1;
+        tmp.globals.wifi_usb_auto_off = 1;
     }
     tmp.wifi_ssid[FLASH_WIFI_SSID_MAX - 1] = '\0';
     tmp.wifi_pass[FLASH_WIFI_PASS_MAX - 1] = '\0';
@@ -46,7 +57,7 @@ bool flash_store_save_config(const fm1_stored_config_t *cfg) {
     if (!cfg) return false;
     fm1_stored_config_t tmp = *cfg;
     tmp.magic = FLASH_CFG_MAGIC;
-    tmp.version = 1;
+    tmp.version = 2;
     tmp.crc16 = viz_crc16((const uint8_t *)&tmp, offsetof(fm1_stored_config_t, crc16));
     if (!hal_flash_erase(HAL_FLASH_PART_CONFIG)) return false;
     return hal_flash_write(HAL_FLASH_PART_CONFIG, 0, &tmp, sizeof(tmp));

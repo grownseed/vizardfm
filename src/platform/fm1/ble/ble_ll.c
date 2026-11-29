@@ -84,6 +84,8 @@ static uint8_t ll_adv_pdu(uint8_t *pdu, uint8_t type, const uint8_t *d, uint8_t 
     return (uint8_t)(8u + n);
 }
 
+static uint16_t bll_adv_interval = BLE_ADV_INTERVAL;
+
 static void ll_adv_start(void)
 {
     struct ble_hw_adv a;
@@ -91,10 +93,19 @@ static void ll_adv_start(void)
     a.adv_len = bll.adv_len;
     a.scan_rsp = bll.sr;
     a.scan_rsp_len = bll.sr_len;
-    a.interval = BLE_ADV_INTERVAL;
+    a.interval = bll_adv_interval;
     a.channels = BLE_ADV_CHANNELS;
     bll.state = LL_ADV;
     ble_hw_adv_start(&a);
+}
+
+BLE_API void ble_ll_set_adv_interval(uint16_t units_625us)
+{
+    if (units_625us < 32u) units_625us = 32u;
+    if (bll_adv_interval == units_625us) return;
+    bll_adv_interval = units_625us;
+    if (bll.state == LL_ADV)
+        ll_adv_start();
 }
 
 BLE_API void ble_ll_set_adv_data(const uint8_t *ad, uint8_t ad_len, const uint8_t *sr, uint8_t sr_len)

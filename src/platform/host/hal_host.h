@@ -30,14 +30,20 @@ typedef struct {
     hal_usb_midi_rx_cb_t  usb_host_midi_cb;
     void                 *usb_host_ctx;
 
-    /* Wi-Fi state */
+    /* Wi-Fi & BLE state */
     hal_wifi_state_t wifi_state;
     bool             sta_should_succeed;
     char             wifi_ssid[33];
     char             wifi_ip[20];
+    uint8_t          wifi_clients;
+    bool             wifi_fast_beacon;
     uint32_t         wifi_off_calls;
     uint32_t         wifi_sta_calls;
     uint32_t         wifi_ap_calls;
+    bool             usb_ncm_ready;
+    bool             ble_enabled;
+    bool             ble_connected;
+    bool             ble_fast_adv;
 
     /* Audio DAC pass-through capture */
     bool             dac_active;

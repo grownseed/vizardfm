@@ -9,8 +9,17 @@
 
 typedef enum {
     UI_SCREEN_CANVAS = 0,  /* Full-screen visuals + transient 1.5s HUD arcs */
-    UI_SCREEN_GLO_SYSTEM   /* Long-press GLO: Wi-Fi status, IP/mDNS, QR code, mode switcher */
+    UI_SCREEN_GLO_SYSTEM   /* Short-press GLO: settings menu, USB/Wi-Fi/BLE endpoints, QR codes */
 } ui_screen_t;
+
+typedef enum {
+    GLO_ITEM_MODE = 0,     /* Operating mode: USB Host / Wi-Fi STA / SoftAP */
+    GLO_ITEM_WIFI = 1,     /* Wi-Fi radio ON / PAUSED / OFF */
+    GLO_ITEM_BLE = 2,      /* BLE-MIDI radio ON / OFF */
+    GLO_ITEM_USB_ECO = 3,  /* Auto-off SoftAP after 30s on USB-C */
+    GLO_ITEM_QR = 4,       /* Open QR code sub-view (USB / Wi-Fi URL / Join AP) */
+    GLO_MENU_COUNT = 5
+} ui_glo_item_t;
 
 typedef enum {
     HUD_NONE = 0,
@@ -42,8 +51,6 @@ typedef struct {
     uint16_t          prev_buttons;
     uint32_t          prev_keys;
     uint8_t           prev_master_pot;
-    uint32_t          glo_press_ms;
-    bool              glo_long_fired;
 
     /* Active momentary VJ stingers (bits 0..14 from white keys 1..15) */
     uint16_t          stinger_mask;
@@ -69,7 +76,10 @@ typedef struct {
 
     /* Network / System status displayed on GLO screen */
     fm1_op_mode_t     active_mode;
-    bool              glo_qr_url_mode;  /* In SoftAP: false = WIFI: join QR, true = http://192.168.4.1 URL QR */
+    uint8_t           glo_sel;          /* Highlighted GLO settings row (0..GLO_MENU_COUNT-1) */
+    bool              glo_qr_view;      /* true = QR code sub-view, false = Settings menu */
+    uint8_t           glo_qr_kind;      /* 0 = USB 192.168.7.1, 1 = Wi-Fi URL, 2 = Join SoftAP */
+    bool              wifi_auto_paused; /* true when USB Eco auto-paused SoftAP radio */
     char              status_url[48];
     char              status_net[32];
 

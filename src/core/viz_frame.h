@@ -80,7 +80,7 @@ typedef enum {
     VIZ_AUTO_ALL             = 7  /* Presets + Options + Colors */
 } viz_auto_rand_mode_t;
 
-/* Global editable parameters (EDIT + KNOB 1-4) */
+/* Global editable parameters (EDIT + KNOB 1-4 & GLO radio power settings) */
 typedef struct {
     uint8_t tft_brightness;     /* 10..255 */
     uint8_t sync_delay_ms;      /* 0..250 ms */
@@ -89,6 +89,9 @@ typedef struct {
     uint8_t master_gain;        /* 0..255 maps to 0%..200% */
     uint8_t preferred_mode;     /* 0=Auto, 1=USB Host, 2=STA, 3=SoftAP */
     uint8_t auto_rand_mode;     /* viz_auto_rand_mode_t: 0..7 bitmask (Presets|Options|Colors) */
+    uint8_t wifi_enabled;       /* 0=Wi-Fi RF off (wired/eco), 1=Wi-Fi enabled */
+    uint8_t ble_enabled;        /* 0=BLE-MIDI off, 1=BLE-MIDI peripheral enabled */
+    uint8_t wifi_usb_auto_off;  /* 1=Auto-pause SoftAP after 30s when USB-C BBS active & 0 Wi-Fi clients */
 } viz_global_cfg_t;
 
 /* Indexed-color preview buffer for custom browser shaders (60x60 or 80x80) */

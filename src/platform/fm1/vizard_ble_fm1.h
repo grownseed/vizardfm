@@ -27,7 +27,10 @@ static volatile uint32_t g_ble_midi_ring[VIZ_BLE_MIDI_RING_N];
 static volatile uint32_t g_ble_midi_w, g_ble_midi_r;
 static volatile uint32_t g_ble_midi_drops;
 static volatile uint8_t  g_ble_ready;
-static bool              g_ble_started;
+static bool              g_ble_hw_up;
+static bool              g_ble_enabled;
+static bool              g_ble_fast_adv = true;
+static char              g_ble_name_cache[20] = "VizardFM";
 
 BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) {
     (void)pkt;
@@ -69,63 +72,89 @@ BLE_API void ble_app_peer_id(const uint8_t irk[16], const uint8_t addr[6], uint8
 }
 #endif
 
-static void vizard_ble_ensure_started(const uint8_t mac_seed[6]) {
-    if (g_ble_started) return;
+static void vizard_ble_ensure_radio(const uint8_t mac_seed[6], bool advertise) {
+    if (!g_ble_hw_up) {
+        /* Standard AC79 board defaults; fm1_rf_cal_on=1 calibrates live on silicon */
+        static const struct ble_rf_trims k_trims = {
+            { 0x0Bu, 0x0Bu },
+            { 1u, 7u, 4u, 7u, 11u, 1u, 7u },
+            { 0 },
+            { 0 }
+        };
 
-    /* Standard AC79 board defaults; fm1_rf_cal_on=1 calibrates live on silicon */
-    static const struct ble_rf_trims k_trims = {
-        { 0x0Bu, 0x0Bu },
-        { 1u, 7u, 4u, 7u, 11u, 1u, 7u },
-        { 0 },
-        { 0 }
-    };
+        /* Static random BLE address (Core Vol 6 Part B 1.3.2.1: top two bits of addr[5] = 11) */
+        uint8_t addr[6];
+        if (mac_seed) {
+            addr[0] = mac_seed[5];
+            addr[1] = mac_seed[4];
+            addr[2] = mac_seed[3];
+            addr[3] = mac_seed[2];
+            addr[4] = mac_seed[1];
+            addr[5] = (uint8_t)(mac_seed[0] | 0xC0u);
+        } else {
+            uint32_t t = fm1_ticks();
+            addr[0] = (uint8_t)(t ^ 0x56u);
+            addr[1] = (uint8_t)((t >> 8) ^ 0x49u);
+            addr[2] = 0x5Au;
+            addr[3] = 0x46u;
+            addr[4] = 0x4Du;
+            addr[5] = 0xC2u;
+        }
 
-    /* Static random BLE address (Core Vol 6 Part B 1.3.2.1: top two bits of addr[5] = 11) */
-    uint8_t addr[6];
-    if (mac_seed) {
-        addr[0] = mac_seed[5];
-        addr[1] = mac_seed[4];
-        addr[2] = mac_seed[3];
-        addr[3] = mac_seed[2];
-        addr[4] = mac_seed[1];
-        addr[5] = (uint8_t)(mac_seed[0] | 0xC0u);
-    } else {
-        uint32_t t = fm1_ticks();
-        addr[0] = (uint8_t)(t ^ 0x56u);
-        addr[1] = (uint8_t)((t >> 8) ^ 0x49u);
-        addr[2] = 0x5Au;
-        addr[3] = 0x46u;
-        addr[4] = 0x4Du;
-        addr[5] = 0xC2u;
+        ble_init(addr, 1u);
+        {
+            const uint8_t *np = NULL;
+            uint8_t nl = ble_gap_name(&np);
+            if (np && nl > 0u) {
+                if (nl >= sizeof(g_ble_name_cache)) nl = sizeof(g_ble_name_cache) - 1u;
+                memcpy(g_ble_name_cache, np, nl);
+                g_ble_name_cache[nl] = '\0';
+            }
+        }
+
+        uint32_t f = irq_save();
+        if (g_top_locked) fm1_guard_unlock_top();
+        fm1_ble_irq_attach(BLE_HW_IRQ_PRIO);
+        fm1_ble_irqs_hold(1);
+        if (g_top_locked) fm1_guard_lock_top();
+        irq_restore(f);
+
+        silence_audio_dma();
+        fm1_wdt_feed();
+        fm1_rf_cal_on = 1u;
+        ble_hw_wl82_start(&k_trims);
+        fm1_wdt_feed();
+        g_ble_hw_up = true;
     }
 
-    ble_init(addr, 1u);
-
-    uint32_t f = irq_save();
-    if (g_top_locked) fm1_guard_unlock_top();
-    fm1_ble_irq_attach(BLE_HW_IRQ_PRIO);
     fm1_ble_irqs_hold(1);
-    if (g_top_locked) fm1_guard_lock_top();
-    irq_restore(f);
-
-    silence_audio_dma();
-    fm1_wdt_feed();
-    fm1_rf_cal_on = 1u;
-    ble_hw_wl82_start(&k_trims);
-    fm1_wdt_feed();
-
-    fm1_ble_irqs_hold(1);
-    ble_enable(1);
+    ble_ll_set_adv_interval(g_ble_fast_adv ? 160u : 800u); /* 100 ms fast / 500 ms idle */
+    ble_enable(advertise ? 1 : 0);
     fm1_ble_irqs_hold(0);
-    g_ble_started = true;
+    g_ble_enabled = advertise;
+    if (!advertise) g_ble_ready = 0u;
+}
+
+static void vizard_ble_ensure_started(const uint8_t mac_seed[6]) {
+    vizard_ble_ensure_radio(mac_seed, true);
+}
+
+static void vizard_ble_set_fast_adv(bool fast) {
+    if (g_ble_fast_adv == fast) return;
+    g_ble_fast_adv = fast;
+    if (!g_ble_hw_up || !g_ble_enabled) return;
+    fm1_ble_irqs_hold(1);
+    ble_ll_set_adv_interval(fast ? 160u : 800u);
+    fm1_ble_irqs_hold(0);
 }
 
 static void vizard_ble_stop(void) {
-    if (!g_ble_started) return;
+    if (!g_ble_hw_up) return;
     fm1_ble_irqs_hold(1);
     ble_enable(0);
+    fm1_ble_irqs_hold(0);
     g_ble_ready = 0u;
-    g_ble_started = false;
+    g_ble_enabled = false;
 }
 
 static void drain_ble_midi(fm1_viz_app_t *app) {

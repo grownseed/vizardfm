@@ -49,6 +49,14 @@ typedef struct {
     uint32_t            splash_start_ms;
     uint16_t            splash_prev_buttons;
     uint32_t            splash_prev_keys;
+
+    /* Wireless power management (true Wi-Fi RF off, USB Eco auto-pause, adaptive adv/beacons) */
+    uint32_t            boot_ms;
+    bool                wifi_auto_paused;
+    uint32_t            usb_active_since_ms;
+    bool                prev_wifi_enabled;
+    bool                prev_ble_enabled;
+    bool                prev_wifi_usb_auto_off;
 } fm1_viz_app_t;
 
 bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrough);

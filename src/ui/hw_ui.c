@@ -5,8 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define GLO_LONG_PRESS_MS 600u
-
 /* Physical M-VAVE FM-1 27-key layout (F3 = 0 .. G5 = 26):
  *   11 black keys: F#3(1), G#3(3), A#3(5), C#4(8), D#4(10), F#4(13), G#4(15), A#4(17), C#5(20), D#5(22), F#5(25)
  *   16 white keys: F3(0), G3(2), A3(4), B3(6), C4(7), D4(9), E4(11), F4(12), G4(14), A4(16), B4(18), C5(19), D5(21), E5(23), F5(24), G5(26)
@@ -263,50 +261,113 @@ void hw_ui_process_input(hw_ui_t *ui,
     uint16_t held     = in->buttons_state;
     bool     edit_held = (held & (1u << BTN_EDIT)) != 0;
 
-    /* ---- Long-press GLO detection ---- */
+    /* ---- Short-press GLO: instant toggle for Settings & System menu ---- */
     if (pressed & (1u << BTN_GLO)) {
-        ui->glo_press_ms = now_ms;
-        ui->glo_long_fired = false;
-    }
-    if ((held & (1u << BTN_GLO)) && !ui->glo_long_fired) {
-        if ((now_ms - ui->glo_press_ms) >= GLO_LONG_PRESS_MS) {
-            ui->glo_long_fired = true;
-            ui->screen = (ui->screen == UI_SCREEN_GLO_SYSTEM) ? UI_SCREEN_CANVAS : UI_SCREEN_GLO_SYSTEM;
+        if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
+            ui->screen = UI_SCREEN_CANVAS;
+            ui->glo_qr_view = false;
+        } else {
+            ui->screen = UI_SCREEN_GLO_SYSTEM;
+            ui->glo_qr_view = false;
         }
+        ui->prev_buttons = in->buttons_state;
+        ui->prev_keys    = in->keys_state;
+        return;
     }
 
     /* ---- HOME (Short): dismiss overlays / GLO screen to pure canvas & notify BBS ---- */
     if (pressed & (1u << BTN_HOME)) {
         ui->screen = UI_SCREEN_CANVAS;
+        ui->glo_qr_view = false;
         ui->hud_kind = HUD_NONE;
         ui->hud_expire_ms = 0;
         emit_ctrl(ui, VIZ_CTRL_GRAPHICS_ONLY, 0, 1, 0);
+        ui->prev_buttons = in->buttons_state;
+        ui->prev_keys    = in->keys_state;
+        return;
     }
 
-    /* ---- OCT- / OCT+: Mode switcher in GLO screen, or scene bank shift in Canvas ---- */
-    if (pressed & (1u << BTN_OCT_MINUS)) {
-        if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
-            int m = ((int)ui->active_mode + 2) % 3;
-            ui->active_mode = (fm1_op_mode_t)m;
-            if (ui->cb.on_mode_change_req) ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
+    /* ---- Dedicated GLO Settings & QR Menu navigation (never mutates canvas underneath) ---- */
+    if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
+        if (ui->glo_qr_view) {
+            int qstep = 0;
+            if (pressed & ((1u << BTN_OCT_PLUS) | (1u << BTN_TEMPO_AUX))) qstep = 1;
+            else if (pressed & (1u << BTN_OCT_MINUS)) qstep = -1;
+            else if (in->encoder_delta[ENC_SELECT] != 0) qstep = (in->encoder_delta[ENC_SELECT] > 0) ? 1 : -1;
+            else if (in->encoder_delta[ENC_ALGORITHM] != 0) qstep = (in->encoder_delta[ENC_ALGORITHM] > 0) ? 1 : -1;
+            else if (in->encoder_delta[ENC_KNOB2] != 0) qstep = (in->encoder_delta[ENC_KNOB2] > 0) ? 1 : -1;
+
+            if (qstep != 0) {
+                ui->glo_qr_kind = (uint8_t)(((int)ui->glo_qr_kind + qstep + 3) % 3);
+            } else if (in->encoder_delta[ENC_PRESETS] != 0 ||
+                       in->encoder_delta[ENC_KNOB1] != 0 ||
+                       (pressed & ((1u << BTN_PLAY) | (1u << BTN_EDIT)))) {
+                ui->glo_qr_view = false;
+            }
         } else {
-            ui->scene_bank = (ui->scene_bank == 0) ? 0 : (uint8_t)(ui->scene_bank - 1u);
-            char sub[24];
-            snprintf(sub, sizeof(sub), "BANK %u", ui->scene_bank + 1u);
-            hw_ui_show_toast(ui, "SCENE BANK", sub, now_ms);
+            int nav = (int)in->encoder_delta[ENC_PRESETS] +
+                      (int)in->encoder_delta[ENC_SELECT] +
+                      (int)in->encoder_delta[ENC_KNOB1];
+            if (nav != 0) {
+                int step = (nav > 0) ? 1 : -1;
+                ui->glo_sel = (uint8_t)(((int)ui->glo_sel + step + (int)GLO_MENU_COUNT) % (int)GLO_MENU_COUNT);
+            }
+
+            int adj = 0;
+            if (pressed & ((1u << BTN_TEMPO_AUX) | (1u << BTN_OCT_PLUS))) adj = 1;
+            else if (pressed & (1u << BTN_OCT_MINUS)) adj = -1;
+            else if (in->encoder_delta[ENC_ALGORITHM] != 0) adj = (in->encoder_delta[ENC_ALGORITHM] > 0) ? 1 : -1;
+            else if (in->encoder_delta[ENC_KNOB2] != 0) adj = (in->encoder_delta[ENC_KNOB2] > 0) ? 1 : -1;
+
+            if (adj != 0) {
+                if (ui->glo_sel == GLO_ITEM_MODE) {
+                    int m = ((int)ui->active_mode + adj + 3) % 3;
+                    ui->active_mode = (fm1_op_mode_t)m;
+                    if (ui->cb.on_mode_change_req) ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
+                } else if (ui->glo_sel == GLO_ITEM_WIFI) {
+                    if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE) {
+                        if (ui->wifi_auto_paused && gcfg->wifi_enabled) {
+                            ui->wifi_auto_paused = false; /* Wake paused SoftAP */
+                        } else {
+                            gcfg->wifi_enabled = gcfg->wifi_enabled ? 0u : 1u;
+                        }
+                        if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
+                    }
+                } else if (ui->glo_sel == GLO_ITEM_BLE) {
+                    gcfg->ble_enabled = gcfg->ble_enabled ? 0u : 1u;
+                    if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
+                } else if (ui->glo_sel == GLO_ITEM_USB_ECO) {
+                    gcfg->wifi_usb_auto_off = gcfg->wifi_usb_auto_off ? 0u : 1u;
+                    if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
+                } else if (ui->glo_sel == GLO_ITEM_QR) {
+                    ui->glo_qr_view = true;
+                    if (ui->active_mode == FM1_MODE_WIFI_SOFTAP && gcfg->wifi_enabled && !ui->wifi_auto_paused) {
+                        ui->glo_qr_kind = 2u; /* Join SoftAP */
+                    } else if (ui->active_mode == FM1_MODE_WIFI_STA && gcfg->wifi_enabled) {
+                        ui->glo_qr_kind = 1u; /* Wi-Fi URL */
+                    } else {
+                        ui->glo_qr_kind = 0u; /* USB-C 192.168.7.1 */
+                    }
+                }
+            }
         }
+        ui->prev_buttons = in->buttons_state;
+        ui->prev_keys    = in->keys_state;
+        return;
+    }
+
+    /* ---- OCT- / OCT+: Scene bank shift in Canvas ---- */
+    if (pressed & (1u << BTN_OCT_MINUS)) {
+        ui->scene_bank = (ui->scene_bank == 0) ? 0 : (uint8_t)(ui->scene_bank - 1u);
+        char sub[24];
+        snprintf(sub, sizeof(sub), "BANK %u", ui->scene_bank + 1u);
+        hw_ui_show_toast(ui, "SCENE BANK", sub, now_ms);
     }
     if (pressed & (1u << BTN_OCT_PLUS)) {
-        if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
-            int m = ((int)ui->active_mode + 1) % 3;
-            ui->active_mode = (fm1_op_mode_t)m;
-            if (ui->cb.on_mode_change_req) ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
-        } else {
-            if (ui->scene_bank < 1u) ui->scene_bank++;
-            char sub[24];
-            snprintf(sub, sizeof(sub), "BANK %u", ui->scene_bank + 1u);
-            hw_ui_show_toast(ui, "SCENE BANK", sub, now_ms);
-        }
+        if (ui->scene_bank < 1u) ui->scene_bank++;
+        char sub[24];
+        snprintf(sub, sizeof(sub), "BANK %u", ui->scene_bank + 1u);
+        hw_ui_show_toast(ui, "SCENE BANK", sub, now_ms);
     }
 
     /* ---- Function Buttons (FX, ENV, LFO, ARP, SEQ, PLAY, REC, SAVE) ---- */
@@ -407,16 +468,12 @@ void hw_ui_process_input(hw_ui_t *ui,
     }
 
     if (in->encoder_delta[ENC_SELECT] != 0 || (pressed & (1u << BTN_TEMPO_AUX))) {
-        if (ui->screen == UI_SCREEN_GLO_SYSTEM && ui->active_mode == FM1_MODE_WIFI_SOFTAP) {
-            ui->glo_qr_url_mode = !ui->glo_qr_url_mode;
-        } else {
-            int delta = in->encoder_delta[ENC_SELECT] ? in->encoder_delta[ENC_SELECT] : 1;
-            int next = ((int)ui->knob_page + delta) & 1;
-            ui->knob_page = (uint8_t)next;
-            char sub[24];
-            snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);
-            hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
-        }
+        int delta = in->encoder_delta[ENC_SELECT] ? in->encoder_delta[ENC_SELECT] : 1;
+        int next = ((int)ui->knob_page + delta) & 1;
+        ui->knob_page = (uint8_t)next;
+        char sub[24];
+        snprintf(sub, sizeof(sub), "PAGE %u / 2", ui->knob_page + 1u);
+        hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
     }
 
     /* ---- KNOB 1-4 (Normal = Scene params[0..7], Shift EDIT held = Global settings) ---- */
@@ -613,8 +670,15 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
 
     hal_led_set_button(BTN_GLO,  ui->screen == UI_SCREEN_GLO_SYSTEM ? LED_GREEN : LED_DIM);
     hal_led_set_button(BTN_HOME, ui->screen == UI_SCREEN_CANVAS ? LED_DIM : LED_ON);
-    hal_led_set_button(BTN_OCT_MINUS, ui->scene_bank == 0 ? LED_ON : LED_DIM);
-    hal_led_set_button(BTN_OCT_PLUS,  ui->scene_bank > 0  ? LED_ON : LED_DIM);
+    if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
+        hal_led_set_button(BTN_OCT_MINUS, LED_ON);
+        hal_led_set_button(BTN_OCT_PLUS,  LED_ON);
+        hal_led_set_button(BTN_TEMPO_AUX, LED_ON);
+    } else {
+        hal_led_set_button(BTN_OCT_MINUS, ui->scene_bank == 0 ? LED_ON : LED_DIM);
+        hal_led_set_button(BTN_OCT_PLUS,  ui->scene_bank > 0  ? LED_ON : LED_DIM);
+        hal_led_set_button(BTN_TEMPO_AUX, LED_DIM);
+    }
 
     /* Clear all 27 key LEDs first so unused keys (11th black F#5, 16th white G5) stay dark */
     for (uint8_t k = 0; k < FM1_NUM_KEYS; k++) {
@@ -635,59 +699,158 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
 }
 
 static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_cfg_t *gcfg) {
-    (void)gcfg;
-    uint16_t bg = rgb565(8, 12, 16);
-    uint16_t fg = rgb565(230, 245, 240);
-    uint16_t acc = rgb565(40, 220, 175);
-    uint16_t dim = rgb565(120, 140, 150);
+    uint16_t bg    = rgb565(8, 12, 16);
+    uint16_t card  = rgb565(13, 22, 27);
+    uint16_t selbg = rgb565(22, 62, 58);
+    uint16_t fg    = rgb565(235, 248, 244);
+    uint16_t acc   = rgb565(40, 220, 175);
+    uint16_t amber = rgb565(255, 184, 77);
+    uint16_t cyan  = rgb565(80, 210, 255);
+    uint16_t dim   = rgb565(120, 140, 150);
 
     gfx_clear(fb, bg);
     gfx_draw_rect(fb, 2, 2, 236, 236, acc);
-    gfx_fill_rect(fb, 2, 2, 236, 22, rgb565(18, 48, 44));
-    gfx_draw_text(fb, 10, 9, "VIZARD", fg, 1);
-    gfx_draw_text(fb, 46, 9, "FM", rgb565(255, 184, 77), 1);
-    gfx_draw_text(fb, 64, 9, "SYSTEM", acc, 1);
+    gfx_fill_rect(fb, 2, 2, 236, 20, rgb565(18, 48, 44));
+    gfx_draw_text(fb, 10, 8, "VIZARD", fg, 1);
+    gfx_draw_text(fb, 46, 8, "FM", amber, 1);
+    gfx_draw_text(fb, 64, 8, ui->glo_qr_view ? "QR CODE" : "SETTINGS", acc, 1);
 
     char bat[16];
     snprintf(bat, sizeof(bat), "BAT %u%%", hal_battery_percent());
-    gfx_draw_text(fb, 178, 9, bat, acc, 1);
+    gfx_draw_text(fb, 176, 8, bat, acc, 1);
 
-    const char *mode_str =
-        (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) ? "MODE 1: USB HOST" :
-        (ui->active_mode == FM1_MODE_WIFI_STA)            ? "MODE 2: WIFI STA" :
-                                                            "MODE 3: SOFTAP";
-    gfx_draw_text(fb, 10, 30, mode_str, acc, 1);
+    if (ui->glo_qr_view) {
+        const char *title = "";
+        char sub[56] = {0};
+        char note[40] = {0};
+        char payload[64] = {0};
+        bool can_draw = true;
 
-    char qr_payload[64];
-    if (ui->active_mode == FM1_MODE_WIFI_SOFTAP) {
-        char ap_line[36];
-        snprintf(ap_line, sizeof(ap_line), "AP:%s PW:%s", FM1_VIZ_SOFTAP_SSID, FM1_VIZ_SOFTAP_PASS);
-        gfx_draw_text(fb, 10, 42, ap_line, fg, 1);
-        if (!ui->glo_qr_url_mode) {
-            gfx_draw_text(fb, 10, 54, "QR: JOIN WIFI (SEL:URL)", dim, 1);
-            snprintf(qr_payload, sizeof(qr_payload), "WIFI:T:WPA;S:%s;P:%s;;",
-                     FM1_VIZ_SOFTAP_SSID, FM1_VIZ_SOFTAP_PASS);
+        if (ui->glo_qr_kind == 0u) {
+            title = "QR 1/3: USB-C WEB APP";
+            snprintf(sub, sizeof(sub), "http://192.168.7.1");
+            snprintf(payload, sizeof(payload), "http://192.168.7.1");
+            snprintf(note, sizeof(note),
+                     (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE)
+                         ? "SWITCH TO MODE 2/3 FOR USB"
+                         : "PLUG USB-C -> OPEN IN BROWSER");
+        } else if (ui->glo_qr_kind == 1u) {
+            title = "QR 2/3: WIFI WEB APP";
+            if (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE || !gcfg->wifi_enabled || ui->wifi_auto_paused) {
+                snprintf(sub, sizeof(sub), "WIFI CURRENTLY OFF/PAUSED");
+                snprintf(note, sizeof(note), "ENABLE WIFI OR USE USB-C QR");
+                can_draw = false;
+            } else {
+                snprintf(sub, sizeof(sub), "%s", ui->status_url);
+                snprintf(payload, sizeof(payload), "%s", ui->status_url);
+                snprintf(note, sizeof(note), "SCAN TO OPEN BBS OVER WIFI");
+            }
         } else {
-            gfx_draw_text(fb, 10, 54, ui->status_url, dim, 1);
-            snprintf(qr_payload, sizeof(qr_payload), "%s", ui->status_url);
+            title = "QR 3/3: JOIN SOFTAP WIFI";
+            snprintf(sub, sizeof(sub), "AP:%s  PW:%s", FM1_VIZ_SOFTAP_SSID, FM1_VIZ_SOFTAP_PASS);
+            snprintf(payload, sizeof(payload), "WIFI:T:WPA;S:%s;P:%s;;",
+                     FM1_VIZ_SOFTAP_SSID, FM1_VIZ_SOFTAP_PASS);
+            snprintf(note, sizeof(note), "JOIN WIFI -> http://192.168.4.1");
         }
-    } else {
-        gfx_draw_text(fb, 10, 42, ui->status_net, fg, 1);
-        gfx_draw_text(fb, 10, 54, ui->status_url, dim, 1);
-        snprintf(qr_payload, sizeof(qr_payload), "%s", ui->status_url);
+
+        gfx_draw_text(fb, 10, 29, title, acc, 1);
+        gfx_draw_text(fb, 10, 42, sub, fg, 1);
+
+        if (can_draw && ui->cb.on_draw_qr) {
+            gfx_fill_rect(fb, 60, 58, 120, 120, rgb565(255, 255, 255));
+            ui->cb.on_draw_qr(fb, 64, 62, 112, payload, ui->cb.ctx);
+        } else {
+            gfx_draw_rect(fb, 34, 66, 172, 100, dim);
+            gfx_draw_text(fb, 66, 104, "WIFI RADIO OFF", amber, 1);
+            gfx_draw_text(fb, 46, 122, "PRESS SEL FOR USB QR", dim, 1);
+        }
+
+        gfx_draw_text(fb, 10, 190, note, dim, 1);
+        gfx_fill_rect(fb, 3, 214, 234, 22, rgb565(14, 34, 32));
+        gfx_draw_text(fb, 16, 221, "SEL/OCT:NEXT  PRE:BACK GLO:EX", acc, 1);
+        return;
     }
 
-    /* QR Code area (centered 116x116 white card for Wi-Fi join or LAN/AP URL) */
-    if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE && ui->cb.on_draw_qr) {
-        gfx_fill_rect(fb, 60, 68, 120, 120, rgb565(255, 255, 255));
-        ui->cb.on_draw_qr(fb, 64, 72, 112, qr_payload, ui->cb.ctx);
+    /* ---- Always-Visible Reachable Endpoints Strip ---- */
+    gfx_fill_rect(fb, 7, 25, 226, 48, card);
+    gfx_draw_rect(fb, 7, 25, 226, 48, rgb565(32, 68, 66));
+
+    /* Line 1: USB endpoint (always displays reachable USB-C IP 192.168.7.1 in Device modes) */
+    if (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) {
+        bool host_up = hal_usb_host_is_attached();
+        gfx_draw_text(fb, 12, 30, host_up ? "USB:  FM-1 A LINKED" : "USB:  HOST (FM-1 A)", host_up ? acc : fg, 1);
+        gfx_draw_text(fb, 192, 30, host_up ? "[ON]" : "[--]", host_up ? acc : dim, 1);
     } else {
-        gfx_draw_rect(fb, 28, 76, 184, 100, dim);
-        gfx_draw_text(fb, 46, 104, "DIRECT FM-1 A LINK", fg, 1);
-        gfx_draw_text(fb, 54, 122, "WIFI OFF (LOW PWR)", dim, 1);
-        gfx_draw_text(fb, 44, 144, "LOCAL FIXED-PT FFT", acc, 1);
+        bool ncm_up = hal_usb_ncm_is_ready();
+        bool usb_up = hal_usb_device_is_connected();
+        gfx_draw_text(fb, 12, 30, "USB:  http://192.168.7.1", (ncm_up || usb_up) ? cyan : fg, 1);
+        gfx_draw_text(fb, 194, 30, ncm_up ? "[NET]" : (usb_up ? "[USB]" : "[---]"),
+                      ncm_up ? acc : (usb_up ? cyan : dim), 1);
     }
 
+    /* Line 2: Wi-Fi endpoint / radio state */
+    if (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) {
+        gfx_draw_text(fb, 12, 44, "WIFI: OFF (HOST MODE)", dim, 1);
+    } else if (!gcfg->wifi_enabled) {
+        gfx_draw_text(fb, 12, 44, "WIFI: OFF (RF SAVING)", dim, 1);
+    } else if (ui->wifi_auto_paused) {
+        gfx_draw_text(fb, 12, 44, "WIFI: PAUSED (USB ECO)", amber, 1);
+    } else {
+        char wline[56];
+        snprintf(wline, sizeof(wline), "WIFI: %.28s", ui->status_url);
+        gfx_draw_text(fb, 12, 44, wline, acc, 1);
+    }
+
+    /* Line 3: BLE-MIDI endpoint / radio state */
+    if (!gcfg->ble_enabled) {
+        gfx_draw_text(fb, 12, 58, "BLE:  OFF (RF SAVING)", dim, 1);
+    } else {
+        char bname[20] = "VizardFM";
+        char bline[32];
+        hal_ble_get_name(bname, sizeof(bname));
+        snprintf(bline, sizeof(bline), "BLE:  %s", bname);
+        bool ble_conn = hal_ble_is_connected();
+        gfx_draw_text(fb, 12, 58, bline, ble_conn ? acc : fg, 1);
+        gfx_draw_text(fb, 188, 58, ble_conn ? "[CONN]" : "[MIDI]", ble_conn ? acc : dim, 1);
+    }
+
+    /* ---- 5 Navigable Settings Rows ---- */
+    const char *mode_val =
+        (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) ? "1:USB HOST" :
+        (ui->active_mode == FM1_MODE_WIFI_STA)            ? "2:WIFI STA" :
+                                                            "3:SOFTAP";
+    const char *wifi_val =
+        (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) ? "N/A (HOST)" :
+        (!gcfg->wifi_enabled)                             ? "OFF" :
+        (ui->wifi_auto_paused)                            ? "PAUSED->WAKE" :
+                                                            "ON";
+    const char *ble_val =
+        (!gcfg->ble_enabled)     ? "OFF" :
+        hal_ble_is_connected()   ? "ON (LINKED)" :
+                                   "ON";
+    const char *eco_val = gcfg->wifi_usb_auto_off ? "AUTO-OFF 30S" : "KEEP WIFI ON";
+
+    const char *labels[GLO_MENU_COUNT] = { "MODE", "WIFI RADIO", "BLE MIDI", "USB ECO", "QR CODES" };
+    const char *vals[GLO_MENU_COUNT]   = { mode_val, wifi_val, ble_val, eco_val, "USB / WIFI >" };
+
+    for (uint8_t i = 0; i < GLO_MENU_COUNT; i++) {
+        int ry = 77 + (int)i * 20;
+        bool is_sel = (i == ui->glo_sel);
+        if (is_sel) {
+            gfx_fill_rect(fb, 7, ry, 226, 18, selbg);
+            gfx_fill_rect(fb, 7, ry, 3, 18, acc);
+            gfx_draw_text(fb, 13, ry + 5, ">", amber, 1);
+        }
+        gfx_draw_text(fb, 22, ry + 5, labels[i], is_sel ? fg : dim, 1);
+        uint16_t vc = is_sel ? amber : fg;
+        if (!is_sel && ((i == GLO_ITEM_WIFI && (!gcfg->wifi_enabled || ui->active_mode == FM1_MODE_USB_HOST_STANDALONE)) ||
+                        (i == GLO_ITEM_BLE && !gcfg->ble_enabled))) {
+            vc = dim;
+        }
+        gfx_draw_text(fb, 114, ry + 5, vals[i], vc, 1);
+    }
+
+    /* ---- Live Diagnostic Footer ---- */
     char footer[64];
     if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE) {
         hal_wifi_get_diag(footer, sizeof(footer));
@@ -697,14 +860,15 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     char *nl = strchr(footer, '\n');
     if (nl) {
         *nl = '\0';
-        gfx_draw_text(fb, 10, 192, footer, fg, 1);
-        gfx_draw_text(fb, 10, 202, nl + 1, dim, 1);
+        gfx_draw_text(fb, 10, 183, footer, fg, 1);
+        gfx_draw_text(fb, 10, 195, nl + 1, dim, 1);
     } else {
-        gfx_draw_text(fb, 10, 198, footer, dim, 1);
+        gfx_draw_text(fb, 10, 189, footer, dim, 1);
     }
-    gfx_draw_text(fb, 10, 215,
-                  (ui->active_mode == FM1_MODE_WIFI_SOFTAP) ? "OCT:MODE SEL:QR HOME:EX" : "OCT-/+:MODE  HOME:EXIT",
-                  acc, 1);
+
+    /* ---- Bottom Control Hint Bar ---- */
+    gfx_fill_rect(fb, 3, 214, 234, 22, rgb565(14, 34, 32));
+    gfx_draw_text(fb, 14, 221, "PRE/K1:NAV SEL/OCT:SET GLO:EX", acc, 1);
 }
 
 void hw_ui_render_overlay(const hw_ui_t *ui,

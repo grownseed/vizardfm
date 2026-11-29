@@ -117,14 +117,20 @@ static void test_standalone_usb_host_boot_and_mode_switching(void) {
     assert(hs->usb_device_active == true);
     assert(app.net_srv.running == true);
 
-    /* Open GLO screen in SoftAP: default QR encodes WIFI:T:WPA;S:VizardFM;P:vizardfm;; (V3 = 29x29),
-     * and toggling glo_qr_url_mode switches to http://192.168.4.1 (V2 = 25x25) */
+    /* Open GLO QR sub-view in SoftAP: kind=2 encodes WIFI:T:WPA;S:VizardFM;P:vizardfm;; (V3 = 29x29),
+     * kind=1 encodes http://192.168.4.1 (V2 = 25x25), kind=0 encodes http://192.168.7.1 (V2 = 25x25) */
     app.ui.screen = UI_SCREEN_GLO_SYSTEM;
+    app.ui.glo_qr_view = true;
+    app.ui.glo_qr_kind = 2u;
     fm1_viz_app_step(&app, hs->sim_time_ms + 16);
     assert(app.qr_cache.size == 29);
-    app.ui.glo_qr_url_mode = true;
+    app.ui.glo_qr_kind = 1u;
     fm1_viz_app_step(&app, hs->sim_time_ms + 32);
     assert(app.qr_cache.size == 25);
+    app.ui.glo_qr_kind = 0u;
+    fm1_viz_app_step(&app, hs->sim_time_ms + 48);
+    assert(app.qr_cache.size == 25);
+    assert(strcmp(app.qr_cached_url, "http://192.168.7.1") == 0);
 
     /* Scenario C: Save Wi-Fi creds & switch sequentially to Mode 2 (STA) */
     assert(flash_store_save_wifi_creds("StudioNet", "pw123"));
@@ -729,6 +735,131 @@ static void test_ble_midi_decoder_and_routing(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static void test_wireless_power_and_glo_menu(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->use_sim_time = true;
+    hs->sim_time_ms = 500;
+    hs->vbus_present = true;
+    hs->usb_ncm_ready = true;
+    hs->wifi_clients = 0;
+
+    fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    assert(app.mode == FM1_MODE_WIFI_SOFTAP);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+    assert(hs->ble_enabled == true);
+    assert(hs->ble_fast_adv == true);
+    assert(hs->wifi_fast_beacon == true);
+
+    /* Dismiss boot splash */
+    app.splash_active = false;
+    uint8_t orig_scene = app.frame.scene_id;
+    uint8_t orig_p0    = app.frame.params[0];
+
+    /* 1. Short-press GLO opens settings menu immediately */
+    memset(&hs->next_input, 0, sizeof(hs->next_input));
+    hs->next_input.master_pot = 128;
+    hs->next_input.buttons_state = (1u << BTN_GLO);
+    fm1_viz_app_step(&app, 1000);
+    assert(app.ui.screen == UI_SCREEN_GLO_SYSTEM);
+    assert(app.ui.glo_sel == GLO_ITEM_MODE);
+
+    /* 2. Navigate with PRESETS encoder to WIFI RADIO (row 1) -> does NOT change scene underneath */
+    hs->next_input.buttons_state = 0;
+    hs->next_input.encoder_delta[ENC_PRESETS] = 1;
+    fm1_viz_app_step(&app, 1050);
+    assert(app.ui.glo_sel == GLO_ITEM_WIFI);
+    assert(app.frame.scene_id == orig_scene);
+
+    /* Toggle WIFI RADIO OFF via SEL (BTN_TEMPO_AUX) -> Wi-Fi RF powers off, USB NCM stays active */
+    hs->next_input.encoder_delta[ENC_PRESETS] = 0;
+    hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
+    fm1_viz_app_step(&app, 1100);
+    assert(app.config.globals.wifi_enabled == 0u);
+    assert(hs->wifi_state == HAL_WIFI_OFF);
+    assert(app.net_srv.running == true);
+    assert(strcmp(app.ui.status_url, "http://192.168.7.1") == 0);
+
+    /* Toggle WIFI RADIO back ON */
+    hs->next_input.buttons_state = 0;
+    fm1_viz_app_step(&app, 1120);
+    hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
+    fm1_viz_app_step(&app, 1150);
+    assert(app.config.globals.wifi_enabled == 1u);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+
+    /* 3. Navigate with KNOB 1 to BLE MIDI (row 2) -> does NOT mutate params[0] */
+    hs->next_input.buttons_state = 0;
+    hs->next_input.encoder_delta[ENC_KNOB1] = 1;
+    fm1_viz_app_step(&app, 1200);
+    assert(app.ui.glo_sel == GLO_ITEM_BLE);
+    assert(app.frame.params[0] == orig_p0);
+
+    /* Toggle BLE MIDI OFF -> hal_ble_is_enabled() becomes false & persists in flash */
+    hs->next_input.encoder_delta[ENC_KNOB1] = 0;
+    hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
+    fm1_viz_app_step(&app, 1250);
+    assert(app.config.globals.ble_enabled == 0u);
+    assert(hs->ble_enabled == false);
+    fm1_stored_config_t reloaded;
+    flash_store_load_config(&reloaded);
+    assert(reloaded.globals.ble_enabled == 0u);
+
+    /* Navigate to QR CODES (row 4) and open QR view */
+    hs->next_input.buttons_state = 0;
+    hs->next_input.encoder_delta[ENC_PRESETS] = 1;
+    fm1_viz_app_step(&app, 1300);
+    assert(app.ui.glo_sel == GLO_ITEM_USB_ECO);
+    hs->next_input.encoder_delta[ENC_PRESETS] = 1;
+    fm1_viz_app_step(&app, 1350);
+    assert(app.ui.glo_sel == GLO_ITEM_QR);
+    hs->next_input.encoder_delta[ENC_PRESETS] = 0;
+    hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
+    fm1_viz_app_step(&app, 1400);
+    assert(app.ui.glo_qr_view == true);
+    assert(app.ui.glo_qr_kind == 2u); /* SoftAP active -> defaults to Join SoftAP QR */
+
+    /* Short-press GLO exits menu straight back to Canvas */
+    hs->next_input.buttons_state = (1u << BTN_GLO);
+    fm1_viz_app_step(&app, 1450);
+    assert(app.ui.screen == UI_SCREEN_CANVAS);
+    assert(app.ui.glo_qr_view == false);
+    hs->next_input.buttons_state = 0;
+
+    /* 4. USB Eco auto-off SoftAP after 30s when USB-C wired & 0 Wi-Fi clients */
+    fm1_viz_app_step(&app, 2000);  /* starts 30s timer */
+    assert(app.wifi_auto_paused == false);
+    fm1_viz_app_step(&app, 32500); /* 30.5s later -> SoftAP pauses */
+    assert(app.wifi_auto_paused == true);
+    assert(hs->wifi_state == HAL_WIFI_OFF);
+
+    /* Unplugging USB automatically re-wakes SoftAP */
+    hs->usb_ncm_ready = false;
+    hs->usb_device_active = false;
+    fm1_viz_app_step(&app, 33000);
+    assert(app.wifi_auto_paused == false);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+
+    /* 5. Adaptive idle BLE adv & SoftAP beacons after 60s boot window */
+    fm1_viz_app_step(&app, 65000);
+    assert(hs->ble_fast_adv == false);
+    assert(hs->wifi_fast_beacon == false);
+    /* Wi-Fi client joins -> fast beacon resumes */
+    hs->wifi_clients = 1;
+    fm1_viz_app_step(&app, 65500);
+    assert(hs->wifi_fast_beacon == true);
+    /* Opening GLO -> fast BLE adv resumes */
+    hs->wifi_clients = 0;
+    hs->next_input.buttons_state = (1u << BTN_GLO);
+    fm1_viz_app_step(&app, 66000);
+    assert(app.ui.screen == UI_SCREEN_GLO_SYSTEM);
+    assert(hs->ble_fast_adv == true);
+    assert(hs->wifi_fast_beacon == true);
+
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -741,6 +872,7 @@ int main(void) {
     test_dual_core_renderer_and_fallback();
     test_usb_ncm_wired_bbs();
     test_ble_midi_decoder_and_routing();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, BLE-MIDI decoder, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_wireless_power_and_glo_menu();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, BLE-MIDI decoder, wireless power saving & GLO settings menu, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }
