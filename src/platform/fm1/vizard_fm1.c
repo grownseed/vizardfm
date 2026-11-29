@@ -949,6 +949,7 @@ static void vizard_baremetal_main(void) {
             fm1_enter_uboot();
         }
         drain_usb_inputs(&g_vizard_app);
+        vizard_usb_ncm_poll();
         vizard_wifi_poll();
         if (usb.ota_req) {
             usb.ota_req = 0;
@@ -970,6 +971,7 @@ static void vizard_baremetal_main(void) {
             last_frame_ms = now;
             fm1_viz_app_step(&g_vizard_app, now);
             drain_usb_inputs(&g_vizard_app);
+            vizard_usb_ncm_poll();
             vizard_wifi_poll();
         }
     }
