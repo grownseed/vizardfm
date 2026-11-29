@@ -256,9 +256,10 @@ def main() -> int:
     # 2. Build Vizard bare-metal FM-1 app -> build/fm1/vizard.bin
     print("[2/3] Compiling Vizard FM-1 firmware (vizard.bin)...")
     asm_objs = []
-    for name in ("crt0.S", "fm1_vec.S", "fm1_isr.S"):
+    for name in ("crt0.S", "fm1_vec.S", "fm1_isr.S", "fm1_cpu1.S"):
         obj = app_dir / f"{Path(name).stem}.o"
-        run([str(clang), "-target", "pi32v2", "-c", str(bsp / "chip" / name), "-o", str(obj)])
+        asm_cmd = [str(clang), "-target", "pi32v2", "-DFM1_CPU1_USTACK_BYTES=4096", "-c", str(bsp / "chip" / name), "-o", str(obj)]
+        run(asm_cmd)
         asm_objs.append(str(obj))
 
     # Provide ble_rf_tables.h expected by felucca-bsp's fm1_ble_rf.h

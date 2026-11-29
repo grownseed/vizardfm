@@ -489,7 +489,7 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
             uint16_t eff_stingers = (uint16_t)(app->ui.stinger_mask | ext_stingers);
             viz_renderer_render_frame(&app->renderer, &app->frame, eff_stingers,
                                       app->config.globals.master_gain, now_ms);
-            memcpy(disp_fb, viz_renderer_fb(&app->renderer), VIZ_DISP_FB_BYTES);
+            viz_renderer_copy_to_display(&app->renderer);
         }
         hw_ui_render_overlay(&app->ui, disp_fb,
                              &app->frame, &app->config.globals, now_ms);

@@ -501,6 +501,58 @@ static void test_trs_midi_uart_parser_and_routing(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static viz_worker_fn_t s_mock_fn;
+static uint32_t        s_mock_arg;
+static bool            s_mock_fail;
+static int mock_worker_run(viz_worker_fn_t fn, uint32_t arg) {
+    s_mock_fn = fn;
+    s_mock_arg = arg;
+    return 1;
+}
+static int mock_worker_wait(void) {
+    if (s_mock_fail) return -1;
+    if (s_mock_fn) s_mock_fn(s_mock_arg);
+    return 0;
+}
+
+static void test_dual_core_renderer_and_fallback(void) {
+    static viz_renderer_t r_single, r_dual, r_fb;
+    viz_renderer_init(&r_single);
+    viz_renderer_init(&r_dual);
+    viz_renderer_init(&r_fb);
+
+    viz_frame_t frame;
+    viz_frame_init(&frame);
+    frame.scene_id = 3u;
+    frame.palette_id = 4u;
+    frame.rms = 180u;
+    frame.beat_pulse = 200u;
+    viz_frame_set_symmetry(&frame, VIZ_SYM_4WAY);
+    uint16_t stingers = VIZ_STINGER_CAMERA_SPIN | VIZ_STINGER_RGB_SPLIT |
+                        VIZ_STINGER_SOLARIZE | VIZ_STINGER_MIRROR_X |
+                        VIZ_STINGER_PHOSPHOR_FLASH;
+
+    /* 1. Single-core reference */
+    viz_renderer_render_frame(&r_single, &frame, stingers, 200u, 1000u);
+    viz_renderer_copy_to_display(&r_single);
+
+    /* 2. Dual-core worker path -> bit-exact match */
+    s_mock_fail = false;
+    viz_renderer_set_worker(&r_dual, mock_worker_run, mock_worker_wait);
+    viz_renderer_render_frame(&r_dual, &frame, stingers, 200u, 1000u);
+    viz_renderer_copy_to_display(&r_dual);
+    assert(r_dual.dual_core_jobs >= 6u);
+    assert(memcmp(viz_renderer_fb(&r_single), viz_renderer_fb(&r_dual), VIZ_DISP_FB_BYTES) == 0);
+
+    /* 3. Worker retirement/fallback path -> CPU0 completes bottom band cleanly with bit-exact match */
+    s_mock_fail = true;
+    viz_renderer_set_worker(&r_fb, mock_worker_run, mock_worker_wait);
+    viz_renderer_render_frame(&r_fb, &frame, stingers, 200u, 1000u);
+    viz_renderer_copy_to_display(&r_fb);
+    assert(r_fb.dual_core_jobs == 0u);
+    assert(memcmp(viz_renderer_fb(&r_single), viz_renderer_fb(&r_fb), VIZ_DISP_FB_BYTES) == 0);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -510,6 +562,7 @@ int main(void) {
     test_page_squares_isolated_from_fx();
     test_uac1_host_descriptor_parser();
     test_trs_midi_uart_parser_and_routing();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_dual_core_renderer_and_fallback();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
     return 0;
 }

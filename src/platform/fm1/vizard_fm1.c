@@ -20,6 +20,10 @@
 #include <stdio.h>
 
 /* ---- felucca-bsp compile-time configuration ---- */
+#define FM1_CPU1                 1
+#define FM1_CPU1_FALLBACK        1
+#define FM1_CPU1_TIMEOUT_US      40000u
+#define FM1_CPU1_USTACK_BYTES    4096
 #define HALF_FRAMES              256u
 #define FELUCCA_USB_MANUFACTURER "VizardFM"
 #define FELUCCA_USB_PRODUCT      "VizardFM FM-1"
@@ -67,6 +71,8 @@ static uint32_t g_flash_jedec;
 #include "fm1_lcd.h"
 #include "fm1_audio.h"
 #include "fm1_flash.h"
+#include "fm1_clock.h"
+#include "fm1_cpu1.h"
 #include "fm1_uart.h"
 #include "fm1_ble.h"
 #include "fm1_wifi.h"
@@ -806,11 +812,24 @@ static void drain_usb_inputs(fm1_viz_app_t *app) {
     }
 }
 
+static int vizard_cpu1_worker_run(viz_worker_fn_t fn, uint32_t arg) {
+    return fm1_cpu1_run(fn, arg);
+}
+
+static int vizard_cpu1_worker_wait(void) {
+    return fm1_cpu1_wait();
+}
+
 static void vizard_baremetal_main(void) {
     /* Raise core/SRAM rails & enable tuned DC-DC (same as M-VAVE V15 & fm1-base) */
     fm1_vdc14_raise(7u);
     fm1_sysvdd_raise(15u);
     fm1_power_stock();
+    fm1_clock_stock(); /* Normalize to full 360 MHz (even when booted via m-bootloader at 320 MHz) */
+
+    /* Start CPU1 worker before timers, audio, or top-of-RAM lock (IRQs off, auto-fallback on unstable silicon) */
+    fm1_cpu1_bar_build(0x56495A31u);
+    (void)fm1_cpu1_start();
 
     g_flash_jedec = fl_jedec();
     g_flash_ok = (g_flash_jedec == 0x856014u || g_flash_jedec == 0xB36014u);
@@ -857,6 +876,9 @@ static void vizard_baremetal_main(void) {
     }
 
     fm1_viz_app_init(&g_vizard_app, FM1_VIZ_HTTP_PORT, true);
+    if (fm1_cpu1_on) {
+        viz_renderer_set_worker(&g_vizard_app.renderer, vizard_cpu1_worker_run, vizard_cpu1_worker_wait);
+    }
 
     uint32_t last_frame_ms = fm1_ms;
     for (;;) {
@@ -869,6 +891,7 @@ static void vizard_baremetal_main(void) {
 
         /* Soft-key SysEx to enter UBOOT rescue or M-UPGRADE OTA over USB-MIDI */
         if (usb.uboot_req) {
+            fm1_cpu1_stop();
             vizard_usb_host_detach();
             usb_detach();
             fm1_delay_ms(30);
