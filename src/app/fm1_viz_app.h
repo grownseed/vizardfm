@@ -53,6 +53,7 @@ typedef struct {
     /* Wireless power management & decoupled USB role / Wi-Fi state */
     bool                usb_host_mode;      /* false = USB Device (PC/BBS), true = USB Host (FM-1 A) */
     uint8_t             wifi_mode;          /* 0 = OFF, 1 = SOFTAP, 2 = STA */
+    hal_wifi_state_t    last_wifi_state;    /* Tracks async STA transitions for UI sync & toast */
     uint32_t            boot_ms;
     bool                wifi_auto_paused;
     uint32_t            usb_active_since_ms;

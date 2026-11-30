@@ -33,8 +33,10 @@ typedef struct {
     /* Wi-Fi & BLE state */
     hal_wifi_state_t wifi_state;
     bool             sta_should_succeed;
+    bool             sta_async_mode;
     char             wifi_ssid[33];
     char             wifi_ip[20];
+    char             wifi_err[32];
     uint8_t          wifi_clients;
     bool             wifi_fast_beacon;
     uint32_t         wifi_off_calls;

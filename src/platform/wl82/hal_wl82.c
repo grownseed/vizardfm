@@ -331,6 +331,11 @@ void hal_wifi_get_diag(char *buf, size_t buf_len) {
     snprintf(buf, buf_len, "WL82 WIFI");
 }
 
+void hal_wifi_get_err(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    snprintf(buf, buf_len, "%s", (g_wifi_state == HAL_WIFI_STA_FAILED) ? "STA TIMEOUT" : "");
+}
+
 void hal_ble_set_enabled(bool enable) { (void)enable; }
 bool hal_ble_is_enabled(void) { return false; }
 bool hal_ble_is_connected(void) { return false; }

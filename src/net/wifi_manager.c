@@ -20,22 +20,53 @@ void wifi_manager_stop(wifi_manager_t *wm) {
     snprintf(wm->net_label, sizeof(wm->net_label), "WIFI OFF");
 }
 
+static bool wifi_manager_sync_sta(wifi_manager_t *wm) {
+    if (!wm || wm->active_mode != FM1_MODE_WIFI_STA) return false;
+    char prev_url[48];
+    char prev_ip[20];
+    snprintf(prev_url, sizeof(prev_url), "%s", wm->url_str);
+    snprintf(prev_ip, sizeof(prev_ip), "%s", wm->ip_str);
+
+    hal_wifi_state_t st = hal_wifi_get_state();
+    char err[32] = {0};
+    hal_wifi_get_err(err, sizeof(err));
+
+    if (st == HAL_WIFI_STA_CONNECTED) {
+        hal_wifi_get_ip_str(wm->ip_str, sizeof(wm->ip_str));
+        wm->mdns_registered = true;
+        snprintf(wm->url_str, sizeof(wm->url_str), "http://%s", wm->ip_str);
+        snprintf(wm->net_label, sizeof(wm->net_label), "STA:%.10s %.15s", wm->sta_ssid, wm->ip_str);
+    } else if (st == HAL_WIFI_STA_CONNECTING) {
+        snprintf(wm->ip_str, sizeof(wm->ip_str), "0.0.0.0");
+        wm->mdns_registered = false;
+        snprintf(wm->url_str, sizeof(wm->url_str), "%s", err[0] ? err : "JOINING...");
+        snprintf(wm->net_label, sizeof(wm->net_label), "STA: %.20s", err[0] ? err : "JOINING...");
+    } else {
+        snprintf(wm->ip_str, sizeof(wm->ip_str), "0.0.0.0");
+        wm->mdns_registered = false;
+        snprintf(wm->url_str, sizeof(wm->url_str), "ERR: %.24s", err[0] ? err : "CONNECT FAIL");
+        snprintf(wm->net_label, sizeof(wm->net_label), "STA ERR: %.20s", err[0] ? err : "FAILED");
+    }
+
+    return (strcmp(prev_url, wm->url_str) != 0) || (strcmp(prev_ip, wm->ip_str) != 0);
+}
+
+bool wifi_manager_poll(wifi_manager_t *wm) {
+    return wifi_manager_sync_sta(wm);
+}
+
 bool wifi_manager_enter_sta(wifi_manager_t *wm, const char *ssid, const char *pass) {
-    if (!wm || !ssid || ssid[0] == '\0') return false;
+    if (!wm) return false;
     /* Always tear down any existing Wi-Fi mode first (never AP+STA) */
     hal_wifi_power_off();
     wm->mdns_registered = false;
-
-    if (!hal_wifi_start_sta(ssid, pass, VIZ_WIFI_STA_TIMEOUT_MS)) {
-        return false;
-    }
-
-    hal_wifi_get_ip_str(wm->ip_str, sizeof(wm->ip_str));
     wm->active_mode = FM1_MODE_WIFI_STA;
-    wm->mdns_registered = true;
-    snprintf(wm->url_str, sizeof(wm->url_str), "http://%s.local", FM1_VIZ_MDNS_HOSTNAME);
-    snprintf(wm->net_label, sizeof(wm->net_label), "STA:%.10s %.15s", ssid, wm->ip_str);
-    return true;
+    snprintf(wm->sta_ssid, sizeof(wm->sta_ssid), "%s", ssid ? ssid : "");
+
+    bool started = hal_wifi_start_sta(ssid, pass, VIZ_WIFI_STA_TIMEOUT_MS);
+    wifi_manager_sync_sta(wm);
+    hal_wifi_state_t st = hal_wifi_get_state();
+    return started && (st == HAL_WIFI_STA_CONNECTED || st == HAL_WIFI_STA_CONNECTING);
 }
 
 bool wifi_manager_enter_softap(wifi_manager_t *wm) {
@@ -56,9 +87,9 @@ bool wifi_manager_enter_softap(wifi_manager_t *wm) {
 
 fm1_op_mode_t wifi_manager_connect_auto(wifi_manager_t *wm, const fm1_stored_config_t *cfg) {
     if (cfg && cfg->has_wifi && cfg->wifi_ssid[0] != '\0') {
-        if (wifi_manager_enter_sta(wm, cfg->wifi_ssid, cfg->wifi_pass)) {
-            return FM1_MODE_WIFI_STA;
-        }
+        /* Saved credentials exist: stay in STA mode (no automatic SoftAP fallback on error) */
+        wifi_manager_enter_sta(wm, cfg->wifi_ssid, cfg->wifi_pass);
+        return FM1_MODE_WIFI_STA;
     }
     wifi_manager_enter_softap(wm);
     return FM1_MODE_WIFI_SOFTAP;

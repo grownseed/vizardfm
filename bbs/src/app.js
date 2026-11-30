@@ -821,7 +821,7 @@ function initUi() {
       const res = await fetch('/api/wifi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ssid, pass }) });
       if (res.ok) {
         $('wifi-saved-info').textContent = `Saved STA: "${ssid}" (in FM-1 flash)`;
-        $('wifi-status').textContent = `Saved! FM-1 is now joining "${ssid}" (check FM-1 GLO screen for its new LAN IP; falls back to SoftAP if unreachable).`;
+        $('wifi-status').textContent = `Saved! FM-1 is joining "${ssid}" (check GLO screen for LAN IP or error).`;
       } else {
         $('wifi-status').textContent = `Save failed (HTTP ${res.status})`;
       }

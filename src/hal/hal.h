@@ -108,7 +108,8 @@ typedef enum {
     HAL_WIFI_OFF = 0,
     HAL_WIFI_STA_CONNECTING,
     HAL_WIFI_STA_CONNECTED,
-    HAL_WIFI_SOFTAP_ACTIVE
+    HAL_WIFI_SOFTAP_ACTIVE,
+    HAL_WIFI_STA_FAILED
 } hal_wifi_state_t;
 
 bool             hal_wifi_power_off(void);
@@ -120,6 +121,7 @@ int8_t           hal_wifi_get_rssi(void);
 uint8_t          hal_wifi_client_count(void);
 void             hal_wifi_set_fast_beacon(bool fast);
 void             hal_wifi_get_diag(char *buf, size_t buf_len);
+void             hal_wifi_get_err(char *buf, size_t buf_len);
 
 /* ================= BLE-MIDI Peripheral ================= */
 void             hal_ble_set_enabled(bool enable);

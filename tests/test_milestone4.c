@@ -132,14 +132,44 @@ static void test_standalone_usb_host_boot_and_mode_switching(void) {
     assert(app.qr_cache.size == 25);
     assert(strcmp(app.qr_cached_url, "http://192.168.7.1") == 0);
 
-    /* Scenario C: Save Wi-Fi creds & switch sequentially to Mode 2 (STA) */
+    /* Scenario C: Save Wi-Fi creds & switch sequentially to Mode 2 (STA) -> numeric IP URL */
     assert(flash_store_save_wifi_creds("StudioNet", "pw123"));
     flash_store_load_config(&app.config);
     hs->sta_should_succeed = true;
     assert(fm1_viz_app_switch_mode(&app, FM1_MODE_WIFI_STA));
     assert(app.mode == FM1_MODE_WIFI_STA);
     assert(hs->wifi_state == HAL_WIFI_STA_CONNECTED);
-    assert(strcmp(app.wifi.url_str, "http://vizardfm.local") == 0);
+    assert(strcmp(app.wifi.url_str, "http://192.168.1.42") == 0);
+
+    /* Scenario C2: STA failure stays in STA mode (no SoftAP fallback) and surfaces error */
+    hs->sta_should_succeed = false;
+    assert(fm1_viz_app_set_wifi_mode(&app, 2u));
+    assert(app.wifi_mode == 2u);
+    assert(hs->wifi_state == HAL_WIFI_STA_FAILED);
+    assert(strstr(app.ui.status_url, "AP NOT FOUND") != NULL);
+
+    /* Scenario C3: Async background STA boot -> connects cleanly while stepping frames */
+    hs->sta_async_mode = true;
+    assert(fm1_viz_app_set_wifi_mode(&app, 2u));
+    assert(app.wifi_mode == 2u);
+    assert(hs->wifi_state == HAL_WIFI_STA_CONNECTING);
+    app.splash_active = false;
+    fm1_viz_app_step(&app, hs->sim_time_ms + 64);
+    assert(hs->wifi_state == HAL_WIFI_STA_CONNECTING);
+    /* Background STA completes -> numeric IP propagates automatically to UI & toast */
+    hs->wifi_state = HAL_WIFI_STA_CONNECTED;
+    snprintf(hs->wifi_ip, sizeof(hs->wifi_ip), "192.168.86.149");
+    snprintf(hs->wifi_err, sizeof(hs->wifi_err), "OK CH6");
+    fm1_viz_app_step(&app, hs->sim_time_ms + 80);
+    assert(strcmp(app.wifi.url_str, "http://192.168.86.149") == 0);
+    assert(strcmp(app.ui.status_url, "http://192.168.86.149") == 0);
+    /* Background STA failure (e.g. bad password) -> surfaces exact error without SoftAP fallback */
+    hs->wifi_state = HAL_WIFI_STA_FAILED;
+    snprintf(hs->wifi_err, sizeof(hs->wifi_err), "BAD PASSWORD");
+    fm1_viz_app_step(&app, hs->sim_time_ms + 96);
+    assert(app.wifi_mode == 2u);
+    assert(strstr(app.ui.status_url, "BAD PASSWORD") != NULL);
+    hs->sta_async_mode = false;
     fm1_viz_app_shutdown(&app);
 
     /* Scenario D: 0V VBUS on boot WITH GLO wireless override held -> Wireless mode (SoftAP/STA) */
@@ -365,6 +395,21 @@ static void test_page_squares_isolated_from_fx(void) {
     fm1_viz_app_step(&app, 5100u);
     assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 223] == expect_off);
     assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 231] == expect_on);
+
+    /* Top-bar colored status icons: USB Device (cyan @ 183,4), SoftAP Wi-Fi (amber @ 195,7), BLE (blue @ 206,4) */
+    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 183] == rgb565(64, 225, 255));
+    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 195] == rgb565(255, 184, 77));
+    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 206] == rgb565(82, 150, 255));
+
+    /* Switch to USB Host + STA Error + BLE Connected -> icons update color & shape distinctly */
+    hs->sta_should_succeed = false;
+    hs->ble_connected = true;
+    assert(fm1_viz_app_set_usb_role(&app, true));
+    assert(fm1_viz_app_set_wifi_mode(&app, 2u));
+    fm1_viz_app_step(&app, 5132u);
+    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 183] == rgb565(64, 245, 140)); /* USB Host green */
+    assert(hs->framebuffer[9 * VIZ_DISP_WIDTH + 195] == rgb565(255, 72, 72));  /* STA Error red dot */
+    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 206] == rgb565(64, 225, 255)); /* BLE Connected cyan */
 
     fm1_viz_app_shutdown(&app);
 }

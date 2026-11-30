@@ -263,6 +263,7 @@ bool hal_audio_get_thru(void) {
 bool hal_wifi_power_off(void) {
     ensure_init();
     g_host.wifi_state = HAL_WIFI_OFF;
+    g_host.wifi_err[0] = '\0';
     g_host.wifi_off_calls++;
     return true;
 }
@@ -274,14 +275,30 @@ bool hal_wifi_start_sta(const char *ssid, const char *password, uint32_t timeout
     /* Sequential STA/AP: caller must power down previous Wi-Fi mode first */
     if (g_host.wifi_state == HAL_WIFI_SOFTAP_ACTIVE) return false;
     g_host.wifi_sta_calls++;
-    if (!ssid || ssid[0] == '\0') return false;
+    if (!ssid || ssid[0] == '\0') {
+        g_host.wifi_state = HAL_WIFI_STA_FAILED;
+        snprintf(g_host.wifi_ip, sizeof(g_host.wifi_ip), "0.0.0.0");
+        snprintf(g_host.wifi_err, sizeof(g_host.wifi_err), "NO SAVED SSID");
+        return false;
+    }
     snprintf(g_host.wifi_ssid, sizeof(g_host.wifi_ssid), "%s", ssid);
+    if (g_host.sta_async_mode) {
+        g_host.wifi_state = HAL_WIFI_STA_CONNECTING;
+        snprintf(g_host.wifi_ip, sizeof(g_host.wifi_ip), "0.0.0.0");
+        snprintf(g_host.wifi_err, sizeof(g_host.wifi_err), "SCAN CH 1/13");
+        return true;
+    }
     if (g_host.sta_should_succeed) {
         g_host.wifi_state = HAL_WIFI_STA_CONNECTED;
         snprintf(g_host.wifi_ip, sizeof(g_host.wifi_ip), "192.168.1.42");
+        snprintf(g_host.wifi_err, sizeof(g_host.wifi_err), "OK CH6");
         return true;
     }
-    g_host.wifi_state = HAL_WIFI_OFF;
+    g_host.wifi_state = HAL_WIFI_STA_FAILED;
+    snprintf(g_host.wifi_ip, sizeof(g_host.wifi_ip), "0.0.0.0");
+    if (g_host.wifi_err[0] == '\0') {
+        snprintf(g_host.wifi_err, sizeof(g_host.wifi_err), "AP NOT FOUND");
+    }
     return false;
 }
 
@@ -329,7 +346,20 @@ void hal_wifi_set_fast_beacon(bool fast) {
 
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
-    snprintf(buf, buf_len, "HOST SIM WIFI OK");
+    ensure_init();
+    if (g_host.wifi_state == HAL_WIFI_STA_FAILED) {
+        snprintf(buf, buf_len, "STA ERR: %s", g_host.wifi_err[0] ? g_host.wifi_err : "FAILED");
+    } else if (g_host.wifi_state == HAL_WIFI_STA_CONNECTING) {
+        snprintf(buf, buf_len, "STA: %s", g_host.wifi_err[0] ? g_host.wifi_err : "CONNECTING...");
+    } else {
+        snprintf(buf, buf_len, "HOST SIM WIFI OK");
+    }
+}
+
+void hal_wifi_get_err(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    ensure_init();
+    snprintf(buf, buf_len, "%s", g_host.wifi_err);
 }
 
 void hal_ble_set_enabled(bool enable) {

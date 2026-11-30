@@ -191,11 +191,12 @@ static void on_status_json(char *buf, size_t cap, void *ctx) {
     }
     safe_ssid[si] = '\0';
     snprintf(buf, cap,
-             "{\"product\":\"%s\",\"mode\":%d,\"usb_host\":%u,\"wifi_mode\":%u,\"ip\":\"%s\",\"url\":\"%s\","
+             "{\"product\":\"%s\",\"mode\":%d,\"usb_host\":%u,\"wifi_mode\":%u,\"wifi_state\":%u,\"ip\":\"%s\",\"url\":\"%s\","
              "\"saved_ssid\":\"%s\",\"diag\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u,"
              "\"wifi_on\":%u,\"ble_on\":%u,\"usb_eco\":%u,\"wifi_paused\":%u,\"audio_thru\":%u}",
              FM1_VIZ_PRODUCT_STRING, (int)app->mode,
              (unsigned)(app->usb_host_mode ? 1u : 0u), (unsigned)app->wifi_mode,
+             (unsigned)hal_wifi_get_state(),
              app->wifi.ip_str, app->wifi.url_str,
              safe_ssid, diag, hal_battery_percent(), app->frame.scene_id, app->frame.palette_id,
              (unsigned)(app->wifi_mode != 0u ? 1u : 0u),
@@ -411,26 +412,17 @@ bool fm1_viz_app_set_wifi_mode(fm1_viz_app_t *app, uint8_t target_wifi_mode) {
     if (target_wifi_mode == 0u) {
         app->wifi_mode = 0u;
     } else if (target_wifi_mode == 2u) {
-        if (app->config.wifi_ssid[0] != '\0') {
-            uint16_t *fb = app->renderer.framebuffer;
-            gfx_clear(fb, rgb565(8, 12, 16));
-            gfx_draw_rect(fb, 6, 6, 228, 228, rgb565(40, 220, 175));
-            gfx_draw_text(fb, 20, 82, "CONNECTING WIFI STA", rgb565(40, 220, 175), 1);
-            gfx_draw_text(fb, 20, 102, app->config.wifi_ssid, rgb565(245, 250, 250), 2);
-            gfx_draw_text(fb, 20, 134, "2.4GHZ WPA2 (UP TO 10S)", rgb565(120, 140, 150), 1);
-            hal_display_flush(fb, 0, 0, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT);
-        }
-        fm1_op_mode_t actual = wifi_manager_connect_auto(&app->wifi, &app->config);
-        if (actual == FM1_MODE_WIFI_STA) {
-            app->wifi_mode = 2u;
-            hw_ui_show_toast(&app->ui, "WIFI STA CONNECTED", app->wifi.ip_str, hal_millis());
-        } else {
-            app->wifi_mode = 1u;
-            if (app->config.wifi_ssid[0] != '\0') {
-                char diag[64] = {0};
-                hal_wifi_get_diag(diag, sizeof(diag));
-                char *nl = strchr(diag, '\n');
-                hw_ui_show_toast(&app->ui, "STA FAILED -> SOFTAP", nl ? (nl + 1) : diag, hal_millis());
+        /* Non-blocking background STA connection — never blocks boot and never auto-falls back to SoftAP */
+        wifi_manager_enter_sta(&app->wifi, app->config.wifi_ssid, app->config.wifi_pass);
+        app->wifi_mode = 2u;
+        hal_wifi_state_t wst = hal_wifi_get_state();
+        if (!app->splash_active) {
+            if (wst == HAL_WIFI_STA_CONNECTED) {
+                hw_ui_show_toast(&app->ui, "WIFI CONNECTED", app->wifi.ip_str, hal_millis());
+            } else if (wst == HAL_WIFI_STA_FAILED) {
+                char err[32] = {0};
+                hal_wifi_get_err(err, sizeof(err));
+                hw_ui_show_toast(&app->ui, "WIFI STA ERROR", err[0] ? err : "CONNECT FAIL", hal_millis());
             }
         }
     } else {
@@ -438,6 +430,7 @@ bool fm1_viz_app_set_wifi_mode(fm1_viz_app_t *app, uint8_t target_wifi_mode) {
         app->wifi_mode = 1u;
     }
 
+    app->last_wifi_state = hal_wifi_get_state();
     fm1_ensure_net_server(app);
     fm1_sync_ui_net_status(app);
     return true;
@@ -512,9 +505,10 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
     };
     hw_ui_init(&app->ui, &uicb);
 
-    /* Boot-time mode detection (specs.md Section 4):
+    /* Boot-time mode detection:
      * - 0V VBUS on boot + no GLO wireless override held -> Mode 1 (USB Host Standalone)
-     * - Otherwise -> Mode 2 (STA 5s timeout -> auto-fallback to Mode 3 SoftAP) */
+     * - Saved Wi-Fi credentials -> Mode 2 (non-blocking background STA, no SoftAP fallback)
+     * - Otherwise (no saved Wi-Fi yet) -> Mode 3 (SoftAP) */
     hal_input_state_t boot_in;
     hal_input_poll(&boot_in);
     app->splash_active       = true;
@@ -532,8 +526,10 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
         initial_mode = FM1_MODE_WIFI_SOFTAP;
     } else if (!vbus && !wireless_override) {
         initial_mode = FM1_MODE_USB_HOST_STANDALONE;
-    } else {
+    } else if (app->config.has_wifi && app->config.wifi_ssid[0] != '\0') {
         initial_mode = FM1_MODE_WIFI_STA;
+    } else {
+        initial_mode = FM1_MODE_WIFI_SOFTAP;
     }
 
     return fm1_viz_app_switch_mode(app, initial_mode);
@@ -587,6 +583,26 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     if (app->pending_sta_connect_ms && (int32_t)(now_ms - app->pending_sta_connect_ms) >= 0) {
         app->pending_sta_connect_ms = 0u;
         fm1_viz_app_set_wifi_mode(app, 2u); /* Keeps current USB Role (Device or Host) untouched! */
+    }
+    /* Sync non-blocking background STA connection progress / completion / error */
+    {
+        bool wm_changed = wifi_manager_poll(&app->wifi);
+        hal_wifi_state_t wst = hal_wifi_get_state();
+        if (wst != app->last_wifi_state) {
+            app->last_wifi_state = wst;
+            fm1_sync_ui_net_status(app);
+            if (!app->splash_active) {
+                if (wst == HAL_WIFI_STA_CONNECTED) {
+                    hw_ui_show_toast(&app->ui, "WIFI CONNECTED", app->wifi.ip_str, now_ms);
+                } else if (wst == HAL_WIFI_STA_FAILED) {
+                    char err[32] = {0};
+                    hal_wifi_get_err(err, sizeof(err));
+                    hw_ui_show_toast(&app->ui, "WIFI STA ERROR", err[0] ? err : "CONNECT FAIL", now_ms);
+                }
+            }
+        } else if (wm_changed) {
+            fm1_sync_ui_net_status(app);
+        }
     }
 
     /* 2. Poll hardware encoders, pot, buttons, and 27 silicone keys */

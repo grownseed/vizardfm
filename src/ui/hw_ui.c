@@ -750,7 +750,12 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     uint16_t acc   = rgb565(40, 220, 175);
     uint16_t amber = rgb565(255, 184, 77);
     uint16_t cyan  = rgb565(80, 210, 255);
+    uint16_t red   = rgb565(255, 84, 84);
     uint16_t dim   = rgb565(120, 140, 150);
+
+    hal_wifi_state_t wst = hal_wifi_get_state();
+    char werr[32] = {0};
+    hal_wifi_get_err(werr, sizeof(werr));
 
     gfx_clear(fb, bg);
     gfx_draw_rect(fb, 2, 2, 236, 236, acc);
@@ -784,6 +789,13 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
                 snprintf(sub, sizeof(sub), "WIFI CURRENTLY OFF/PAUSED");
                 snprintf(note, sizeof(note), "SET WIFI: SOFTAP/STA OR USB QR");
                 can_draw = false;
+            } else if (ui->wifi_mode == 2u && wst != HAL_WIFI_STA_CONNECTED) {
+                snprintf(sub, sizeof(sub), "%s",
+                         (wst == HAL_WIFI_STA_FAILED)
+                             ? (werr[0] ? werr : "STA CONNECT FAILED")
+                             : (werr[0] ? werr : "STA CONNECTING..."));
+                snprintf(note, sizeof(note), "PICK SOFTAP OR FIX WIFI CREDS");
+                can_draw = false;
             } else {
                 snprintf(sub, sizeof(sub), "%s", ui->status_url);
                 snprintf(payload, sizeof(payload), "%s", ui->status_url);
@@ -798,14 +810,18 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         }
 
         gfx_draw_text(fb, 10, 29, title, acc, 1);
-        gfx_draw_text(fb, 10, 42, sub, fg, 1);
+        gfx_draw_text(fb, 10, 42, sub, (ui->glo_qr_kind == 1u && wst == HAL_WIFI_STA_FAILED) ? red : fg, 1);
 
         if (can_draw && ui->cb.on_draw_qr) {
             gfx_fill_rect(fb, 60, 58, 120, 120, rgb565(255, 255, 255));
             ui->cb.on_draw_qr(fb, 64, 62, 112, payload, ui->cb.ctx);
         } else {
             gfx_draw_rect(fb, 34, 66, 172, 100, dim);
-            gfx_draw_text(fb, 66, 104, "WIFI RADIO OFF", amber, 1);
+            gfx_draw_text(fb, 54, 104,
+                          (ui->wifi_mode == 2u && wst == HAL_WIFI_STA_FAILED) ? "WIFI STA ERROR" :
+                          (ui->wifi_mode == 2u && wst == HAL_WIFI_STA_CONNECTING) ? "WIFI JOINING..." :
+                          "WIFI RADIO OFF",
+                          (ui->wifi_mode == 2u && wst == HAL_WIFI_STA_FAILED) ? red : amber, 1);
             gfx_draw_text(fb, 46, 122, "PRESS SEL FOR USB QR", dim, 1);
         }
 
@@ -832,11 +848,19 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
                       ncm_up ? acc : (usb_up ? cyan : dim), 1);
     }
 
-    /* Line 2: Wi-Fi endpoint / radio state (available in BOTH USB Device and USB Host!) */
+    /* Line 2: Wi-Fi endpoint / live STA join status / explicit STA error (available in BOTH USB roles) */
     if (ui->wifi_mode == 0u) {
         gfx_draw_text(fb, 12, 44, "WIFI: OFF (RF SAVING)", dim, 1);
     } else if (ui->wifi_auto_paused) {
         gfx_draw_text(fb, 12, 44, "WIFI: PAUSED (USB ECO)", amber, 1);
+    } else if (ui->wifi_mode == 2u && wst == HAL_WIFI_STA_FAILED) {
+        char wline[56];
+        snprintf(wline, sizeof(wline), "WIFI: ERR: %.24s", werr[0] ? werr : "CONNECT FAIL");
+        gfx_draw_text(fb, 12, 44, wline, red, 1);
+    } else if (ui->wifi_mode == 2u && wst == HAL_WIFI_STA_CONNECTING) {
+        char wline[56];
+        snprintf(wline, sizeof(wline), "WIFI: %.26s", werr[0] ? werr : "JOINING...");
+        gfx_draw_text(fb, 12, 44, wline, amber, 1);
     } else {
         char wline[56];
         snprintf(wline, sizeof(wline), "WIFI: %.28s", ui->status_url);
@@ -861,8 +885,10 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     const char *wifi_val =
         (ui->wifi_mode == 0u)  ? "OFF" :
         (ui->wifi_auto_paused) ? "PAUSED->WAKE" :
-        (ui->wifi_mode == 2u)  ? "STA (LAN)" :
-                                 "SOFTAP";
+        (ui->wifi_mode == 1u)  ? "SOFTAP" :
+        (wst == HAL_WIFI_STA_FAILED)     ? "STA (ERR!)" :
+        (wst == HAL_WIFI_STA_CONNECTING) ? "STA (JOIN...)" :
+                                           "STA (OK)";
     const char *ble_val =
         (!gcfg->ble_enabled)     ? "OFF" :
         hal_ble_is_connected()   ? "ON (LINKED)" :
@@ -883,9 +909,13 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         }
         gfx_draw_text(fb, 22, ry + 4, labels[i], is_sel ? fg : dim, 1);
         uint16_t vc = is_sel ? amber : fg;
-        if (!is_sel && ((i == GLO_ITEM_WIFI && ui->wifi_mode == 0u) ||
-                        (i == GLO_ITEM_BLE && !gcfg->ble_enabled) ||
-                        (i == GLO_ITEM_AUDIO_THRU && !gcfg->audio_thru))) {
+        if (i == GLO_ITEM_WIFI && ui->wifi_mode == 2u && wst == HAL_WIFI_STA_FAILED) {
+            vc = red;
+        } else if (!is_sel && i == GLO_ITEM_WIFI && ui->wifi_mode == 2u && wst == HAL_WIFI_STA_CONNECTED) {
+            vc = acc;
+        } else if (!is_sel && ((i == GLO_ITEM_WIFI && ui->wifi_mode == 0u) ||
+                               (i == GLO_ITEM_BLE && !gcfg->ble_enabled) ||
+                               (i == GLO_ITEM_AUDIO_THRU && !gcfg->audio_thru))) {
             vc = dim;
         }
         gfx_draw_text(fb, 108, ry + 4, vals[i], vc, 1);
@@ -899,7 +929,7 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         char *unl = strchr(udiag, '\n'); if (unl) *unl = '\0';
         char *wnl = strchr(wdiag, '\n'); if (wnl) *wnl = '\0';
         gfx_draw_text(fb, 10, 183, udiag, fg, 1);
-        gfx_draw_text(fb, 10, 195, wdiag, dim, 1);
+        gfx_draw_text(fb, 10, 195, wdiag, (ui->wifi_mode == 2u && wst == HAL_WIFI_STA_FAILED) ? red : dim, 1);
     } else {
         char footer[64];
         if (!ui->usb_host_mode) {
@@ -908,18 +938,120 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
             hal_usb_host_get_diag(footer, sizeof(footer));
         }
         char *nl = strchr(footer, '\n');
+        uint16_t fc = (!ui->usb_host_mode && ui->wifi_mode == 2u && wst == HAL_WIFI_STA_FAILED) ? red : fg;
         if (nl) {
             *nl = '\0';
-            gfx_draw_text(fb, 10, 183, footer, fg, 1);
+            gfx_draw_text(fb, 10, 183, footer, fc, 1);
             gfx_draw_text(fb, 10, 195, nl + 1, dim, 1);
         } else {
-            gfx_draw_text(fb, 10, 189, footer, dim, 1);
+            gfx_draw_text(fb, 10, 189, footer, (!ui->usb_host_mode && wst == HAL_WIFI_STA_FAILED) ? red : dim, 1);
         }
     }
 
     /* ---- Bottom Control Hint Bar ---- */
     gfx_fill_rect(fb, 3, 214, 234, 22, rgb565(14, 34, 32));
     gfx_draw_text(fb, 14, 221, "PRE/K1:NAV SEL/OCT:SET GLO:EX", acc, 1);
+}
+
+static void draw_icon_bits(uint16_t *fb, int ox, int oy, const uint8_t *rows, int w, int h, uint16_t col) {
+    for (int r = 0; r < h; r++) {
+        uint8_t bits = rows[r];
+        for (int c = 0; c < w; c++) {
+            if (bits & (1u << (w - 1 - c))) {
+                gfx_put_pixel(fb, ox + c, oy + r, col);
+            }
+        }
+    }
+}
+
+static void render_canvas_status_bar(const hw_ui_t *ui, uint16_t *fb, const viz_global_cfg_t *gcfg, uint32_t now_ms) {
+    /* Translucent dark glass pill behind top-right icons + page dots (x=176..236, y=2..12) */
+    for (int y = 2; y <= 12; y++) {
+        int x0 = (y == 2 || y == 12) ? 177 : 176;
+        int x1 = (y == 2 || y == 12) ? 235 : 236;
+        uint16_t *row = fb + y * VIZ_DISP_WIDTH;
+        for (int x = x0; x <= x1; x++) {
+            row[x] = (uint16_t)((row[x] >> 2) & 0x39E7u);
+        }
+    }
+
+    uint16_t col_off   = rgb565(72, 86, 94);
+    uint16_t col_green = rgb565(64, 245, 140);
+    uint16_t col_cyan  = rgb565(64, 225, 255);
+    uint16_t col_blue  = rgb565(82, 150, 255);
+    uint16_t col_amber = rgb565(255, 184, 77);
+    uint16_t col_red   = rgb565(255, 72, 72);
+
+    /* 1. USB icon (x=180..186, y=4..10): Host (up-arrow plug) vs Device (trident) */
+    if (ui->usb_host_mode) {
+        static const uint8_t k_usb_host[7] = { 0x08u, 0x1Cu, 0x2Au, 0x08u, 0x1Cu, 0x1Cu, 0x08u };
+        uint16_t uc = hal_usb_host_is_attached() ? col_green : col_amber;
+        draw_icon_bits(fb, 180, 4, k_usb_host, 7, 7, uc);
+    } else {
+        static const uint8_t k_usb_dev[7] = { 0x08u, 0x1Cu, 0x08u, 0x2Au, 0x2Au, 0x1Cu, 0x08u };
+        uint16_t uc = hal_usb_ncm_is_ready()        ? col_cyan :
+                      hal_usb_device_is_connected() ? col_blue : col_off;
+        draw_icon_bits(fb, 180, 4, k_usb_dev, 7, 7, uc);
+    }
+
+    /* 2. Wi-Fi icon (x=192..198, y=4..10): SoftAP broadcast hub vs STA fan (ok/joining/err/off) */
+    if (ui->wifi_mode == 1u) {
+        static const uint8_t k_softap[5] = { 0x22u, 0x49u, 0x5Du, 0x49u, 0x22u };
+        uint16_t wc = ui->wifi_auto_paused ? rgb565(132, 94, 44) : col_amber;
+        draw_icon_bits(fb, 192, 5, k_softap, 7, 5, wc);
+        if (!ui->wifi_auto_paused && hal_wifi_client_count() > 0u) {
+            gfx_put_pixel(fb, 195, 7, rgb565(255, 240, 180));
+        }
+    } else {
+        static const uint8_t k_wifi_outer[2] = { 0x3Eu, 0x41u };
+        static const uint8_t k_wifi_mid[1]   = { 0x1Cu };
+        static const uint8_t k_wifi_dot[1]   = { 0x08u };
+        hal_wifi_state_t wst = hal_wifi_get_state();
+        if (ui->wifi_mode == 0u) {
+            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, col_off);
+            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, col_off);
+            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_off);
+        } else if (wst == HAL_WIFI_STA_CONNECTED) {
+            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, col_green);
+            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, col_green);
+            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_green);
+        } else if (wst == HAL_WIFI_STA_CONNECTING) {
+            uint32_t phase = (now_ms / 250u) % 3u;
+            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, (phase == 2u) ? col_amber : col_off);
+            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, (phase >= 1u) ? col_amber : col_off);
+            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_amber);
+        } else {
+            /* HAL_WIFI_STA_FAILED: red fan + crisp '!' error marker */
+            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, col_red);
+            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, col_red);
+            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_red);
+            gfx_fill_rect(fb, 198, 4, 1, 4, rgb565(255, 220, 120));
+            gfx_put_pixel(fb, 198, 9, rgb565(255, 220, 120));
+        }
+    }
+
+    /* 3. Bluetooth icon (x=204..208, y=4..10): BLE-MIDI connected (cyan) / adv (blue) / off (dim) */
+    {
+        static const uint8_t k_bt[7] = { 0x04u, 0x06u, 0x15u, 0x0Eu, 0x15u, 0x06u, 0x04u };
+        bool ble_conn = hal_ble_is_connected();
+        uint16_t bc = (!gcfg->ble_enabled) ? col_off : (ble_conn ? col_cyan : col_blue);
+        draw_icon_bits(fb, 204, 4, k_bt, 5, 7, bc);
+        if (ble_conn) {
+            gfx_put_pixel(fb, 203, 7, col_cyan);
+            gfx_put_pixel(fb, 209, 7, col_cyan);
+        }
+    }
+
+    /* Subtle divider between transport icons and knob-page squares */
+    gfx_fill_rect(fb, 215, 4, 1, 7, rgb565(46, 62, 66));
+
+    /* Subtle 2-square corner knob page indicator (top-right: Page 1 / Page 2) */
+    uint16_t dot_on  = rgb565(225, 245, 240);
+    uint16_t dot_off = rgb565(46, 62, 66);
+    for (int i = 0; i < 2; i++) {
+        bool lit = (i == (int)ui->knob_page);
+        gfx_fill_rect(fb, 222 + i * 8, 6, 4, 4, lit ? dot_on : dot_off);
+    }
 }
 
 void hw_ui_render_overlay(const hw_ui_t *ui,
@@ -934,13 +1066,7 @@ void hw_ui_render_overlay(const hw_ui_t *ui,
         return;
     }
 
-    /* Subtle 2-square corner knob page indicator (top-right: Page 1 / Page 2) */
-    uint16_t dot_on  = rgb565(225, 245, 240);
-    uint16_t dot_off = rgb565(46, 62, 66);
-    for (int i = 0; i < 2; i++) {
-        bool lit = (i == (int)ui->knob_page);
-        gfx_fill_rect(fb, 222 + i * 8, 6, 4, 4, lit ? dot_on : dot_off);
-    }
+    render_canvas_status_bar(ui, fb, gcfg, now_ms);
 
     /* Transient 1.5s HUD arc/banner overlay */
     if (ui->hud_kind == HUD_NONE || now_ms >= ui->hud_expire_ms) {

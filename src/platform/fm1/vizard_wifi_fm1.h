@@ -33,6 +33,18 @@ static uint32_t g_wifi_txb[(FM1_WIFI_TX_HDR + VIZ_WIFI_TX_MAX + 16u) / 4u]
 static uint32_t g_wifi_rxb[(VIZ_WIFI_RX_MAX + 16u) / 4u]
     __attribute__((section(".wifi_dma"), aligned(4)));
 
+typedef enum {
+    VW_STA_NONE = 0,
+    VW_STA_KEYGEN,
+    VW_STA_SCAN,
+    VW_STA_DEAUTH_WAIT,
+    VW_STA_HANDSHAKE,
+    VW_STA_KEY_WAIT,
+    VW_STA_DHCP,
+    VW_STA_CONNECTED,
+    VW_STA_FAILED
+} vw_sta_phase_t;
+
 static struct {
     bool                 radio_up;
     bool                 mac_ready;
@@ -63,9 +75,26 @@ static struct {
     uint32_t             t_beacon;
     uint32_t             t_stray;
 
-    /* STA state */
+    /* STA state (non-blocking background state machine) */
     struct wifi_sta      sta;
+    vw_sta_phase_t       sta_phase;
+    char                 sta_ssid[33];
+    char                 sta_pass[65];
+    uint8_t              sta_pmk[32];
+    struct wc_pmk_job    sta_pmk_job;
+    uint8_t              sta_bssid[6];
     uint8_t              sta_ch;
+    uint8_t              sta_scan_ch;
+    uint16_t             sta_probe_seq;
+    uint32_t             sta_timeout_ms;
+    uint32_t             sta_deadline;
+    uint32_t             sta_t_step;
+    uint32_t             sta_last_tx;
+    uint16_t             sta_beacons_seen;
+    bool                 sta_saw_ssid_open;
+    bool                 sta_saw_ssid_wpa3_only;
+    bool                 sta_sent_m2;
+    uint16_t             sta_last_rej_code;
 
     /* IP + TCP/HTTP/WS server */
     struct wifi_ip       wip;
@@ -84,7 +113,7 @@ static struct {
     uint32_t             t_stat;
     uint32_t             slow_until_ms; /* Adaptive CCK2 -> CCK1 fallback window */
     bool                 slow_beacon;   /* true = 300 ms idle SoftAP beacon, false = 102 ms */
-    char                 sta_err[24];   /* Last STA join result for GLO / /api/status */
+    char                 sta_err[28];   /* Live STA stage or failure reason for GLO / /api/status */
 } g_vw;
 
 static inline uint8_t *vw_frame(void) {
@@ -200,7 +229,7 @@ static bool vw_send_frame(uint32_t len) {
         return false;
     }
 
-    if (g_vw.sta_up) {
+    if (g_vw.sta_up || g_vw.sta_phase == VW_STA_DHCP) {
         bool prot = (f[0] == 0x08u && (f[1] & 0x40u));
         uint32_t wcid = prot ? 1u : VIZ_WA_PLAIN;
         uint32_t rate = (prot && !(g_vw.slow_until_ms && (int32_t)(fm1_ms - g_vw.slow_until_ms) < 0))
@@ -472,12 +501,64 @@ static void vw_ap_teardown(void) {
     mini_tcp_stop(&g_vw.tcp);
 }
 
-/* ---- STA connect helper (scans 13 channels, WPA2-PSK join + DHCP within timeout) ---- */
+static void vw_radio_gate_off(void) {
+    if (g_vw.radio_up) {
+        /* Halt wl30 MAC TX/RX (MAC_SYS_CTRL 0x1004 bits 2..3) and gate Wi-Fi RF path
+         * (FM1_WL_EN bit 1) while leaving bit 0 (BT/BLE) untouched. */
+        fm1_wifi_mac_wr(0x1004u, fm1_wifi_mac_rd(0x1004u) & ~0x0Cu);
+        fm1_wifi_wr(FM1_WL_EN, fm1_wifi_rd(FM1_WL_EN) & ~FM1_WL_EN_WIFI);
+        g_vw.radio_up = false;
+    }
+}
+
+static void vw_sta_fail(const char *reason) {
+    if (g_vw.radio_up) {
+        wifi_sta_clear_hw_keys();
+    }
+    mini_tcp_stop(&g_vw.tcp);
+    vw_radio_gate_off();
+    g_vw.sta_up    = false;
+    g_vw.sta_want  = false;
+    g_vw.sta_phase = VW_STA_FAILED;
+    g_vw.ip        = 0u;
+    g_vw.state     = HAL_WIFI_STA_FAILED;
+    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "%s", (reason && reason[0]) ? reason : "CONNECT FAIL");
+}
+
+static void vw_send_probe_req(void) {
+    static const uint8_t k_rates[10] = { 0x01u, 0x08u, 0x82u, 0x84u, 0x8Bu, 0x96u, 0x0Cu, 0x12u, 0x18u, 0x24u };
+    static const uint8_t k_ext[6]    = { 0x32u, 0x04u, 0x30u, 0x48u, 0x60u, 0x6Cu };
+    uint8_t *f = vw_frame();
+    uint32_t slen = (uint32_t)strlen(g_vw.sta_ssid);
+    if (slen > 32u) slen = 32u;
+    uint16_t seq = g_vw.sta_probe_seq++;
+    memset(f, 0, 24u);
+    f[0] = 0x40u; /* Probe Request */
+    memset(f + 4, 0xFF, 6u);          /* DA: broadcast */
+    memcpy(f + 10, g_vw.mac, 6u);     /* SA: own MAC */
+    memset(f + 16, 0xFF, 6u);         /* BSSID: wildcard */
+    f[22] = (uint8_t)(seq << 4);
+    f[23] = (uint8_t)(seq >> 4);
+    uint32_t off = 24u;
+    f[off++] = 0x00u;                 /* SSID IE */
+    f[off++] = (uint8_t)slen;
+    memcpy(f + off, g_vw.sta_ssid, slen);
+    off += slen;
+    memcpy(f + off, k_rates, sizeof(k_rates));
+    off += sizeof(k_rates);
+    memcpy(f + off, k_ext, sizeof(k_ext));
+    off += sizeof(k_ext);
+    vw_tx_raw(off, VIZ_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
+}
+
+/* ---- STA connect helper (scans 13 channels for Beacon or ProbeResp with WPA2-PSK) ---- */
 static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *want_ssid,
                                  uint32_t want_len, uint8_t bssid_out[6], uint8_t *ch_out) {
-    if (len < 36u || (f[0] & 0xFCu) != 0x80u) return false;
+    uint8_t sub = f[0] & 0xFCu;
+    if (len < 36u || (sub != 0x80u && sub != 0x50u)) return false;
+    if (g_vw.sta_beacons_seen < 0xFFFFu) g_vw.sta_beacons_seen++;
     uint32_t pos = 36u;
-    bool ssid_ok = false, rsn_ok = false;
+    bool ssid_ok = false, rsn_ok = false, rsn_has_psk = false, rsn_parsed_akm = false;
     uint8_t ds_ch = 0u;
     while (pos + 2u <= len) {
         uint8_t tag = f[pos], tlen = f[pos + 1u];
@@ -489,19 +570,56 @@ static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *wan
             ds_ch = f[pos];
         } else if (tag == 48u && tlen >= 10u) {
             rsn_ok = true;
+            /* Inspect RSN AKM suites to distinguish WPA2-PSK (00-0F-AC-02) from WPA3-only (SAE 00-0F-AC-08) */
+            const uint8_t *r = f + pos;
+            uint16_t pc = (uint16_t)r[6] | ((uint16_t)r[7] << 8);
+            uint32_t aoff = 8u + (uint32_t)pc * 4u;
+            if (aoff + 2u <= tlen) {
+                uint16_t ac = (uint16_t)r[aoff] | ((uint16_t)r[aoff + 1u] << 8);
+                aoff += 2u;
+                if (ac > 0u && aoff + (uint32_t)ac * 4u <= tlen) {
+                    rsn_parsed_akm = true;
+                    for (uint16_t ai = 0; ai < ac; ai++) {
+                        const uint8_t *s = r + aoff + (uint32_t)ai * 4u;
+                        if (s[0] == 0x00u && s[1] == 0x0Fu && s[2] == 0xACu && s[3] == 0x02u) {
+                            rsn_has_psk = true;
+                            break;
+                        }
+                    }
+                }
+            }
         }
         pos += tlen;
     }
-    if (ssid_ok && rsn_ok) {
-        memcpy(bssid_out, f + 16, 6u);
-        *ch_out = ds_ch;
-        return true;
+    if (!ssid_ok) return false;
+    if (!rsn_ok) {
+        g_vw.sta_saw_ssid_open = true;
+        return false;
     }
-    return false;
+    if (rsn_parsed_akm && !rsn_has_psk) {
+        g_vw.sta_saw_ssid_wpa3_only = true;
+        return false;
+    }
+    memcpy(bssid_out, f + 16, 6u);
+    *ch_out = ds_ch;
+    return true;
 }
 
 static void vw_sta_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_us) {
     if (len < 24u) return;
+    /* Catch AP Deauth (0xC0) or Disassoc (0xA0) while connected / in DHCP */
+    if ((f[0] & 0x0Cu) == 0u) {
+        uint8_t sub = f[0] & 0xFCu;
+        if ((sub == 0xC0u || sub == 0xA0u) &&
+            memcmp(f + 4, g_vw.mac, 6u) == 0 &&
+            memcmp(f + 10, g_vw.sta.bssid, 6u) == 0) {
+            uint16_t reason = (len >= 26u) ? ((uint16_t)f[24] | ((uint16_t)f[25] << 8)) : 0u;
+            char msg[28];
+            snprintf(msg, sizeof(msg), "DROPPED (R%u)", (unsigned)reason);
+            vw_sta_fail(msg);
+        }
+        return;
+    }
     if ((f[0] & 0x0Cu) != 0x08u || (f[1] & 0x03u) != 0x02u) return;
     if (memcmp(f + 10, g_vw.sta.bssid, 6u) != 0) return;
     g_vw.rssi = rssi;
@@ -529,8 +647,223 @@ static void vw_drain_rx(uint32_t max_frames) {
         uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
         if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
             int8_t rssi = (int8_t)fm1_wifi_rx_rssi(fr);
-            if (g_vw.ap_up)       vw_ap_rx(fr + FM1_WIFI_RXWI, mpdu, rssi, vw_now_us());
-            else if (g_vw.sta_up) vw_sta_rx(fr + FM1_WIFI_RXWI, mpdu, rssi, vw_now_us());
+            if (g_vw.ap_up) vw_ap_rx(fr + FM1_WIFI_RXWI, mpdu, rssi, vw_now_us());
+            else if (g_vw.sta_up || g_vw.sta_phase == VW_STA_DHCP) {
+                vw_sta_rx(fr + FM1_WIFI_RXWI, mpdu, rssi, vw_now_us());
+                if (g_vw.sta_phase == VW_STA_FAILED) break;
+            }
+        }
+    }
+}
+
+/* Cooperative non-blocking STA connection state machine (zero blocking during boot or playback) */
+static void vw_sta_poll_connect(uint32_t now) {
+    if (g_vw.sta_deadline == 0u) {
+        vw_init_mac();
+        g_vw.sta_deadline = now + g_vw.sta_timeout_ms;
+        if (!g_vw.sta_deadline) g_vw.sta_deadline = 1u;
+    }
+
+    if ((int32_t)(now - g_vw.sta_deadline) >= 0) {
+        const char *why = "STA TIMEOUT";
+        if (g_vw.sta_phase == VW_STA_KEYGEN) {
+            why = "KEYGEN TIMEOUT";
+        } else if (g_vw.sta_phase == VW_STA_SCAN) {
+            why = "SCAN TIMEOUT";
+        } else if (g_vw.sta_phase == VW_STA_DEAUTH_WAIT || g_vw.sta_phase == VW_STA_HANDSHAKE) {
+            if (g_vw.sta.state == WIFI_STA_STATE_AUTH)         why = "AUTH TIMEOUT";
+            else if (g_vw.sta.state == WIFI_STA_STATE_ASSOC)   why = "ASSOC TIMEOUT";
+            else if (g_vw.sta.state == WIFI_STA_STATE_WAIT_M1) why = "NO EAPOL M1";
+            else if (g_vw.sta.state == WIFI_STA_STATE_WAIT_M3) why = "BAD PASS (NO M3)";
+            else                                               why = "4WAY TIMEOUT";
+        } else if (g_vw.sta_phase == VW_STA_KEY_WAIT || g_vw.sta_phase == VW_STA_DHCP) {
+            why = "DHCP TIMEOUT";
+        }
+        vw_sta_fail(why);
+        return;
+    }
+
+    if (g_vw.sta_phase == VW_STA_KEYGEN) {
+        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "KEYGEN...");
+        if (wc_pmk_step(&g_vw.sta_pmk_job, 256u, g_vw.sta_pmk)) {
+            fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_ALL);
+            g_vw.sta_scan_ch = 1u;
+            fm1_wifi_set_channel(1u);
+            vw_send_probe_req();
+            g_vw.sta_t_step = now + 180u;
+            g_vw.sta_phase = VW_STA_SCAN;
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCAN CH 1/13");
+        }
+        return;
+    }
+
+    if (g_vw.sta_phase == VW_STA_SCAN) {
+        uint32_t slen = (uint32_t)strlen(g_vw.sta_ssid);
+        for (uint32_t i = 0; i < 24u; i++) {
+            int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
+            if (n <= 0) break;
+            const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
+            uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
+            if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
+                uint8_t ds_ch = 0u;
+                if (vw_parse_beacon_ssid(fr + FM1_WIFI_RXWI, mpdu, g_vw.sta_ssid, slen,
+                                         g_vw.sta_bssid, &ds_ch)) {
+                    g_vw.sta_ch = (ds_ch >= 1u && ds_ch <= 13u) ? ds_ch : g_vw.sta_scan_ch;
+                    wifi_sta_clear_hw_keys();
+                    wifi_sta_set_mac_regs(g_vw.mac, g_vw.sta_bssid, g_vw.sta_ch);
+                    wifi_sta_init(&g_vw.sta, g_vw.mac, vw_rand);
+                    wifi_sta_set_pmk(&g_vw.sta, g_vw.sta_pmk, (const uint8_t *)g_vw.sta_ssid, slen);
+                    wifi_sta_set_ap(&g_vw.sta, g_vw.sta_bssid);
+                    g_vw.sta.state = WIFI_STA_STATE_AUTH;
+                    vw_tx_raw(wifi_sta_build_deauth(&g_vw.sta, vw_frame()),
+                              VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                    g_vw.sta_t_step = now + 60u;
+                    g_vw.sta_last_tx = 0u;
+                    g_vw.sta_phase = VW_STA_DEAUTH_WAIT;
+                    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "AUTH CH%u...", (unsigned)g_vw.sta_ch);
+                    return;
+                }
+            }
+        }
+        if ((int32_t)(now - g_vw.sta_t_step) >= 0) {
+            g_vw.sta_scan_ch++;
+            if (g_vw.sta_scan_ch > 13u) {
+                if (g_vw.sta_saw_ssid_wpa3_only)  vw_sta_fail("WPA3 ONLY (NO WPA2)");
+                else if (g_vw.sta_saw_ssid_open)  vw_sta_fail("NO WPA2 (OPEN AP?)");
+                else if (g_vw.sta_beacons_seen == 0u) vw_sta_fail("NO 2.4G SIGNAL");
+                else                              vw_sta_fail("AP NOT FOUND");
+                return;
+            }
+            fm1_wifi_set_channel(g_vw.sta_scan_ch);
+            vw_send_probe_req();
+            g_vw.sta_t_step = now + 180u;
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCAN CH %u/13", (unsigned)g_vw.sta_scan_ch);
+        }
+        return;
+    }
+
+    if (g_vw.sta_phase == VW_STA_DEAUTH_WAIT) {
+        if ((int32_t)(now - g_vw.sta_t_step) >= 0) {
+            g_vw.sta_phase = VW_STA_HANDSHAKE;
+            g_vw.sta_last_tx = 0u;
+        }
+        return;
+    }
+
+    if (g_vw.sta_phase == VW_STA_HANDSHAKE) {
+        if (g_vw.sta_last_tx == 0u || (now - g_vw.sta_last_tx) >= 350u) {
+            if (g_vw.sta.state == WIFI_STA_STATE_IDLE || g_vw.sta.state == WIFI_STA_STATE_AUTH) {
+                g_vw.sta.state = WIFI_STA_STATE_AUTH;
+                vw_tx_raw(wifi_sta_build_auth(&g_vw.sta, vw_frame()),
+                          VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                g_vw.sta_last_tx = now;
+                snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "AUTH CH%u...", (unsigned)g_vw.sta_ch);
+            } else if (g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
+                vw_tx_raw(wifi_sta_build_assoc_req(&g_vw.sta, vw_frame()),
+                          VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                g_vw.sta_last_tx = now;
+                snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "ASSOC CH%u...", (unsigned)g_vw.sta_ch);
+            }
+        }
+        for (uint32_t i = 0; i < 24u; i++) {
+            int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
+            if (n <= 0) break;
+            const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
+            uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
+            if (mpdu + FM1_WIFI_RXWI > (uint32_t)n) continue;
+            const uint8_t *f = fr + FM1_WIFI_RXWI;
+
+            /* Inspect explicit AP rejection status / deauth reason codes for clear diagnostics */
+            if (mpdu >= 26u && (f[0] & 0x0Cu) == 0u &&
+                memcmp(f + 4, g_vw.mac, 6u) == 0 && memcmp(f + 10, g_vw.sta.bssid, 6u) == 0) {
+                uint8_t sub = f[0] & 0xFCu;
+                if (sub == 0xB0u && mpdu >= 30u && g_vw.sta.state == WIFI_STA_STATE_AUTH) {
+                    uint16_t st = (uint16_t)f[28] | ((uint16_t)f[29] << 8);
+                    if (st != 0u) {
+                        char msg[28];
+                        snprintf(msg, sizeof(msg), "AUTH REJ #%u", (unsigned)st);
+                        vw_sta_fail(msg);
+                        return;
+                    }
+                } else if (sub == 0x10u && mpdu >= 30u && g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
+                    uint16_t st = (uint16_t)f[26] | ((uint16_t)f[27] << 8);
+                    if (st != 0u) {
+                        char msg[28];
+                        snprintf(msg, sizeof(msg), "ASSOC REJ #%u", (unsigned)st);
+                        vw_sta_fail(msg);
+                        return;
+                    }
+                } else if ((sub == 0xC0u || sub == 0xA0u) &&
+                           (g_vw.sta.state == WIFI_STA_STATE_WAIT_M1 ||
+                            g_vw.sta.state == WIFI_STA_STATE_WAIT_M3)) {
+                    uint16_t rsn = (uint16_t)f[24] | ((uint16_t)f[25] << 8);
+                    char msg[28];
+                    snprintf(msg, sizeof(msg), g_vw.sta_sent_m2 ? "BAD PASS (R%u)" : "DEAUTH R%u",
+                             (unsigned)rsn);
+                    vw_sta_fail(msg);
+                    return;
+                }
+            }
+
+            uint32_t tx_len = 0u;
+            int rc = wifi_sta_rx_frame(&g_vw.sta, f, mpdu, vw_frame(), &tx_len);
+            if (rc == 1 && tx_len > 0u) {
+                vw_tx_raw(tx_len, VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                g_vw.sta_last_tx = now;
+                if (g_vw.sta.state == WIFI_STA_STATE_WAIT_M3) {
+                    g_vw.sta_sent_m2 = true;
+                    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "4WAY M2/M3...");
+                }
+            } else if (rc == 0 && g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
+                vw_tx_raw(wifi_sta_build_assoc_req(&g_vw.sta, vw_frame()),
+                          VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
+                g_vw.sta_last_tx = now;
+                snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "ASSOC CH%u...", (unsigned)g_vw.sta_ch);
+            } else if (rc == 0 && g_vw.sta.state == WIFI_STA_STATE_WAIT_M1) {
+                snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "4WAY CH%u...", (unsigned)g_vw.sta_ch);
+            }
+
+            if (g_vw.sta.state == WIFI_STA_STATE_CONNECTED) {
+                wifi_sta_install_hw_keys(&g_vw.sta);
+                fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_STA);
+                g_vw.sta_t_step = now + 200u;
+                g_vw.sta_phase = VW_STA_KEY_WAIT;
+                snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "DHCP CH%u...", (unsigned)g_vw.sta_ch);
+                return;
+            }
+            if (g_vw.sta.state == WIFI_STA_STATE_FAILED) {
+                vw_sta_fail("BAD PASSWORD");
+                return;
+            }
+        }
+        return;
+    }
+
+    if (g_vw.sta_phase == VW_STA_KEY_WAIT) {
+        if ((int32_t)(now - g_vw.sta_t_step) >= 0) {
+            wifi_ip_init(&g_vw.wip, g_vw.mac, g_vw.sta_bssid, vw_rand);
+            g_vw.wip.protect = 1u;
+            g_vw.sta_phase = VW_STA_DHCP;
+            uint32_t dlen = wifi_ip_dhcp_start(&g_vw.wip, vw_frame());
+            if (dlen > 0u) vw_send_frame(dlen);
+            g_vw.wip.dhcp_t0 = vw_now_us();
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "DHCP CH%u...", (unsigned)g_vw.sta_ch);
+        }
+        return;
+    }
+
+    if (g_vw.sta_phase == VW_STA_DHCP) {
+        vw_drain_rx(16u);
+        if (g_vw.sta_phase != VW_STA_DHCP) return; /* Dropped via Deauth during DHCP */
+        uint32_t plen = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
+        if (plen > 0u) vw_send_frame(plen);
+        if (g_vw.wip.dhcp_state == WIFI_IP_DHCP_BOUND && g_vw.wip.ip != 0u) {
+            g_vw.ip = g_vw.wip.ip;
+            g_vw.sta_up = true;
+            g_vw.sta_phase = VW_STA_CONNECTED;
+            g_vw.state = HAL_WIFI_STA_CONNECTED;
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "OK CH%u", (unsigned)g_vw.sta_ch);
+            vw_attach_ip_services();
         }
     }
 }
@@ -547,7 +880,10 @@ static void vizard_wifi_poll(void) {
     /* Deferred radio start: let boot guard clear (t > 2s) and boot splash play first */
     if ((g_vw.ap_want || g_vw.sta_want) && !g_vw.radio_up) {
         if (!g_boots_ok) return;
-        if (!vw_bring_radio_up()) return;
+        if (!vw_bring_radio_up()) {
+            if (g_vw.sta_want) vw_sta_fail("RADIO FAIL");
+            return;
+        }
     }
 
     /* SoftAP non-blocking PMK derivation + bring-up */
@@ -566,6 +902,12 @@ static void vizard_wifi_poll(void) {
             return;
         }
         vw_ap_bring_up();
+    }
+
+    /* STA non-blocking background connection (KEYGEN -> SCAN -> AUTH/ASSOC/4WAY -> DHCP) */
+    if (g_vw.sta_want && !g_vw.sta_up && g_vw.radio_up) {
+        vw_sta_poll_connect(now);
+        return;
     }
 
     if (g_vw.ap_up || g_vw.sta_up) {
@@ -598,6 +940,7 @@ static void vizard_wifi_poll(void) {
         mini_tcp_poll(&g_vw.tcp, fm1_ms);
     } else if (g_vw.sta_up) {
         vw_drain_rx(32u);
+        if (!g_vw.sta_up) return; /* Dropped via Deauth */
         uint32_t tx_len = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
         if (tx_len > 0u) vw_send_frame(tx_len);
         mini_tcp_poll(&g_vw.tcp, fm1_ms);
@@ -608,27 +951,23 @@ static void vizard_wifi_poll(void) {
 
 static void vw_stop_sessions(void) {
     vw_ap_teardown();
-    if (g_vw.sta_up) {
+    if (g_vw.sta_up && g_vw.radio_up) {
         uint32_t dlen = wifi_sta_build_deauth(&g_vw.sta, vw_frame());
         vw_tx_raw(dlen, VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
         wifi_sta_clear_hw_keys();
-        g_vw.sta_up = false;
     }
-    g_vw.ap_want = false;
-    g_vw.sta_want = false;
-    g_vw.ip = 0u;
-    g_vw.state = HAL_WIFI_OFF;
+    g_vw.sta_up    = false;
+    g_vw.ap_want   = false;
+    g_vw.sta_want  = false;
+    g_vw.sta_phase = VW_STA_NONE;
+    g_vw.ip        = 0u;
+    g_vw.state     = HAL_WIFI_OFF;
+    g_vw.sta_err[0] = '\0';
 }
 
 bool hal_wifi_power_off(void) {
     vw_stop_sessions();
-    if (g_vw.radio_up) {
-        /* Halt wl30 MAC TX/RX (MAC_SYS_CTRL 0x1004 bits 2..3) and gate Wi-Fi RF path
-         * (FM1_WL_EN bit 1) while leaving bit 0 (BT/BLE) untouched. */
-        fm1_wifi_mac_wr(0x1004u, fm1_wifi_mac_rd(0x1004u) & ~0x0Cu);
-        fm1_wifi_wr(FM1_WL_EN, fm1_wifi_rd(FM1_WL_EN) & ~FM1_WL_EN_WIFI);
-        g_vw.radio_up = false;
-    }
+    vw_radio_gate_off();
     return true;
 }
 
@@ -643,159 +982,31 @@ bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
 }
 
 bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms) {
-    if (!ssid || ssid[0] == '\0') {
-        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "NO SAVED SSID");
-        return false;
-    }
     vw_stop_sessions();
-    g_vw.state = HAL_WIFI_STA_CONNECTING;
-    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCANNING");
-
-    if (!vw_bring_radio_up()) {
-        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "RADIO FAIL");
-        g_vw.state = HAL_WIFI_OFF;
-        return false;
-    }
-    vw_init_mac();
-
-    /* Allow at least 10s for PBKDF2 + 13-ch scan + WPA2 4-way + DHCP */
-    uint32_t budget_ms = (timeout_ms >= 10000u) ? timeout_ms : 10000u;
-    uint32_t deadline = fm1_ms + budget_ms;
-    uint32_t slen = (uint32_t)strlen(ssid);
-
-    /* 1. Compute PMK (feeding WDT every slice) */
-    uint8_t pmk[32];
-    struct wc_pmk_job job;
-    wc_pmk_begin(&job, pass ? pass : "", (const uint8_t *)ssid, slen);
-    while (!wc_pmk_step(&job, 256u, pmk)) {
-        fm1_wdt_feed();
-        if ((int32_t)(fm1_ms - deadline) >= 0) {
-            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "KEYGEN TIMEOUT");
-            g_vw.state = HAL_WIFI_OFF;
-            return false;
-        }
-    }
-
-    /* 2. Scan channels 1..13 for matching 2.4 GHz WPA2-PSK AP */
-    uint8_t bssid[6] = {0};
-    uint8_t found_ch = 0u;
-    bool found = false;
-    fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_ALL);
-    for (uint8_t ch = 1u; ch <= 13u && !found; ch++) {
-        fm1_wifi_set_channel(ch);
-        uint32_t ch_end = fm1_ms + 150u;
-        while ((int32_t)(fm1_ms - ch_end) < 0 && !found) {
-            fm1_wdt_feed();
-            int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
-            if (n > 0) {
-                const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
-                uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
-                if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
-                    uint8_t ds_ch = 0u;
-                    if (vw_parse_beacon_ssid(fr + FM1_WIFI_RXWI, mpdu, ssid, slen, bssid, &ds_ch)) {
-                        found_ch = (ds_ch >= 1u && ds_ch <= 13u) ? ds_ch : ch;
-                        found = true;
-                    }
-                }
-            }
-            if ((int32_t)(fm1_ms - deadline) >= 0) break;
-        }
-        if ((int32_t)(fm1_ms - deadline) >= 0) break;
-    }
-    if (!found) {
-        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "AP NOT FOUND");
-        g_vw.state = HAL_WIFI_OFF;
+    if (!ssid || ssid[0] == '\0') {
+        vw_sta_fail("NO SAVED SSID");
         return false;
     }
 
-    /* 3. Auth -> Assoc -> 4-way handshake */
-    wifi_sta_clear_hw_keys();
-    wifi_sta_set_mac_regs(g_vw.mac, bssid, found_ch);
-    wifi_sta_init(&g_vw.sta, g_vw.mac, vw_rand);
-    wifi_sta_set_pmk(&g_vw.sta, pmk, (const uint8_t *)ssid, slen);
-    wifi_sta_set_ap(&g_vw.sta, bssid);
-    /* CRITICAL: wifi_sta_set_ap sets WAIT_M1; start at AUTH to send Open Auth -> Assoc -> 4-way! */
-    g_vw.sta.state = WIFI_STA_STATE_AUTH;
+    snprintf(g_vw.sta_ssid, sizeof(g_vw.sta_ssid), "%s", ssid);
+    snprintf(g_vw.sta_pass, sizeof(g_vw.sta_pass), "%s", pass ? pass : "");
 
-    /* Brief deauth first so the router clears any stale session for our MAC */
-    vw_tx_raw(wifi_sta_build_deauth(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
-    fm1_delay_ms(60);
+    g_vw.sta_timeout_ms         = (timeout_ms >= 15000u) ? timeout_ms : 15000u;
+    g_vw.sta_deadline           = 0u; /* Armed once radio is up (after 2s boot guard) */
+    g_vw.sta_beacons_seen       = 0u;
+    g_vw.sta_saw_ssid_open      = false;
+    g_vw.sta_saw_ssid_wpa3_only = false;
+    g_vw.sta_sent_m2            = false;
+    g_vw.sta_last_rej_code      = 0u;
 
-    uint32_t last_send = 0u;
-    while (g_vw.sta.state != WIFI_STA_STATE_CONNECTED &&
-           g_vw.sta.state != WIFI_STA_STATE_FAILED &&
-           (int32_t)(fm1_ms - deadline) < 0) {
-        fm1_wdt_feed();
-        if (last_send == 0u || (fm1_ms - last_send) >= 350u) {
-            if (g_vw.sta.state == WIFI_STA_STATE_IDLE || g_vw.sta.state == WIFI_STA_STATE_AUTH) {
-                g_vw.sta.state = WIFI_STA_STATE_AUTH;
-                vw_tx_raw(wifi_sta_build_auth(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
-                last_send = fm1_ms;
-            } else if (g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
-                vw_tx_raw(wifi_sta_build_assoc_req(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
-                last_send = fm1_ms;
-            }
-        }
-        int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
-        if (n > 0) {
-            const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
-            uint32_t mpdu = fm1_wifi_rx_mpdu_len(fr);
-            if (mpdu + FM1_WIFI_RXWI <= (uint32_t)n) {
-                const uint8_t *f = fr + FM1_WIFI_RXWI;
-                uint32_t tx_len = 0u;
-                int rc = wifi_sta_rx_frame(&g_vw.sta, f, mpdu, vw_frame(), &tx_len);
-                if (rc == 1 && tx_len > 0u) {
-                    vw_tx_raw(tx_len, VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
-                    last_send = fm1_ms;
-                } else if (rc == 0 && g_vw.sta.state == WIFI_STA_STATE_ASSOC) {
-                    vw_tx_raw(wifi_sta_build_assoc_req(&g_vw.sta, vw_frame()), VIZ_WA_PLAIN, 1u, FM1_WIFI_RATE_CCK1);
-                    last_send = fm1_ms;
-                }
-            }
-        }
-    }
-    if (g_vw.sta.state != WIFI_STA_STATE_CONNECTED) {
-        const char *why = (g_vw.sta.state == WIFI_STA_STATE_AUTH)   ? "AUTH FAIL" :
-                          (g_vw.sta.state == WIFI_STA_STATE_ASSOC)  ? "ASSOC FAIL" :
-                          (g_vw.sta.state == WIFI_STA_STATE_FAILED) ? "BAD PASSWORD" :
-                                                                      "4WAY TIMEOUT";
-        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "%s", why);
-        wifi_sta_clear_hw_keys();
-        g_vw.state = HAL_WIFI_OFF;
-        return false;
-    }
-
-    /* 4. Install HW CCMP keys + acquire IP via DHCP */
-    wifi_sta_install_hw_keys(&g_vw.sta);
-    fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_STA);
-    fm1_delay_ms(200);
-
-    wifi_ip_init(&g_vw.wip, g_vw.mac, bssid, vw_rand);
-    g_vw.wip.protect = 1u;
-    g_vw.sta_up = true;
-    g_vw.sta_ch = found_ch;
-    uint32_t dlen = wifi_ip_dhcp_start(&g_vw.wip, vw_frame());
-    if (dlen > 0u) vw_send_frame(dlen);
-    g_vw.wip.dhcp_t0 = vw_now_us();
-
-    while (g_vw.wip.dhcp_state != WIFI_IP_DHCP_BOUND && (int32_t)(fm1_ms - deadline) < 0) {
-        fm1_wdt_feed();
-        vw_drain_rx(8u);
-        uint32_t plen = wifi_ip_poll(&g_vw.wip, vw_now_us(), vw_frame());
-        if (plen > 0u) vw_send_frame(plen);
-    }
-
-    if (g_vw.wip.dhcp_state != WIFI_IP_DHCP_BOUND || g_vw.wip.ip == 0u) {
-        snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "DHCP TIMEOUT");
-        hal_wifi_power_off();
-        return false;
-    }
-
-    g_vw.ip = g_vw.wip.ip;
-    g_vw.sta_want = true;
-    g_vw.state = HAL_WIFI_STA_CONNECTED;
-    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "OK CH%u", (unsigned)found_ch);
-    vw_attach_ip_services();
+    wc_pmk_begin(&g_vw.sta_pmk_job, g_vw.sta_pass,
+                 (const uint8_t *)g_vw.sta_ssid, (uint32_t)strlen(g_vw.sta_ssid));
+    g_vw.sta_phase = VW_STA_KEYGEN;
+    g_vw.sta_want  = true;
+    g_vw.sta_up    = false;
+    g_vw.state     = HAL_WIFI_STA_CONNECTING;
+    snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "STARTING...");
+    /* Connects completely asynchronously in vizard_wifi_poll() with zero boot stall! */
     return true;
 }
 
@@ -803,7 +1014,14 @@ hal_wifi_state_t hal_wifi_get_state(void) { return g_vw.state; }
 
 bool hal_wifi_get_ip_str(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return false;
-    uint32_t ip = g_vw.ip ? g_vw.ip : VIZ_WA_IP;
+    uint32_t ip = g_vw.ip;
+    if (ip == 0u && (g_vw.ap_want || g_vw.ap_up)) {
+        ip = VIZ_WA_IP;
+    }
+    if (ip == 0u) {
+        snprintf(buf, buf_len, "0.0.0.0");
+        return false;
+    }
     snprintf(buf, buf_len, "%u.%u.%u.%u",
              (unsigned)((ip >> 24) & 0xFFu), (unsigned)((ip >> 16) & 0xFFu),
              (unsigned)((ip >> 8) & 0xFFu),  (unsigned)(ip & 0xFFu));
@@ -827,8 +1045,24 @@ void hal_wifi_set_fast_beacon(bool fast) {
     g_vw.slow_beacon = !fast;
 }
 
+void hal_wifi_get_err(char *buf, size_t buf_len) {
+    if (!buf || !buf_len) return;
+    snprintf(buf, buf_len, "%s", g_vw.sta_err);
+}
+
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
+    if (g_vw.state == HAL_WIFI_STA_FAILED) {
+        snprintf(buf, buf_len, "STA ERR: %s\nSWITCH TO SOFTAP OR RETRY",
+                 g_vw.sta_err[0] ? g_vw.sta_err : "CONNECT FAIL");
+        return;
+    }
+    if (g_vw.state == HAL_WIFI_STA_CONNECTING) {
+        snprintf(buf, buf_len, "STA: %s\nSSID: %.20s",
+                 g_vw.sta_err[0] ? g_vw.sta_err : "CONNECTING...",
+                 g_vw.sta_ssid);
+        return;
+    }
     if (!g_vw.radio_up) {
         if (!g_vw.ap_want && !g_vw.sta_want) {
             snprintf(buf, buf_len, "WIFI RF OFF%s",
@@ -853,14 +1087,6 @@ void hal_wifi_get_diag(char *buf, size_t buf_len) {
                  (unsigned)((g_vw.tcp.bytes_acked / 1024u) % 1000u),
                  (unsigned)(g_vw.tcp.rx_segs % 1000u), (unsigned)(g_vw.tcp.tx_segs % 1000u),
                  (unsigned)(g_vw.tx_err % 100u), (unsigned)(g_vw.mac_tx_fail % 1000u));
-        return;
-    }
-    if (g_vw.sta_err[0] && g_vw.tcp.rx_segs == 0u) {
-        snprintf(buf, buf_len, "CL:%u DH:%u WS:%u AK:%uK\nSTA: %s",
-                 (unsigned)cl, (unsigned)(g_vw.dhcp_n % 100u),
-                 (unsigned)mini_tcp_ws_client_count(&g_vw.tcp),
-                 (unsigned)((g_vw.tcp.bytes_acked / 1024u) % 1000u),
-                 g_vw.sta_err);
         return;
     }
     snprintf(buf, buf_len, "CL:%u DH:%u WS:%u AK:%uK\nTC:%u TX:%u E:%u F:%u",

@@ -130,18 +130,24 @@ static void test_wifi_manager_and_dns(void) {
     assert(strcmp(wm.url_str, "http://192.168.4.1") == 0);
     assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
 
-    /* Saved creds + STA succeeds -> Mode 2 STA + mDNS */
+    /* Saved creds + STA succeeds -> Mode 2 STA with actual numeric IP URL */
     cfg.has_wifi = 1;
     snprintf(cfg.wifi_ssid, sizeof(cfg.wifi_ssid), "LiveRouter");
     hs->sta_should_succeed = true;
     assert(wifi_manager_connect_auto(&wm, &cfg) == FM1_MODE_WIFI_STA);
     assert(wm.mdns_registered);
-    assert(strcmp(wm.url_str, "http://vizardfm.local") == 0);
+    assert(strcmp(wm.url_str, "http://192.168.1.42") == 0);
 
-    /* Saved creds + STA timeout -> sequential fallback to SoftAP */
+    /* Saved creds + STA fails -> stays in STA with error (NO automatic SoftAP fallback!) */
     hs->sta_should_succeed = false;
-    assert(wifi_manager_connect_auto(&wm, &cfg) == FM1_MODE_WIFI_SOFTAP);
+    assert(wifi_manager_connect_auto(&wm, &cfg) == FM1_MODE_WIFI_STA);
+    assert(hs->wifi_state == HAL_WIFI_STA_FAILED);
+    assert(strstr(wm.url_str, "ERR:") != NULL);
+
+    /* User can still switch explicitly to SoftAP anytime */
+    assert(wifi_manager_enter_softap(&wm));
     assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+    assert(strcmp(wm.url_str, "http://192.168.4.1") == 0);
 
     /* mDNS A-record builder */
     uint8_t ip4[4] = {192, 168, 1, 42};
