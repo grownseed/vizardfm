@@ -1022,7 +1022,8 @@ static void vizard_baremetal_main(void) {
         now = fm1_ms;
         /* While actively streaming the 94 kB BBS HTML over SoftAP Wi-Fi (~1-2s),
          * throttle TFT redraw to ~4 FPS so >90% of CPU services Wi-Fi RX/TX pacing. */
-        uint32_t frame_period = vizard_wifi_http_busy() ? 250u : VIZ_FRAME_PERIOD_MS;
+        uint32_t frame_period = vizard_wifi_http_busy() ? 250u :
+                                (g_vw.state == HAL_WIFI_STA_CONNECTING) ? 66u : VIZ_FRAME_PERIOD_MS;
         if ((now - last_frame_ms) >= frame_period) {
             last_frame_ms = now;
             fm1_viz_app_step(&g_vizard_app, now);

@@ -74,6 +74,17 @@ static void put_uint(char *buf, size_t cap, size_t *pos, unsigned int v) {
     while (n) put_ch(buf, cap, pos, tmp[--n]);
 }
 
+static void put_hex(char *buf, size_t cap, size_t *pos, unsigned int v, int upper) {
+    const char *dig = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+    char tmp[12];
+    size_t n = 0;
+    do {
+        tmp[n++] = dig[v & 0xFu];
+        v >>= 4;
+    } while (v);
+    while (n) put_ch(buf, cap, pos, tmp[--n]);
+}
+
 int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
     size_t pos = 0;
     if (!fmt) {
@@ -112,6 +123,12 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
         }
         case 'u':
             put_uint(buf, cap, &pos, va_arg(ap, unsigned int));
+            break;
+        case 'x':
+            put_hex(buf, cap, &pos, va_arg(ap, unsigned int), 0);
+            break;
+        case 'X':
+            put_hex(buf, cap, &pos, va_arg(ap, unsigned int), 1);
             break;
         case 'd':
         case 'i': {

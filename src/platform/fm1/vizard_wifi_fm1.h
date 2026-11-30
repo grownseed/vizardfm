@@ -88,7 +88,9 @@ static struct {
     uint16_t             sta_rsn_cap;
     uint16_t             sta_m1_keyinfo;
     uint8_t              sta_ch;
-    uint8_t              sta_scan_ch;
+    uint8_t              sta_scan_idx;
+    uint8_t              sta_scan_pass;
+    bool                 sta_probe2_sent;
     uint16_t             sta_probe_seq;
     uint32_t             sta_timeout_ms;
     uint32_t             sta_deadline;
@@ -159,6 +161,9 @@ static bool vw_bring_radio_up(void) {
     fm1_wifi_fallback_sdk();
     /* Re-enable wl30 MAC TX/RX (MAC_SYS_CTRL 0x1004 bits 2..3) after any prior vw_radio_gate_off()! */
     fm1_wifi_mac_wr(0x1004u, fm1_wifi_mac_rd(0x1004u) | 0x0Cu);
+    for (uint32_t i = 0; i < 16u; i++) {
+        if (fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX) <= 0) break;
+    }
     fm1_wdt_feed();
     g_vw.radio_up = fm1_wifi_is_up() != 0;
     return g_vw.radio_up;
@@ -674,6 +679,11 @@ static void vw_drain_rx(uint32_t max_frames) {
     }
 }
 
+/* Priority 2.4 GHz scan order: ch 1, 6, 11 first (90%+ of routers found in <0.8s!), then remaining */
+static const uint8_t k_sta_scan_order[13] = {
+    1u, 6u, 11u, 2u, 3u, 4u, 5u, 7u, 8u, 9u, 10u, 12u, 13u
+};
+
 /* Cooperative non-blocking STA connection state machine (zero blocking during boot or playback) */
 static void vw_sta_poll_connect(uint32_t now) {
     if (g_vw.sta_deadline == 0u) {
@@ -705,19 +715,28 @@ static void vw_sta_poll_connect(uint32_t now) {
         snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "KEYGEN...");
         if (wc_pmk_step(&g_vw.sta_pmk_job, 256u, g_vw.sta_pmk)) {
             fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_ALL);
-            g_vw.sta_scan_ch = 1u;
-            fm1_wifi_set_channel(1u);
+            g_vw.sta_scan_idx    = 0u;
+            g_vw.sta_scan_pass   = 0u;
+            g_vw.sta_probe2_sent = false;
+            uint8_t ch = k_sta_scan_order[0];
+            fm1_wifi_set_channel(ch);
             vw_send_probe_req();
-            g_vw.sta_t_step = now + 180u;
+            g_vw.sta_t_step = now + 260u;
             g_vw.sta_phase = VW_STA_SCAN;
-            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCAN CH 1/13");
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCAN CH %u...", (unsigned)ch);
         }
         return;
     }
 
     if (g_vw.sta_phase == VW_STA_SCAN) {
+        uint8_t cur_ch = k_sta_scan_order[g_vw.sta_scan_idx];
+        /* Send a second directed Probe Request mid-dwell in case the first overlapped a frame render */
+        if (!g_vw.sta_probe2_sent && (int32_t)(now - (g_vw.sta_t_step - 130u)) >= 0) {
+            g_vw.sta_probe2_sent = true;
+            vw_send_probe_req();
+        }
         uint32_t slen = (uint32_t)strlen(g_vw.sta_ssid);
-        for (uint32_t i = 0; i < 24u; i++) {
+        for (uint32_t i = 0; i < 32u; i++) {
             int32_t n = fm1_wifi_rx(g_wifi_rxb, VIZ_WIFI_RX_MAX);
             if (n <= 0) break;
             const uint8_t *fr = (const uint8_t *)g_wifi_rxb + 4u;
@@ -730,7 +749,7 @@ static void vw_sta_poll_connect(uint32_t now) {
                         vw_sta_fail("PMF REQUIRED (802.11W)");
                         return;
                     }
-                    g_vw.sta_ch = (ds_ch >= 1u && ds_ch <= 13u) ? ds_ch : g_vw.sta_scan_ch;
+                    g_vw.sta_ch = (ds_ch >= 1u && ds_ch <= 13u) ? ds_ch : cur_ch;
                     wifi_sta_clear_hw_keys();
                     wifi_sta_set_mac_regs(g_vw.mac, g_vw.sta_bssid, g_vw.sta_ch);
                     wifi_sta_init(&g_vw.sta, g_vw.mac, vw_rand);
@@ -749,18 +768,26 @@ static void vw_sta_poll_connect(uint32_t now) {
             }
         }
         if ((int32_t)(now - g_vw.sta_t_step) >= 0) {
-            g_vw.sta_scan_ch++;
-            if (g_vw.sta_scan_ch > 13u) {
-                if (g_vw.sta_saw_ssid_wpa3_only)  vw_sta_fail("WPA3 ONLY (NO WPA2)");
-                else if (g_vw.sta_saw_ssid_open)  vw_sta_fail("NO WPA2 (OPEN AP?)");
-                else if (g_vw.sta_beacons_seen == 0u) vw_sta_fail("NO 2.4G SIGNAL");
-                else                              vw_sta_fail("AP NOT FOUND");
-                return;
+            g_vw.sta_scan_idx++;
+            if (g_vw.sta_scan_idx >= 13u) {
+                if (g_vw.sta_scan_pass == 0u && !g_vw.sta_saw_ssid_wpa3_only && !g_vw.sta_saw_ssid_open) {
+                    /* Second full pass over all 13 channels before declaring AP NOT FOUND */
+                    g_vw.sta_scan_pass = 1u;
+                    g_vw.sta_scan_idx = 0u;
+                } else {
+                    if (g_vw.sta_saw_ssid_wpa3_only)      vw_sta_fail("WPA3 ONLY (NO WPA2)");
+                    else if (g_vw.sta_saw_ssid_open)      vw_sta_fail("NO WPA2 (OPEN AP?)");
+                    else if (g_vw.sta_beacons_seen == 0u) vw_sta_fail("NO 2.4G SIGNAL");
+                    else                                  vw_sta_fail("AP NOT FOUND");
+                    return;
+                }
             }
-            fm1_wifi_set_channel(g_vw.sta_scan_ch);
+            uint8_t next_ch = k_sta_scan_order[g_vw.sta_scan_idx];
+            g_vw.sta_probe2_sent = false;
+            fm1_wifi_set_channel(next_ch);
             vw_send_probe_req();
-            g_vw.sta_t_step = now + 180u;
-            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCAN CH %u/13", (unsigned)g_vw.sta_scan_ch);
+            g_vw.sta_t_step = now + 260u;
+            snprintf(g_vw.sta_err, sizeof(g_vw.sta_err), "SCAN CH %u...", (unsigned)next_ch);
         }
         return;
     }
@@ -1036,7 +1063,7 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
     snprintf(g_vw.sta_ssid, sizeof(g_vw.sta_ssid), "%s", ssid);
     snprintf(g_vw.sta_pass, sizeof(g_vw.sta_pass), "%s", pass ? pass : "");
 
-    g_vw.sta_timeout_ms         = (timeout_ms >= 15000u) ? timeout_ms : 15000u;
+    g_vw.sta_timeout_ms         = (timeout_ms >= 20000u) ? timeout_ms : 20000u;
     g_vw.sta_deadline           = 0u; /* Armed once radio is up (after 2s boot guard) */
     g_vw.sta_beacons_seen       = 0u;
     g_vw.sta_saw_ssid_open      = false;
@@ -1103,8 +1130,9 @@ void hal_wifi_get_err(char *buf, size_t buf_len) {
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     if (g_vw.state == HAL_WIFI_STA_FAILED) {
-        snprintf(buf, buf_len, "STA ERR: %s\nG:%02X M1:%04X AK:%X C:%02X",
+        snprintf(buf, buf_len, "STA ERR: %s\nB:%u G:%X M1:%X AK:%u C:%X",
                  g_vw.sta_err[0] ? g_vw.sta_err : "CONNECT FAIL",
+                 (unsigned)g_vw.sta_beacons_seen,
                  (unsigned)g_vw.sta_grp_cipher[3], (unsigned)g_vw.sta_m1_keyinfo,
                  (unsigned)g_vw.sta_akm_mask, (unsigned)(g_vw.sta_rsn_cap & 0xFFu));
         return;
