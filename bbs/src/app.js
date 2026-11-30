@@ -812,6 +812,12 @@ function initUi() {
     $('preset-status').textContent = ok ? 'Pushed 128B preset to FM-1 (B) flash!' : 'Connect WS or WebMIDI first';
   };
 
+  $('btn-wifi-eye').onclick = () => {
+    const inp = $('wifi-pass');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('btn-wifi-eye').textContent = show ? 'Hide' : 'Show';
+  };
   $('btn-wifi-save').onclick = async () => {
     const ssid = $('wifi-ssid').value.trim();
     const pass = $('wifi-pass').value;
