@@ -37,7 +37,9 @@ struct wifi_sta {
     uint8_t snonce[32];                    /* Station Nonce */
     uint8_t anonce[32];                    /* AP Nonce */
     struct wifi_sta_ptk ptk;               /* Derived PTK */
+    uint8_t group_cipher[4];               /* AP's advertised RSN Group Cipher (default 00-0F-AC-04 CCMP) */
     uint8_t gtk[16];                       /* Group Temporal Key */
+    uint8_t gtk_mic[16];                   /* TKIP Group MIC keys (when group_cipher[3] == 2) */
     uint8_t gtk_id;                        /* GTK Key ID (1..3) */
     uint64_t replay_cnt;                   /* Last seen replay counter */
     uint16_t aid;                          /* Assigned Association ID */

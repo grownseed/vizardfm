@@ -83,6 +83,10 @@ static struct {
     uint8_t              sta_pmk[32];
     struct wc_pmk_job    sta_pmk_job;
     uint8_t              sta_bssid[6];
+    uint8_t              sta_grp_cipher[4];
+    uint8_t              sta_akm_mask;
+    uint16_t             sta_rsn_cap;
+    uint16_t             sta_m1_keyinfo;
     uint8_t              sta_ch;
     uint8_t              sta_scan_ch;
     uint16_t             sta_probe_seq;
@@ -153,6 +157,8 @@ static bool vw_bring_radio_up(void) {
     fm1_wdt_feed();
     fm1_wifi_up(fm1_wlc_hi, fm1_wlc_c, FM1_WLC_N);
     fm1_wifi_fallback_sdk();
+    /* Re-enable wl30 MAC TX/RX (MAC_SYS_CTRL 0x1004 bits 2..3) after any prior vw_radio_gate_off()! */
+    fm1_wifi_mac_wr(0x1004u, fm1_wifi_mac_rd(0x1004u) | 0x0Cu);
     fm1_wdt_feed();
     g_vw.radio_up = fm1_wifi_is_up() != 0;
     return g_vw.radio_up;
@@ -560,6 +566,9 @@ static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *wan
     uint32_t pos = 36u;
     bool ssid_ok = false, rsn_ok = false, rsn_has_psk = false, rsn_parsed_akm = false;
     uint8_t ds_ch = 0u;
+    uint8_t grp[4] = { 0x00u, 0x0Fu, 0xACu, 0x04u };
+    uint8_t akm_mask = 0u;
+    uint16_t rsn_cap = 0u;
     while (pos + 2u <= len) {
         uint8_t tag = f[pos], tlen = f[pos + 1u];
         pos += 2u;
@@ -570,8 +579,9 @@ static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *wan
             ds_ch = f[pos];
         } else if (tag == 48u && tlen >= 10u) {
             rsn_ok = true;
-            /* Inspect RSN AKM suites to distinguish WPA2-PSK (00-0F-AC-02) from WPA3-only (SAE 00-0F-AC-08) */
+            /* Inspect RSN Group Cipher, AKM suites (PSK=02, PSK-SHA256=06, SAE=08), and RSN Caps */
             const uint8_t *r = f + pos;
+            memcpy(grp, r + 2u, 4u);
             uint16_t pc = (uint16_t)r[6] | ((uint16_t)r[7] << 8);
             uint32_t aoff = 8u + (uint32_t)pc * 4u;
             if (aoff + 2u <= tlen) {
@@ -581,10 +591,15 @@ static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *wan
                     rsn_parsed_akm = true;
                     for (uint16_t ai = 0; ai < ac; ai++) {
                         const uint8_t *s = r + aoff + (uint32_t)ai * 4u;
-                        if (s[0] == 0x00u && s[1] == 0x0Fu && s[2] == 0xACu && s[3] == 0x02u) {
-                            rsn_has_psk = true;
-                            break;
+                        if (s[0] == 0x00u && s[1] == 0x0Fu && s[2] == 0xACu) {
+                            if (s[3] == 0x02u) { rsn_has_psk = true; akm_mask |= 1u; }
+                            else if (s[3] == 0x06u) { akm_mask |= 2u; }
+                            else if (s[3] == 0x08u) { akm_mask |= 4u; }
                         }
+                    }
+                    uint32_t coff = aoff + (uint32_t)ac * 4u;
+                    if (coff + 2u <= tlen) {
+                        rsn_cap = (uint16_t)r[coff] | ((uint16_t)r[coff + 1u] << 8);
                     }
                 }
             }
@@ -592,6 +607,9 @@ static bool vw_parse_beacon_ssid(const uint8_t *f, uint32_t len, const char *wan
         pos += tlen;
     }
     if (!ssid_ok) return false;
+    memcpy(g_vw.sta_grp_cipher, grp, 4u);
+    g_vw.sta_akm_mask = akm_mask;
+    g_vw.sta_rsn_cap  = rsn_cap;
     if (!rsn_ok) {
         g_vw.sta_saw_ssid_open = true;
         return false;
@@ -708,10 +726,15 @@ static void vw_sta_poll_connect(uint32_t now) {
                 uint8_t ds_ch = 0u;
                 if (vw_parse_beacon_ssid(fr + FM1_WIFI_RXWI, mpdu, g_vw.sta_ssid, slen,
                                          g_vw.sta_bssid, &ds_ch)) {
+                    if (g_vw.sta_rsn_cap & 0x0040u) {
+                        vw_sta_fail("PMF REQUIRED (802.11W)");
+                        return;
+                    }
                     g_vw.sta_ch = (ds_ch >= 1u && ds_ch <= 13u) ? ds_ch : g_vw.sta_scan_ch;
                     wifi_sta_clear_hw_keys();
                     wifi_sta_set_mac_regs(g_vw.mac, g_vw.sta_bssid, g_vw.sta_ch);
                     wifi_sta_init(&g_vw.sta, g_vw.mac, vw_rand);
+                    memcpy(g_vw.sta.group_cipher, g_vw.sta_grp_cipher, 4u);
                     wifi_sta_set_pmk(&g_vw.sta, g_vw.sta_pmk, (const uint8_t *)g_vw.sta_ssid, slen);
                     wifi_sta_set_ap(&g_vw.sta, g_vw.sta_bssid);
                     g_vw.sta.state = WIFI_STA_STATE_AUTH;
@@ -802,6 +825,28 @@ static void vw_sta_poll_connect(uint32_t now) {
                              (unsigned)rsn);
                     vw_sta_fail(msg);
                     return;
+                }
+            }
+
+            /* Inspect incoming EAPOL-Key M1 descriptor version for clear diagnostics */
+            if ((f[0] & 0x0Cu) == 0x08u) {
+                uint32_t hl = (f[0] & 0x80u) ? 26u : 24u;
+                if (mpdu >= hl + 8u + 7u &&
+                    f[hl + 0] == 0xAAu && f[hl + 1] == 0xAAu && f[hl + 2] == 0x03u &&
+                    f[hl + 6] == 0x88u && f[hl + 7] == 0x8Eu &&
+                    f[hl + 8 + 1] == 0x03u && f[hl + 8 + 4] == 0x02u) {
+                    uint16_t ki = ((uint16_t)f[hl + 8 + 5] << 8) | f[hl + 8 + 6];
+                    if ((ki & (1u << 3)) && (ki & (1u << 7)) && !(ki & (1u << 8))) {
+                        g_vw.sta_m1_keyinfo = ki;
+                        if ((ki & 7u) == 3u) {
+                            vw_sta_fail("NEEDS WPA2-SHA1");
+                            return;
+                        }
+                        if ((ki & 7u) == 1u) {
+                            vw_sta_fail("TKIP ONLY (NO AES)");
+                            return;
+                        }
+                    }
                 }
             }
 
@@ -998,6 +1043,11 @@ bool hal_wifi_start_sta(const char *ssid, const char *pass, uint32_t timeout_ms)
     g_vw.sta_saw_ssid_wpa3_only = false;
     g_vw.sta_sent_m2            = false;
     g_vw.sta_last_rej_code      = 0u;
+    g_vw.sta_akm_mask           = 0u;
+    g_vw.sta_rsn_cap            = 0u;
+    g_vw.sta_m1_keyinfo         = 0u;
+    g_vw.sta_grp_cipher[0] = 0x00u; g_vw.sta_grp_cipher[1] = 0x0Fu;
+    g_vw.sta_grp_cipher[2] = 0xACu; g_vw.sta_grp_cipher[3] = 0x04u;
 
     wc_pmk_begin(&g_vw.sta_pmk_job, g_vw.sta_pass,
                  (const uint8_t *)g_vw.sta_ssid, (uint32_t)strlen(g_vw.sta_ssid));
@@ -1053,8 +1103,10 @@ void hal_wifi_get_err(char *buf, size_t buf_len) {
 void hal_wifi_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     if (g_vw.state == HAL_WIFI_STA_FAILED) {
-        snprintf(buf, buf_len, "STA ERR: %s\nSWITCH TO SOFTAP OR RETRY",
-                 g_vw.sta_err[0] ? g_vw.sta_err : "CONNECT FAIL");
+        snprintf(buf, buf_len, "STA ERR: %s\nG:%02X M1:%04X AK:%X C:%02X",
+                 g_vw.sta_err[0] ? g_vw.sta_err : "CONNECT FAIL",
+                 (unsigned)g_vw.sta_grp_cipher[3], (unsigned)g_vw.sta_m1_keyinfo,
+                 (unsigned)g_vw.sta_akm_mask, (unsigned)(g_vw.sta_rsn_cap & 0xFFu));
         return;
     }
     if (g_vw.state == HAL_WIFI_STA_CONNECTING) {

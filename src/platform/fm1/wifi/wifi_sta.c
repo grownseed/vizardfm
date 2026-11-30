@@ -21,11 +21,11 @@ static uint32_t wst_crc16(const uint8_t *p, uint32_t n)   /* CRC-16/XMODEM (poly
     return crc;
 }
 
-/* Standard WPA2-PSK RSN Information Element for Station (22 bytes) */
-static const uint8_t sta_rsn_ie[22] = {
+/* Standard WPA2-PSK RSN Information Element template (22 bytes; bytes 4..7 = AP's Group Cipher) */
+static const uint8_t sta_rsn_ie_tpl[22] = {
     0x30, 0x14,                                     /* Tag 0x30 (RSN), length 20 */
     0x01, 0x00,                                     /* Version 1 */
-    0x00, 0x0F, 0xAC, 0x04,                         /* Group cipher: AES-CCMP */
+    0x00, 0x0F, 0xAC, 0x04,                         /* Group cipher: AES-CCMP (overridden from AP beacon) */
     0x01, 0x00,                                     /* Pairwise cipher count: 1 */
     0x00, 0x0F, 0xAC, 0x04,                         /* Pairwise cipher: AES-CCMP */
     0x01, 0x00,                                     /* AKM suite count: 1 */
@@ -33,11 +33,23 @@ static const uint8_t sta_rsn_ie[22] = {
     0x00, 0x00                                      /* RSN capabilities */
 };
 
+static void build_sta_rsn_ie(const struct wifi_sta *sta, uint8_t out[22])
+{
+    memcpy(out, sta_rsn_ie_tpl, 22);
+    if (sta && (sta->group_cipher[0] | sta->group_cipher[1] | sta->group_cipher[2] | sta->group_cipher[3])) {
+        memcpy(out + 4, sta->group_cipher, 4);
+    }
+}
+
 void wifi_sta_init(struct wifi_sta *sta, const uint8_t sta_mac[6], void (*rand)(uint8_t *out, uint8_t n))
 {
     memset(sta, 0, sizeof(*sta));
     if (sta_mac)
         memcpy(sta->mac, sta_mac, 6);
+    sta->group_cipher[0] = 0x00;
+    sta->group_cipher[1] = 0x0F;
+    sta->group_cipher[2] = 0xAC;
+    sta->group_cipher[3] = 0x04;                    /* Default Group Cipher: AES-CCMP */
     sta->state = WIFI_STA_STATE_IDLE;
     sta->rand = rand;
 }
@@ -163,6 +175,10 @@ static int parse_gtk_kde(struct wifi_sta *sta, const uint8_t *key_data, uint32_t
             sta->gtk_id = unwrapped[i + 6] & 0x03u;
             if (tlen >= 22u)
                 memcpy(sta->gtk, unwrapped + i + 8, 16);
+            if (tlen >= 38u)
+                memcpy(sta->gtk_mic, unwrapped + i + 24, 16);
+            else
+                memset(sta->gtk_mic, 0, 16);
             break;
         }
         i += 2u + tlen;
@@ -178,7 +194,7 @@ static void build_eapol_99(const struct wifi_sta *sta, const uint8_t replay[8], 
     write_u16_be(tx_buf + 2, 95u);              /* Body length */
     tx_buf[4] = 0x02;                           /* RSN Key Descriptor */
     write_u16_be(tx_buf + 5, key_info);
-    write_u16_be(tx_buf + 7, 16u);              /* Key Length */
+    write_u16_be(tx_buf + 7, 0u);               /* Key Length = 0 in M4 / Group M2 (802.11-2020 §12.7.6) */
     memcpy(tx_buf + 9, replay, 8);              /* Replay counter */
     compute_eapol_mic(sta->ptk.kck, tx_buf, 99, tx_buf + 81);
 }
@@ -195,10 +211,20 @@ void wifi_sta_install_hw_keys(const struct wifi_sta *sta)
 
     /* 3. Program Group Key (GTK) into Shared Key Table (0x6C00 + gtk_id * 32) */
     if (sta->gtk_id < 4u) {
-        fm1_wifi_key_wr(FM1_WIFI_SKEY(sta->gtk_id), sta->gtk);
+        uint32_t gcipher = (sta->group_cipher[3] == 0x02u) ? 2u : FM1_WIFI_CIPHER_CCMP; /* 2=TKIP, 4=CCMP */
+        uint32_t r = FM1_WIFI_SKEY(sta->gtk_id);
+        fm1_wifi_key_wr(r, sta->gtk);
+        if (gcipher == 2u) {
+            /* TKIP shared key also stores 16 bytes of TX/RX MIC keys in words 4..7 */
+            for (uint32_t i = 0; i < 4u; i++) {
+                uint32_t v = (uint32_t)sta->gtk_mic[4 * i] | ((uint32_t)sta->gtk_mic[4 * i + 1] << 8) |
+                             ((uint32_t)sta->gtk_mic[4 * i + 2] << 16) | ((uint32_t)sta->gtk_mic[4 * i + 3] << 24);
+                fm1_wifi_mac_wr(r + 16u + 4u * i, v);
+            }
+        }
 
-        /* Set Shared Key Mode (0x7000): cipher 4 (AES-CCMP) for this key */
-        w = FM1_WIFI_CIPHER_CCMP << ((uint32_t)sta->gtk_id * 4u);
+        /* Set Shared Key Mode (0x7000): cipher (2=TKIP, 4=CCMP) for this key */
+        w = gcipher << ((uint32_t)sta->gtk_id * 4u);
         fm1_wifi_mac_wr(FM1_WIFI_SKEY_MODE, w);
     }
 
@@ -271,20 +297,22 @@ int wifi_sta_rx_eapol(struct wifi_sta *sta, const uint8_t *pkt, uint32_t len, ui
             gen_snonce(sta, sta->snonce);
             wifi_sta_derive_ptk(sta->pmk, sta->mac, sta->bssid, sta->snonce, sta->anonce, (uint8_t *)&sta->ptk);
 
-            /* Build Message 2 */
+            /* Build Message 2 (IEEE 802.11-2020 §12.7.6.3: Key Length = 0, RSN IE matches AP group cipher) */
+            uint8_t rsn_ie[22];
+            build_sta_rsn_ie(sta, rsn_ie);
             memset(tx_buf, 0, 121);
             tx_buf[0] = 0x01;                           /* 802.1X-2001 */
             tx_buf[1] = 0x03;                           /* EAPOL-Key */
-            write_u16_be(tx_buf + 2, 95u + sizeof(sta_rsn_ie)); /* Body length */
+            write_u16_be(tx_buf + 2, 95u + sizeof(rsn_ie)); /* Body length */
             tx_buf[4] = 0x02;                           /* RSN Key Descriptor */
             /* Key Info: Version 2 (HMAC-SHA1/AES), Key Type Pairwise, Key MIC */
             write_u16_be(tx_buf + 5, 0x010Au);
-            write_u16_be(tx_buf + 7, 16u);              /* Key Length */
+            write_u16_be(tx_buf + 7, 0u);               /* Key Length = 0 in M2 */
             memcpy(tx_buf + 9, pkt + 9, 8);             /* Replay counter */
             memcpy(tx_buf + 17, sta->snonce, 32);       /* SNonce */
             /* Key Data: Station RSN IE */
-            write_u16_be(tx_buf + 97, sizeof(sta_rsn_ie));
-            memcpy(tx_buf + 99, sta_rsn_ie, sizeof(sta_rsn_ie));
+            write_u16_be(tx_buf + 97, sizeof(rsn_ie));
+            memcpy(tx_buf + 99, rsn_ie, sizeof(rsn_ie));
 
             /* Compute MIC */
             compute_eapol_mic(sta->ptk.kck, tx_buf, 121, tx_buf + 81);
@@ -433,9 +461,9 @@ uint32_t wifi_sta_build_assoc_req(struct wifi_sta *sta, uint8_t *tx_buf)
     memcpy(tx_buf + off, ext_rates, sizeof(ext_rates));
     off += sizeof(ext_rates);
 
-    /* Tag 48 (0x30): RSN IE (22 bytes) */
-    memcpy(tx_buf + off, sta_rsn_ie, sizeof(sta_rsn_ie));
-    off += sizeof(sta_rsn_ie);
+    /* Tag 48 (0x30): RSN IE (22 bytes, group cipher matched to AP beacon) */
+    build_sta_rsn_ie(sta, tx_buf + off);
+    off += 22u;
 
     return off;
 }
