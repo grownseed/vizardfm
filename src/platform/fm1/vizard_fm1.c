@@ -729,6 +729,10 @@ bool hal_usb_host_is_attached(void) {
     return g_usb_host_on && vizard_usb_host_connected() != 0u;
 }
 
+bool hal_usb_host_pc_detected(void) {
+    return vizard_usb_host_take_pc_detected() != 0u;
+}
+
 void hal_usb_host_get_diag(char *buf, size_t buf_len) {
     vizard_usb_host_get_diag(buf, buf_len);
 }
@@ -991,7 +995,7 @@ static void vizard_baremetal_main(void) {
         uint32_t now = fm1_ms;
         fm1_wdt_feed();
         vizard_usb_host_task(now);
-        if (!vizard_usb_host_active()) {
+        if (!vizard_usb_host_active() && !vizard_usb_host_drp_probing()) {
             usb_retry(now);
         }
 

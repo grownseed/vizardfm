@@ -94,6 +94,7 @@ bool     hal_usb_ncm_is_ready(void);     /* True when wired USB CDC-NCM Ethernet
 bool     hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx);
 void     hal_usb_host_stop(void);
 bool     hal_usb_host_is_attached(void);
+bool     hal_usb_host_pc_detected(void); /* Consumes latch when idle-Host DRP detects a PC host */
 void     hal_usb_host_get_diag(char *buf, size_t buf_len);
 
 /* ================= Audio Output (Optional CS4344 I2S DAC pass-through) ================= */

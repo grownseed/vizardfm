@@ -20,6 +20,7 @@ typedef struct {
     /* USB capture */
     bool             usb_device_active;
     bool             usb_host_active;
+    bool             usb_drp_pc_detected;
     char             usb_product[32];
     uint8_t          last_midi_tx[512];
     size_t           last_midi_tx_len;

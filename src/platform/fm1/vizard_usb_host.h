@@ -34,6 +34,9 @@ enum {
 #define VUH_MAX_MIDI_ERRORS  16u
 #define VUH_MAX_UAC_ERRORS   250u
 #define VUH_ROOT_TRIES       5u
+#define VUH_DRP_IDLE_MS      2000u /* Idle Host dwell before probing for a PC USB host */
+#define VUH_DRP_PROBE_MS     450u  /* Initial Device probe window for PC bus reset + enum */
+#define VUH_DRP_EXTEND_MS    1200u /* Max total probe window if PC started bus reset/setup */
 
 static uint8_t vuh_midi_rx[64 + 4] __attribute__((aligned(4)));
 static uint8_t vuh_uac_rx[384 + 64] __attribute__((aligned(4)));
@@ -46,6 +49,15 @@ static struct {
     volatile uint8_t fault;
     uint8_t  seen, next_addr, dev, tried, answered, line_idle;
     uint8_t  hub_addr, hub_mps, hub_ports, hub_poll_port;
+
+    /* Idle-Host -> PC Device Dual-Role Auto-Probe (DRP) */
+    uint8_t  drp_probing;
+    uint8_t  drp_pc_found;
+    uint32_t drp_next_ms;
+    uint32_t drp_start_ms;
+    uint32_t drp_end_ms;
+    uint32_t drp_resets0;
+    uint32_t drp_setups0;
 
     /* Active MIDI endpoint */
     uint8_t  midi_in_ep;
@@ -331,6 +343,7 @@ static void vuh_session_end(void) {
 
 static void vuh_host_up(void) {
     usb.timeouts = 0u;
+    sie_index = 0xFFu;
     fm1_usb_reset();
     vuh_wait(25u);
     fm1_usb_host_attach(ep0buf);
@@ -376,18 +389,77 @@ static void vizard_usb_host_switch(uint32_t on) {
     if (!usb.detached) vuh.want = (on != 0u) ? 1u : 0u;
 }
 
-static uint32_t vizard_usb_host_active(void)    { return vuh.on; }
-static uint32_t vizard_usb_host_connected(void) { return vuh.run; }
+static uint32_t vizard_usb_host_active(void)      { return vuh.on; }
+static uint32_t vizard_usb_host_connected(void)   { return vuh.run; }
+static uint32_t vizard_usb_host_drp_probing(void) { return vuh.drp_probing; }
+
+static uint32_t vizard_usb_host_take_pc_detected(void) {
+    if (!vuh.drp_pc_found) return 0u;
+    vuh.drp_pc_found = 0u;
+    return 1u;
+}
 
 static void vizard_usb_host_detach(void) {
     if (vuh.on) vuh_session_end();
-    vuh.want = 0u;
-    vuh.on   = 0u;
+    vuh.want         = 0u;
+    vuh.on           = 0u;
+    vuh.drp_probing  = 0u;
+    vuh.drp_pc_found = 0u;
     RING_PUBLISH();
+}
+
+static void vuh_drp_restore_host(void) {
+    usb.up        = 0u;
+    usb.config    = 0u;
+    usb.suspended = 0u;
+    RING_PUBLISH();
+    fm1_usb_off();
+    vuh.drp_probing = 0u;
+    vuh.on          = 1u;
+    RING_PUBLISH();
+    vuh_host_up();
+    uint32_t now_after = fm1_ms;
+    vuh.t_ms        = now_after - 20u;
+    vuh.retry_ms    = now_after;
+    vuh.drp_next_ms = now_after + VUH_DRP_IDLE_MS;
 }
 
 static void vizard_usb_host_task(uint32_t now) {
     if (usb.detached) return;
+
+    /* Active Idle-Host -> PC Device Dual-Role Auto-Probe window */
+    if (vuh.drp_probing) {
+        if (!vuh.want) {
+            /* App/user explicitly requested USB Device mode during probe: stay in Device! */
+            vuh.drp_probing  = 0u;
+            vuh.drp_pc_found = 0u;
+            vuh.on           = 0u;
+            RING_PUBLISH();
+            return;
+        }
+        if (usb.config != 0u) {
+            /* PC host enumerated VizardFM! Keep the live USB Device session intact
+             * and signal fm1_viz_app to switch USB ROLE -> DEVICE cleanly. */
+            vuh.drp_probing  = 0u;
+            vuh.want         = 0u;
+            vuh.on           = 0u;
+            vuh.drp_pc_found = 1u;
+            RING_PUBLISH();
+            return;
+        }
+        if (usb.resets != vuh.drp_resets0 || usb.setups != vuh.drp_setups0) {
+            /* PC started bus reset or EP0 SETUP — extend window so SET_CONFIGURATION finishes */
+            uint32_t max_end  = vuh.drp_start_ms + VUH_DRP_EXTEND_MS;
+            uint32_t want_end = now + 500u;
+            if ((int32_t)(want_end - max_end) > 0) want_end = max_end;
+            if ((int32_t)(want_end - vuh.drp_end_ms) > 0) vuh.drp_end_ms = want_end;
+        }
+        if (!usb.up || (int32_t)(now - vuh.drp_end_ms) >= 0) {
+            /* No PC host answered — return cleanly to USB Host mode */
+            vuh_drp_restore_host();
+        }
+        return;
+    }
 
     if (vuh.want != vuh.on) {
         usb.up = 0u;
@@ -395,8 +467,9 @@ static void vizard_usb_host_task(uint32_t now) {
         usb.config    = 0u;
         usb.suspended = 0u;
         vuh_session_end();
-        vuh.fault = 0u;
-        vuh.tried = 0u;
+        vuh.fault        = 0u;
+        vuh.tried        = 0u;
+        vuh.drp_pc_found = 0u;
         if (vuh.want) {
 #if FELUCCA_UAC
             uac_stream(0u);
@@ -414,7 +487,9 @@ static void vizard_usb_host_task(uint32_t now) {
             vuh.on = 1u;
             RING_PUBLISH();
             vuh_host_up();
-            vuh.retry_ms = now;
+            uint32_t now_after = fm1_ms;
+            vuh.retry_ms    = now_after;
+            vuh.drp_next_ms = now_after + VUH_DRP_IDLE_MS;
         } else {
             vuh.on = 0u;
             RING_PUBLISH();
@@ -430,7 +505,9 @@ static void vizard_usb_host_task(uint32_t now) {
         vuh_session_end();
         vuh.fault = 0u;
         vuh_host_up();
-        vuh.retry_ms = now + 500u;
+        uint32_t now_after = fm1_ms;
+        vuh.retry_ms    = now_after + 500u;
+        vuh.drp_next_ms = now_after + VUH_DRP_IDLE_MS;
         return;
     }
 
@@ -444,10 +521,34 @@ static void vizard_usb_host_task(uint32_t now) {
         if (vuh.line_idle >= 5u) {
             vuh.tried    = 0u;
             vuh.hub_addr = 0u;
+            if ((int32_t)(now - vuh.drp_next_ms) >= 0) {
+                /* Idle Host bus (both D+/D- low: unplugged OR plugged into a PC's 15 kOhm pull-downs).
+                 * Briefly present USB Device D+ pull-up so a PC host can enumerate us automatically. */
+                usb.up        = 0u;
+                usb.config    = 0u;
+                usb.suspended = 0u;
+                RING_PUBLISH();
+                vuh_session_end();
+                vuh.on = 0u;
+                RING_PUBLISH();
+                fm1_usb_off();
+                vuh.drp_resets0 = usb.resets;
+                vuh.drp_setups0 = usb.setups;
+                vuh.drp_probing = 1u;
+                RING_PUBLISH();
+                usb_start();
+                uint32_t now_after = fm1_ms;
+                vuh.drp_start_ms = now_after;
+                vuh.drp_end_ms   = now_after + VUH_DRP_PROBE_MS;
+                if (!usb.up) {
+                    vuh_drp_restore_host();
+                }
+            }
         }
         return;
     }
-    vuh.line_idle = 0u;
+    vuh.line_idle   = 0u;
+    vuh.drp_next_ms = now + VUH_DRP_IDLE_MS;
 
     if (vuh.tried) {
         if (vuh.hub_addr && vuh.hub_ports && (uint32_t)(now - vuh.hub_poll_ms) >= 100u) {
@@ -591,11 +692,12 @@ static void vuh_poll(void) {
 
 static void vizard_usb_host_get_diag(char *buf, size_t cap) {
     if (!buf || cap == 0u) return;
-    if (!vuh.on) {
+    if (!vuh.on && !vuh.drp_probing) {
         snprintf(buf, cap, "USB HOST: OFF");
     } else if (!vuh.run) {
-        snprintf(buf, cap, "USB HOST: %s\nPLUG FM-1 A (PWRD)",
-                 vuh.tried ? "NO AUDIO/MIDI" : (fm1_usb_line() ? "ENUMERATING..." : "WAITING DEV"));
+        snprintf(buf, cap, "USB HOST: %s\nPLUG FM-1 A OR PC",
+                 vuh.tried ? "NO AUDIO/MIDI" :
+                 ((!vuh.drp_probing && fm1_usb_line()) ? "ENUMERATING..." : "WAITING DEV"));
     } else {
         unsigned khz = (unsigned)(vuh.uac_rate / 1000u);
         snprintf(buf, cap, "UAC:%s%uK%uCH MIDI:%s\nAPKT:%lu MPKT:%lu",

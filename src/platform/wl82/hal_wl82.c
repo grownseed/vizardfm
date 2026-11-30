@@ -240,6 +240,10 @@ bool hal_usb_host_is_attached(void) {
     return g_usb_host_active;
 }
 
+bool hal_usb_host_pc_detected(void) {
+    return false;
+}
+
 void hal_usb_host_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     snprintf(buf, buf_len, "USB HOST: %s", g_usb_host_active ? "ACTIVE" : "OFF");

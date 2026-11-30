@@ -940,6 +940,32 @@ static void test_wireless_power_and_glo_menu(void) {
     assert(app.wifi_auto_paused == false);
     assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
 
+    /* 7. Idle-Host -> PC Device Dual-Role Auto-Probe (DRP):
+     *    a) In USB Host + Wi-Fi SoftAP, PC detection switches to Device while preserving Wi-Fi & BBS */
+    hs->usb_drp_pc_detected = true;
+    fm1_viz_app_step(&app, 100100);
+    assert(hs->usb_drp_pc_detected == false);
+    assert(app.usb_host_mode == false);
+    assert(hs->usb_host_active == false);
+    assert(hs->usb_device_active == true);
+    assert(app.wifi_mode == 1u);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+    assert(app.net_srv.running == true);
+
+    /*    b) In Standalone USB Host (Wi-Fi OFF), PC detection switches to Device & starts USB NCM net_srv */
+    assert(fm1_viz_app_switch_mode(&app, FM1_MODE_USB_HOST_STANDALONE));
+    assert(app.usb_host_mode == true);
+    assert(app.wifi_mode == 0u);
+    assert(app.net_srv.running == false);
+    hs->usb_drp_pc_detected = true;
+    fm1_viz_app_step(&app, 100200);
+    assert(app.usb_host_mode == false);
+    assert(hs->usb_host_active == false);
+    assert(hs->usb_device_active == true);
+    assert(app.wifi_mode == 0u);
+    assert(app.net_srv.running == true);
+    assert(strcmp(app.ui.status_url, "http://192.168.7.1") == 0);
+
     fm1_viz_app_shutdown(&app);
 }
 

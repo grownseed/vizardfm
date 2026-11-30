@@ -580,6 +580,15 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
     if (app->net_srv.running) {
         net_server_poll(&app->net_srv, 1);
     }
+    /* 1b. Idle-Host -> PC Device Dual-Role Auto-Probe handoff:
+     * When USB Host is idle and detects a PC host on USB-C, switch to USB Device
+     * seamlessly (preserving the live PC enumeration and current Wi-Fi mode). */
+    if (app->usb_host_mode && hal_usb_host_pc_detected()) {
+        fm1_viz_app_set_usb_role(app, false);
+        if (!app->splash_active) {
+            hw_ui_show_toast(&app->ui, "USB -> DEVICE", "PC HOST DETECTED", now_ms);
+        }
+    }
     if (app->pending_sta_connect_ms && (int32_t)(now_ms - app->pending_sta_connect_ms) >= 0) {
         app->pending_sta_connect_ms = 0u;
         fm1_viz_app_set_wifi_mode(app, 2u); /* Keeps current USB Role (Device or Host) untouched! */

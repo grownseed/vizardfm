@@ -223,6 +223,13 @@ bool hal_usb_host_is_attached(void) {
     return g_host.usb_host_active;
 }
 
+bool hal_usb_host_pc_detected(void) {
+    ensure_init();
+    if (!g_host.usb_drp_pc_detected) return false;
+    g_host.usb_drp_pc_detected = false;
+    return true;
+}
+
 void hal_usb_host_get_diag(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     ensure_init();
