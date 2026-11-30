@@ -100,6 +100,9 @@ void mini_tcp_rx(mini_tcp_server_t *srv,
 /* Periodic retransmit / idle timeout tick */
 void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms);
 
+/* Broadcast a binary WebSocket packet (<=125 B) to all connected WS clients */
+bool mini_tcp_broadcast_bin(mini_tcp_server_t *srv, const uint8_t *data, uint16_t len, uint32_t now_ms);
+
 /* Broadcast a binary WebSocket control packet (viz_ctrl_pkt_t) to all connected WS clients */
 bool mini_tcp_broadcast_ctrl(mini_tcp_server_t *srv, const viz_ctrl_pkt_t *evt, uint32_t now_ms);
 

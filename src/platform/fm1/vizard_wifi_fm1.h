@@ -906,4 +906,27 @@ bool fm1_wifi_net_broadcast_ctrl(const viz_ctrl_pkt_t *evt) {
     return ok;
 }
 
+bool fm1_wifi_net_broadcast_telemetry(const viz_telemetry_pkt_t *pkt) {
+    if (!pkt) return false;
+    bool ok = false;
+    if (g_usb_ncm_net.running && usb_ncm_ready()) {
+        ok |= usb_ncm_net_broadcast_bin(&g_usb_ncm_net, (const uint8_t *)pkt, (uint16_t)sizeof(*pkt), fm1_ms);
+    }
+    if (g_vw.ap_up || g_vw.sta_up) {
+        ok |= mini_tcp_broadcast_bin(&g_vw.tcp, (const uint8_t *)pkt, (uint16_t)sizeof(*pkt), fm1_ms);
+    }
+    return ok;
+}
+
+uint8_t fm1_wifi_net_ws_client_count(void) {
+    uint8_t n = 0u;
+    if (g_usb_ncm_net.running && usb_ncm_ready()) {
+        n = (uint8_t)(n + usb_ncm_net_ws_client_count(&g_usb_ncm_net));
+    }
+    if (g_vw.ap_up || g_vw.sta_up) {
+        n = (uint8_t)(n + mini_tcp_ws_client_count(&g_vw.tcp));
+    }
+    return n;
+}
+
 #endif /* VIZARD_WIFI_FM1_H */

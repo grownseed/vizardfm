@@ -144,6 +144,8 @@ const transport = new Fm1Transport((evt) => {
     showToast(`FM-1 linked (${via}) — syncing BBS state -> FM-1`, 1800);
   }
 });
+let fm1Audio = null, fm1AudioMs = 0;
+transport.onTelemetry = (t) => { fm1Audio = t; fm1AudioMs = performance.now(); };
 window.vizardTransport = transport;
 
 function applyFftSmoothing() {
@@ -987,10 +989,20 @@ function initUi() {
 
 function frameLoop(nowMs) {
   audio.analyze(nowMs);
-  state.bands.set(audio.bands);
-  state.waveform = activeAudioMode ? audio.waveBuf : null;
-  state.rms = audio.rms;
-  state.beatPulse = audio.beatPulse;
+  const useFm1Audio = !activeAudioMode && fm1Audio && (nowMs - fm1AudioMs) < 1200;
+  if (useFm1Audio) {
+    state.bands.set(fm1Audio.bands);
+    state.waveform = null;
+    state.rms = fm1Audio.rms;
+    state.beatPulse = fm1Audio.beatPulse;
+    if (autoBpmEnabled && fm1Audio.bpm >= 40 && fm1Audio.bpm <= 240) state.bpm = fm1Audio.bpm;
+    $('audio-status').textContent = 'FM-1 USB AUDIO';
+  } else {
+    state.bands.set(audio.bands);
+    state.waveform = activeAudioMode ? audio.waveBuf : null;
+    state.rms = audio.rms;
+    state.beatPulse = audio.beatPulse;
+  }
   if (autoBpmEnabled && audio.bpmLocked && audio.detectedBpm >= 40 && audio.detectedBpm <= 240) {
     if (state.bpm !== audio.detectedBpm) {
       state.bpm = audio.detectedBpm;

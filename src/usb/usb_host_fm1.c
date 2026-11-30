@@ -18,8 +18,7 @@ bool usb_host_fm1_start(usb_host_fm1_t *host, audio_fft_t *dsp, bool enable_dac_
     host->detected_bpm = 120;
     host->dac_passthrough = enable_dac_passthrough;
 
-    /* Enforce SRAM constraint: Wi-Fi must be powered off before starting USB Host */
-    hal_wifi_power_off();
+    /* Only stop USB Device (USB0 port is either Device or Host); Wi-Fi is decoupled! */
     hal_usb_device_stop();
 
     if (!hal_usb_host_start(hal_audio_rx_trampoline, hal_midi_rx_trampoline, host)) {

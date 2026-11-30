@@ -4,7 +4,7 @@
 import {
   CTRL_SUBTYPE, PKT_TYPE, VIZ_FLAG,
   packTelemetry, packRecState, packUserPreset, packPreviewFrame,
-  parseCtrlPacket, sysexEncode, sysexDecode,
+  parseCtrlPacket, parseTelemetryPacket, sysexEncode, sysexDecode,
 } from './protocol.js';
 
 export class AutoBpmTracker {
@@ -578,6 +578,11 @@ export class Fm1Transport {
         if (ev.data instanceof ArrayBuffer) {
           const u8 = new Uint8Array(ev.data);
           this.rxCount++;
+          if (u8.length >= 48 && u8[3] === PKT_TYPE.TELEMETRY) {
+            const t = parseTelemetryPacket(u8);
+            if (t && this.onTelemetry) this.onTelemetry(t);
+            return;
+          }
           const ctrl = parseCtrlPacket(u8);
           this.logMsg('RX', 'WS', u8, ctrl ? `CTRL sub=${ctrl.subtype} id=${ctrl.id} val=${ctrl.val}` : 'unrecognized');
           if (ctrl) this.onCtrlEvent(ctrl);

@@ -119,6 +119,14 @@ export function parseCtrlPacket(buf) {
   };
 }
 
+export function parseTelemetryPacket(buf) {
+  if (!buf || buf.length < 48 || buf[0] !== PKT_MAGIC_0 || buf[1] !== PKT_MAGIC_1 ||
+      buf[2] !== PKT_VERSION || buf[3] !== PKT_TYPE.TELEMETRY) return null;
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (crc16(buf, 46) !== dv.getUint16(46, true)) return null;
+  return { bands: buf.subarray(8, 24), rms: buf[24], beatPulse: buf[25], bpm: buf[39] };
+}
+
 export function packRecState(recState, thresholdDb) {
   const buf = new Uint8Array(6);
   buf[0] = PKT_MAGIC_0;

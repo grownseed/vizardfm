@@ -303,9 +303,19 @@ void usb_ncm_net_poll(usb_ncm_net_t *ncm, uint32_t now_ms) {
     mini_tcp_poll(&ncm->tcp, now_ms);
 }
 
+bool usb_ncm_net_broadcast_bin(usb_ncm_net_t *ncm, const uint8_t *data, uint16_t len, uint32_t now_ms) {
+    if (!ncm || !ncm->running) return false;
+    return mini_tcp_broadcast_bin(&ncm->tcp, data, len, now_ms);
+}
+
 bool usb_ncm_net_broadcast_ctrl(usb_ncm_net_t *ncm, const viz_ctrl_pkt_t *evt, uint32_t now_ms) {
     if (!ncm || !ncm->running) return false;
     return mini_tcp_broadcast_ctrl(&ncm->tcp, evt, now_ms);
+}
+
+uint8_t usb_ncm_net_ws_client_count(const usb_ncm_net_t *ncm) {
+    if (!ncm || !ncm->running) return 0u;
+    return mini_tcp_ws_client_count(&ncm->tcp);
 }
 
 bool usb_ncm_net_is_streaming(const usb_ncm_net_t *ncm) {

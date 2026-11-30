@@ -56,6 +56,8 @@ bool net_server_start(net_server_t *srv, uint16_t port, bool captive_portal, con
 void net_server_stop(net_server_t *srv);
 void net_server_poll(net_server_t *srv, uint32_t timeout_ms);
 bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt);
+bool net_server_broadcast_telemetry(net_server_t *srv, const viz_telemetry_pkt_t *pkt);
+uint8_t net_server_ws_client_count(const net_server_t *srv);
 
 /* RFC 6455 WebSocket Sec-WebSocket-Accept helper (exposed for direct unit tests) */
 void ws_compute_accept_key(const char *client_key, char accept_out[32]);

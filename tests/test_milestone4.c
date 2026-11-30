@@ -765,27 +765,29 @@ static void test_wireless_power_and_glo_menu(void) {
     assert(app.ui.screen == UI_SCREEN_GLO_SYSTEM);
     assert(app.ui.glo_sel == GLO_ITEM_MODE);
 
-    /* 2. Navigate with PRESETS encoder to WIFI RADIO (row 1) -> does NOT change scene underneath */
+    /* 2. Navigate with PRESETS encoder to WIFI (row 1) -> does NOT change scene underneath */
     hs->next_input.buttons_state = 0;
     hs->next_input.encoder_delta[ENC_PRESETS] = 1;
     fm1_viz_app_step(&app, 1050);
     assert(app.ui.glo_sel == GLO_ITEM_WIFI);
     assert(app.frame.scene_id == orig_scene);
 
-    /* Toggle WIFI RADIO OFF via SEL (BTN_TEMPO_AUX) -> Wi-Fi RF powers off, USB NCM stays active */
+    /* Step WIFI from SOFTAP(1) -> OFF(0) via OCT- -> Wi-Fi RF powers off, USB NCM stays active */
     hs->next_input.encoder_delta[ENC_PRESETS] = 0;
-    hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
+    hs->next_input.buttons_state = (1u << BTN_OCT_MINUS);
     fm1_viz_app_step(&app, 1100);
+    assert(app.wifi_mode == 0u);
     assert(app.config.globals.wifi_enabled == 0u);
     assert(hs->wifi_state == HAL_WIFI_OFF);
     assert(app.net_srv.running == true);
     assert(strcmp(app.ui.status_url, "http://192.168.7.1") == 0);
 
-    /* Toggle WIFI RADIO back ON */
+    /* Step WIFI from OFF(0) -> SOFTAP(1) via SEL (BTN_TEMPO_AUX) */
     hs->next_input.buttons_state = 0;
     fm1_viz_app_step(&app, 1120);
     hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
     fm1_viz_app_step(&app, 1150);
+    assert(app.wifi_mode == 1u);
     assert(app.config.globals.wifi_enabled == 1u);
     assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
 
@@ -856,6 +858,26 @@ static void test_wireless_power_and_glo_menu(void) {
     assert(app.ui.screen == UI_SCREEN_GLO_SYSTEM);
     assert(hs->ble_fast_adv == true);
     assert(hs->wifi_fast_beacon == true);
+
+    /* 6. Decoupled USB HOST + Wi-Fi SoftAP simultaneously: switching USB ROLE to HOST keeps Wi-Fi & BBS alive! */
+    assert(fm1_viz_app_set_usb_role(&app, true));
+    assert(app.usb_host_mode == true);
+    assert(hs->usb_host_active == true);
+    assert(hs->usb_device_active == false);
+    assert(app.wifi_mode == 1u);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
+    assert(app.net_srv.running == true);
+    /* Close GLO and verify USB Eco does NOT pause Wi-Fi while in USB Host mode */
+    hs->next_input.buttons_state = 0;
+    fm1_viz_app_step(&app, 66100);
+    hs->next_input.buttons_state = (1u << BTN_GLO);
+    fm1_viz_app_step(&app, 66200);
+    assert(app.ui.screen == UI_SCREEN_CANVAS);
+    hs->next_input.buttons_state = 0;
+    fm1_viz_app_step(&app, 66500);
+    fm1_viz_app_step(&app, 100000);
+    assert(app.wifi_auto_paused == false);
+    assert(hs->wifi_state == HAL_WIFI_SOFTAP_ACTIVE);
 
     fm1_viz_app_shutdown(&app);
 }

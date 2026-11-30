@@ -8,30 +8,14 @@ Welcome to **VizardFM** — a tactile visual synthesizer firmware for the **M-VA
 
 ## 1. Quick Start & Operating Modes
 
-FM-1 (B) chooses its operating mode at power-on and lets you configure modes and wireless power anytime in the **GLO Settings Menu** (short-press `GLO`; turn `PRESETS`/`K1` to navigate, press `SEL`/`OCT−`/`OCT+` to change).
+Press **`GLO`** anytime to open Settings (`PRESETS`/`K1` navigates, `SEL`/`OCT−`/`OCT+` changes). **USB Role** and **Wi-Fi** are independent:
 
-### Mode 1: Direct Standalone USB-C (`FM-1 A → FM-1 B`)
-* **Best for:** Cable-only live jams without a computer, phone, or Wi-Fi.
-* **How to enter:** Boot FM-1 (B) unplugged (or pick **1:USB HOST** in `GLO`), and connect FM-1 (A) (or any UAC1 synth) via a **powered USB hub** (FM-1 USB-C does not output 5V VBUS).
-* **What happens:** Wi-Fi RF powers completely OFF for battery life. FM-1 (B) enumerates UAC1 audio + USB-MIDI, runs local Q15 FFT visuals, passes drift-locked audio to headphones, and shows `UAC`/`MIDI`/`APKT` on `GLO`.
-
-### Mode 2: Studio / Home Wi-Fi (`STA` Mode)
-* **Best for:** Using BBS on a laptop, tablet, or phone on your studio router.
-* **How to enter:** Boot on USB power/PC or hold `GLO` at boot. With saved Wi-Fi credentials, FM-1 (B) joins your 2.4 GHz WPA2 router (10 s timeout).
-* **How to open BBS:** Visit the Wi-Fi or USB IP shown on `GLO` (or `http://vizardfm.local`) or open **QR CODES** in `GLO`.
-
-### Mode 3: Live Gig Hotspot (`SoftAP` Fallback)
-* **Best for:** Venues without Wi-Fi or first-time Wi-Fi setup.
-* **How to enter:** Activates automatically if no Wi-Fi credentials are saved or the router is unreachable after 10 s.
-* **How to open BBS:** Press `GLO`, open **QR CODES** to scan **Join SoftAP** (`VizardFM` / `vizardfm`), **Wi-Fi URL** (`http://192.168.4.1`), or **USB URL** (`http://192.168.7.1`). Use **Wi-Fi Setup** in BBS to save router credentials.
-
-### Wired USB-C & Wireless Power Saving
-* In Modes 2/3 over USB-C, FM-1 (B) exposes **`VizardFM FM-1`** (USB-MIDI + UAC1 Audio) and a **USB CDC-NCM Ethernet** bridge (`http://192.168.7.1`, always shown in `GLO`) without touching your internet connection.
-* **Power Saving (`GLO`):** Toggle **WIFI RADIO** or **BLE MIDI** off independently (saved in flash; true RF hardware off). **USB ECO** auto-pauses SoftAP after 30 s on USB-C with 0 Wi-Fi clients (re-wakes on unplug), and idle SoftAP beacons (300 ms) + BLE advertising (500 ms) slow automatically.
-
-### 3.5 mm TRS MIDI IN & BLE-MIDI Peripheral (All Modes)
-* Connect any hardware synth/groovebox to the **3.5 mm TRS MIDI IN** jack or pair wirelessly via **BLE-MIDI** (`VizardFM XXXX`): MIDI Clock (`0xF8`) syncs BPM, Note On triggers beat pulses, `CC 1–8` modulate `K1–K8`, `CC 9` picks the palette, and `Program Change` switches scenes.
-* Dual-core **CPU1** pixel rendering and **360 MHz** clock normalization run automatically at startup.
+* **USB Role (`DEVICE` vs `HOST`):**
+  * **`HOST (FM-1 A)`:** Connects another FM-1 or UAC1 synth via a **powered USB hub** (FM-1 USB-C has no 5V VBUS out) for local Q15 FFT visuals, USB-MIDI, and headphone pass-through. Auto-selected when booted unplugged.
+  * **`DEVICE (PC)`:** Exposes `VizardFM FM-1` (USB-MIDI + UAC1 Audio) and a **USB CDC-NCM Ethernet** bridge (`http://192.168.7.1`, shown in `GLO`) without altering your PC's internet route.
+* **Wi-Fi (`OFF` / `SOFTAP` / `STA`):** Works alongside **both** `USB DEVICE` and `USB HOST`. Join **`VizardFM`** (`vizardfm`, `http://192.168.4.1`) or your saved 2.4 GHz router (`STA`, `http://vizardfm.local` / IP in `GLO`). When `USB HOST` + Wi-Fi run together, FM-1 streams live FFT audio to BBS over Wi-Fi so your projector dances to FM-1 (A) with zero audio cables!
+* **Power Saving (`GLO`):** Set **WIFI** or **BLE MIDI** to `OFF` independently (true RF hardware off, saved in flash). **USB ECO** auto-pauses SoftAP after 30 s on USB-C Device with 0 Wi-Fi clients; idle beacons (300 ms) and BLE adv (500 ms) slow automatically.
+* **TRS MIDI IN & BLE-MIDI:** Connect 3.5 mm TRS MIDI IN or pair BLE-MIDI (`VizardFM XXXX`) for Clock BPM, Note beat pulses, `CC 1–8` (`K1–K8`), `CC 9` palette, and Program Change scenes. Dual-core **CPU1** rendering and **360 MHz** clocks run automatically.
 
 ---
 

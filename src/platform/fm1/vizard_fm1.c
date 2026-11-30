@@ -408,8 +408,9 @@ uint32_t hal_millis(void) { return fm1_ms; }
 void hal_sleep_ms(uint32_t ms) { fm1_delay_ms(ms); }
 
 bool hal_usb_vbus_present(void) {
-    /* On FM-1, usb.config / usb.up reports active USB host session */
-    return usb.config != 0u || usb.up != 0u;
+    /* On FM-1, usb.config == 1 only when an external USB Host (PC/phone) has configured us
+     * (usb.up is always 1 as soon as usb_start() brings up the local SIE, even unplugged). */
+    return usb.config != 0u;
 }
 
 static void vizard_update_battery(uint32_t now_ms) {
@@ -949,7 +950,7 @@ static void vizard_baremetal_main(void) {
             fm1_wdt_feed();
             usb_retry(fm1_ms);
             while (vizard_ota_service()) {}
-            if (usb.config != 0u || usb.up != 0u) break;
+            if (usb.config != 0u) break;
             fm1_delay_ms(5);
         }
     }

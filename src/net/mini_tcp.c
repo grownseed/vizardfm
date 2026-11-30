@@ -957,17 +957,22 @@ void mini_tcp_poll(mini_tcp_server_t *srv, uint32_t now_ms) {
     }
 }
 
-bool mini_tcp_broadcast_ctrl(mini_tcp_server_t *srv, const viz_ctrl_pkt_t *evt, uint32_t now_ms) {
-    if (!srv || !srv->running || !evt) return false;
+bool mini_tcp_broadcast_bin(mini_tcp_server_t *srv, const uint8_t *data, uint16_t len, uint32_t now_ms) {
+    if (!srv || !srv->running || !data || len == 0u || len > 125u) return false;
     bool sent = false;
     for (uint32_t i = 0; i < MINI_TCP_MAX_CONNS; i++) {
         mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == MINI_TCP_ESTABLISHED && c->is_ws) {
-            queue_ws_frame(srv, c, 0x2u, (const uint8_t *)evt, (uint16_t)sizeof(*evt), now_ms);
+            queue_ws_frame(srv, c, 0x2u, data, len, now_ms);
             sent = true;
         }
     }
     return sent;
+}
+
+bool mini_tcp_broadcast_ctrl(mini_tcp_server_t *srv, const viz_ctrl_pkt_t *evt, uint32_t now_ms) {
+    if (!evt) return false;
+    return mini_tcp_broadcast_bin(srv, (const uint8_t *)evt, (uint16_t)sizeof(*evt), now_ms);
 }
 
 uint8_t mini_tcp_ws_client_count(const mini_tcp_server_t *srv) {

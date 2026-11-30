@@ -320,17 +320,27 @@ void hw_ui_process_input(hw_ui_t *ui,
             else if (in->encoder_delta[ENC_KNOB2] != 0) adj = (in->encoder_delta[ENC_KNOB2] > 0) ? 1 : -1;
 
             if (adj != 0) {
-                if (ui->glo_sel == GLO_ITEM_MODE) {
-                    int m = ((int)ui->active_mode + adj + 3) % 3;
-                    ui->active_mode = (fm1_op_mode_t)m;
-                    if (ui->cb.on_mode_change_req) ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
+                if (ui->glo_sel == GLO_ITEM_USB_ROLE) {
+                    if (ui->cb.on_usb_role_req) {
+                        ui->usb_host_mode = !ui->usb_host_mode;
+                        ui->cb.on_usb_role_req(ui->usb_host_mode, ui->cb.ctx);
+                    } else if (ui->cb.on_mode_change_req) {
+                        int m = ((int)ui->active_mode + adj + 3) % 3;
+                        ui->active_mode = (fm1_op_mode_t)m;
+                        ui->cb.on_mode_change_req(ui->active_mode, ui->cb.ctx);
+                    }
                 } else if (ui->glo_sel == GLO_ITEM_WIFI) {
-                    if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE) {
-                        if (ui->wifi_auto_paused && gcfg->wifi_enabled) {
-                            ui->wifi_auto_paused = false; /* Wake paused SoftAP */
-                        } else {
-                            gcfg->wifi_enabled = gcfg->wifi_enabled ? 0u : 1u;
-                        }
+                    if (ui->wifi_auto_paused && ui->wifi_mode != 0u) {
+                        ui->wifi_auto_paused = false; /* Wake paused SoftAP */
+                        if (ui->cb.on_wifi_mode_req) ui->cb.on_wifi_mode_req(ui->wifi_mode, ui->cb.ctx);
+                        else if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
+                    } else if (ui->cb.on_wifi_mode_req) {
+                        uint8_t next_w = (uint8_t)(((int)ui->wifi_mode + adj + 3) % 3);
+                        ui->wifi_mode = next_w;
+                        gcfg->wifi_enabled = (next_w != 0u) ? 1u : 0u;
+                        ui->cb.on_wifi_mode_req(next_w, ui->cb.ctx);
+                    } else {
+                        gcfg->wifi_enabled = gcfg->wifi_enabled ? 0u : 1u;
                         if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
                     }
                 } else if (ui->glo_sel == GLO_ITEM_BLE) {
@@ -341,9 +351,9 @@ void hw_ui_process_input(hw_ui_t *ui,
                     if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
                 } else if (ui->glo_sel == GLO_ITEM_QR) {
                     ui->glo_qr_view = true;
-                    if (ui->active_mode == FM1_MODE_WIFI_SOFTAP && gcfg->wifi_enabled && !ui->wifi_auto_paused) {
+                    if (ui->wifi_mode == 1u && !ui->wifi_auto_paused) {
                         ui->glo_qr_kind = 2u; /* Join SoftAP */
-                    } else if (ui->active_mode == FM1_MODE_WIFI_STA && gcfg->wifi_enabled) {
+                    } else if (ui->wifi_mode == 2u) {
                         ui->glo_qr_kind = 1u; /* Wi-Fi URL */
                     } else {
                         ui->glo_qr_kind = 0u; /* USB-C 192.168.7.1 */
@@ -762,14 +772,14 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
             snprintf(sub, sizeof(sub), "http://192.168.7.1");
             snprintf(payload, sizeof(payload), "http://192.168.7.1");
             snprintf(note, sizeof(note),
-                     (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE)
-                         ? "SWITCH TO MODE 2/3 FOR USB"
+                     ui->usb_host_mode
+                         ? "SET USB ROLE: DEVICE FOR USB"
                          : "PLUG USB-C -> OPEN IN BROWSER");
         } else if (ui->glo_qr_kind == 1u) {
             title = "QR 2/3: WIFI WEB APP";
-            if (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE || !gcfg->wifi_enabled || ui->wifi_auto_paused) {
+            if (ui->wifi_mode == 0u || ui->wifi_auto_paused) {
                 snprintf(sub, sizeof(sub), "WIFI CURRENTLY OFF/PAUSED");
-                snprintf(note, sizeof(note), "ENABLE WIFI OR USE USB-C QR");
+                snprintf(note, sizeof(note), "SET WIFI: SOFTAP/STA OR USB QR");
                 can_draw = false;
             } else {
                 snprintf(sub, sizeof(sub), "%s", ui->status_url);
@@ -806,11 +816,11 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     gfx_fill_rect(fb, 7, 25, 226, 48, card);
     gfx_draw_rect(fb, 7, 25, 226, 48, rgb565(32, 68, 66));
 
-    /* Line 1: USB endpoint (always displays reachable USB-C IP 192.168.7.1 in Device modes) */
-    if (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) {
+    /* Line 1: USB endpoint (independent of Wi-Fi: HOST FM-1 A or DEVICE 192.168.7.1) */
+    if (ui->usb_host_mode) {
         bool host_up = hal_usb_host_is_attached();
         gfx_draw_text(fb, 12, 30, host_up ? "USB:  FM-1 A LINKED" : "USB:  HOST (FM-1 A)", host_up ? acc : fg, 1);
-        gfx_draw_text(fb, 192, 30, host_up ? "[ON]" : "[--]", host_up ? acc : dim, 1);
+        gfx_draw_text(fb, 194, 30, host_up ? "[ON]" : "[--]", host_up ? acc : dim, 1);
     } else {
         bool ncm_up = hal_usb_ncm_is_ready();
         bool usb_up = hal_usb_device_is_connected();
@@ -819,10 +829,8 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
                       ncm_up ? acc : (usb_up ? cyan : dim), 1);
     }
 
-    /* Line 2: Wi-Fi endpoint / radio state */
-    if (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) {
-        gfx_draw_text(fb, 12, 44, "WIFI: OFF (HOST MODE)", dim, 1);
-    } else if (!gcfg->wifi_enabled) {
+    /* Line 2: Wi-Fi endpoint / radio state (available in BOTH USB Device and USB Host!) */
+    if (ui->wifi_mode == 0u) {
         gfx_draw_text(fb, 12, 44, "WIFI: OFF (RF SAVING)", dim, 1);
     } else if (ui->wifi_auto_paused) {
         gfx_draw_text(fb, 12, 44, "WIFI: PAUSED (USB ECO)", amber, 1);
@@ -845,24 +853,21 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         gfx_draw_text(fb, 188, 58, ble_conn ? "[CONN]" : "[MIDI]", ble_conn ? acc : dim, 1);
     }
 
-    /* ---- 5 Navigable Settings Rows ---- */
-    const char *mode_val =
-        (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) ? "1:USB HOST" :
-        (ui->active_mode == FM1_MODE_WIFI_STA)            ? "2:WIFI STA" :
-                                                            "3:SOFTAP";
+    /* ---- 5 Navigable Settings Rows (USB Role & Wi-Fi decoupled!) ---- */
+    const char *usb_val = ui->usb_host_mode ? "HOST (FM-1 A)" : "DEVICE (PC)";
     const char *wifi_val =
-        (ui->active_mode == FM1_MODE_USB_HOST_STANDALONE) ? "N/A (HOST)" :
-        (!gcfg->wifi_enabled)                             ? "OFF" :
-        (ui->wifi_auto_paused)                            ? "PAUSED->WAKE" :
-                                                            "ON";
+        (ui->wifi_mode == 0u)  ? "OFF" :
+        (ui->wifi_auto_paused) ? "PAUSED->WAKE" :
+        (ui->wifi_mode == 2u)  ? "STA (LAN)" :
+                                 "SOFTAP";
     const char *ble_val =
         (!gcfg->ble_enabled)     ? "OFF" :
         hal_ble_is_connected()   ? "ON (LINKED)" :
                                    "ON";
     const char *eco_val = gcfg->wifi_usb_auto_off ? "AUTO-OFF 30S" : "KEEP WIFI ON";
 
-    const char *labels[GLO_MENU_COUNT] = { "MODE", "WIFI RADIO", "BLE MIDI", "USB ECO", "QR CODES" };
-    const char *vals[GLO_MENU_COUNT]   = { mode_val, wifi_val, ble_val, eco_val, "USB / WIFI >" };
+    const char *labels[GLO_MENU_COUNT] = { "USB ROLE", "WIFI", "BLE MIDI", "USB ECO", "QR CODES" };
+    const char *vals[GLO_MENU_COUNT]   = { usb_val, wifi_val, ble_val, eco_val, "USB / WIFI >" };
 
     for (uint8_t i = 0; i < GLO_MENU_COUNT; i++) {
         int ry = 77 + (int)i * 20;
@@ -874,27 +879,37 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         }
         gfx_draw_text(fb, 22, ry + 5, labels[i], is_sel ? fg : dim, 1);
         uint16_t vc = is_sel ? amber : fg;
-        if (!is_sel && ((i == GLO_ITEM_WIFI && (!gcfg->wifi_enabled || ui->active_mode == FM1_MODE_USB_HOST_STANDALONE)) ||
+        if (!is_sel && ((i == GLO_ITEM_WIFI && ui->wifi_mode == 0u) ||
                         (i == GLO_ITEM_BLE && !gcfg->ble_enabled))) {
             vc = dim;
         }
-        gfx_draw_text(fb, 114, ry + 5, vals[i], vc, 1);
+        gfx_draw_text(fb, 108, ry + 5, vals[i], vc, 1);
     }
 
-    /* ---- Live Diagnostic Footer ---- */
-    char footer[64];
-    if (ui->active_mode != FM1_MODE_USB_HOST_STANDALONE) {
-        hal_wifi_get_diag(footer, sizeof(footer));
+    /* ---- Live Diagnostic Footer (shows both USB Host & Wi-Fi when both are active!) ---- */
+    if (ui->usb_host_mode && ui->wifi_mode != 0u) {
+        char udiag[64] = {0}, wdiag[64] = {0};
+        hal_usb_host_get_diag(udiag, sizeof(udiag));
+        hal_wifi_get_diag(wdiag, sizeof(wdiag));
+        char *unl = strchr(udiag, '\n'); if (unl) *unl = '\0';
+        char *wnl = strchr(wdiag, '\n'); if (wnl) *wnl = '\0';
+        gfx_draw_text(fb, 10, 183, udiag, fg, 1);
+        gfx_draw_text(fb, 10, 195, wdiag, dim, 1);
     } else {
-        hal_usb_host_get_diag(footer, sizeof(footer));
-    }
-    char *nl = strchr(footer, '\n');
-    if (nl) {
-        *nl = '\0';
-        gfx_draw_text(fb, 10, 183, footer, fg, 1);
-        gfx_draw_text(fb, 10, 195, nl + 1, dim, 1);
-    } else {
-        gfx_draw_text(fb, 10, 189, footer, dim, 1);
+        char footer[64];
+        if (!ui->usb_host_mode) {
+            hal_wifi_get_diag(footer, sizeof(footer));
+        } else {
+            hal_usb_host_get_diag(footer, sizeof(footer));
+        }
+        char *nl = strchr(footer, '\n');
+        if (nl) {
+            *nl = '\0';
+            gfx_draw_text(fb, 10, 183, footer, fg, 1);
+            gfx_draw_text(fb, 10, 195, nl + 1, dim, 1);
+        } else {
+            gfx_draw_text(fb, 10, 189, footer, dim, 1);
+        }
     }
 
     /* ---- Bottom Control Hint Bar ---- */

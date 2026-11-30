@@ -86,6 +86,8 @@ extern bool fm1_wifi_net_start(uint16_t port, bool captive_portal, const net_ser
 extern void fm1_wifi_net_stop(void);
 extern void fm1_wifi_net_poll(void);
 extern bool fm1_wifi_net_broadcast_ctrl(const viz_ctrl_pkt_t *evt);
+extern bool fm1_wifi_net_broadcast_telemetry(const viz_telemetry_pkt_t *pkt);
+extern uint8_t fm1_wifi_net_ws_client_count(void);
 
 bool net_server_start(net_server_t *srv, uint16_t port, bool captive_portal, const net_server_cb_t *cb) {
     if (!srv) return false;
@@ -108,6 +110,14 @@ void net_server_poll(net_server_t *srv, uint32_t timeout_ms) {
 bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
     if (!srv || !srv->running) return false;
     return fm1_wifi_net_broadcast_ctrl(evt);
+}
+bool net_server_broadcast_telemetry(net_server_t *srv, const viz_telemetry_pkt_t *pkt) {
+    if (!srv || !srv->running) return false;
+    return fm1_wifi_net_broadcast_telemetry(pkt);
+}
+uint8_t net_server_ws_client_count(const net_server_t *srv) {
+    if (!srv || !srv->running) return 0u;
+    return fm1_wifi_net_ws_client_count();
 }
 #else
 
@@ -670,12 +680,12 @@ void net_server_poll(net_server_t *srv, uint32_t timeout_ms) {
     }
 }
 
-bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
-    if (!srv || !srv->running || !evt) return false;
-    uint8_t frame[2 + sizeof(viz_ctrl_pkt_t)];
+static bool net_server_broadcast_bin(net_server_t *srv, const uint8_t *data, size_t len) {
+    if (!srv || !srv->running || !data || len == 0u || len > 125u) return false;
+    uint8_t frame[2 + 125];
     frame[0] = 0x82u; /* FIN + Binary opcode */
-    frame[1] = (uint8_t)sizeof(viz_ctrl_pkt_t);
-    memcpy(frame + 2, evt, sizeof(viz_ctrl_pkt_t));
+    frame[1] = (uint8_t)len;
+    memcpy(frame + 2, data, len);
 
     bool sent_any = false;
     for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
@@ -684,7 +694,7 @@ bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
             && !srv->clients[i].is_sim_ws
 #endif
         ) {
-            if (send_all(srv->clients[i].fd, frame, sizeof(frame))) {
+            if (send_all(srv->clients[i].fd, frame, 2u + len)) {
                 srv->ws_tx_frames++;
                 sent_any = true;
             } else {
@@ -693,5 +703,30 @@ bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
         }
     }
     return sent_any;
+}
+
+bool net_server_broadcast_ctrl(net_server_t *srv, const viz_ctrl_pkt_t *evt) {
+    if (!evt) return false;
+    return net_server_broadcast_bin(srv, (const uint8_t *)evt, sizeof(*evt));
+}
+
+bool net_server_broadcast_telemetry(net_server_t *srv, const viz_telemetry_pkt_t *pkt) {
+    if (!pkt) return false;
+    return net_server_broadcast_bin(srv, (const uint8_t *)pkt, sizeof(*pkt));
+}
+
+uint8_t net_server_ws_client_count(const net_server_t *srv) {
+    if (!srv || !srv->running) return 0u;
+    uint8_t n = 0u;
+    for (size_t i = 0; i < NET_MAX_WS_CLIENTS; i++) {
+        if (srv->clients[i].fd >= 0 && srv->clients[i].is_ws
+#ifdef FM1_TARGET_HOST
+            && !srv->clients[i].is_sim_ws
+#endif
+        ) {
+            n++;
+        }
+    }
+    return n;
 }
 #endif /* FM1_TARGET_FM1_BAREMETAL */

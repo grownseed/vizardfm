@@ -54,7 +54,9 @@ void usb_ncm_net_init(usb_ncm_net_t *ncm,
 void usb_ncm_net_stop(usb_ncm_net_t *ncm);
 void usb_ncm_net_rx_eth(usb_ncm_net_t *ncm, const uint8_t *eth, uint32_t len, uint32_t now_ms);
 void usb_ncm_net_poll(usb_ncm_net_t *ncm, uint32_t now_ms);
+bool usb_ncm_net_broadcast_bin(usb_ncm_net_t *ncm, const uint8_t *data, uint16_t len, uint32_t now_ms);
 bool usb_ncm_net_broadcast_ctrl(usb_ncm_net_t *ncm, const viz_ctrl_pkt_t *evt, uint32_t now_ms);
+uint8_t usb_ncm_net_ws_client_count(const usb_ncm_net_t *ncm);
 bool usb_ncm_net_is_streaming(const usb_ncm_net_t *ncm);
 
 #ifdef __cplusplus

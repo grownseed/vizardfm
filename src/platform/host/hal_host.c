@@ -201,8 +201,7 @@ bool hal_usb_device_is_connected(void) {
 
 bool hal_usb_host_start(hal_usb_audio_rx_cb_t audio_cb, hal_usb_midi_rx_cb_t midi_cb, void *ctx) {
     ensure_init();
-    /* Enforce SRAM constraint: USB Host and Wi-Fi MUST be mutually exclusive */
-    if (g_host.wifi_state != HAL_WIFI_OFF) return false;
+    /* USB0 port is either Device or Host (Wi-Fi is decoupled and allowed concurrently) */
     if (g_host.usb_device_active) return false;
     g_host.usb_host_active = true;
     g_host.usb_host_audio_cb = audio_cb;
@@ -262,8 +261,6 @@ bool hal_wifi_start_sta(const char *ssid, const char *password, uint32_t timeout
     ensure_init();
     (void)password;
     (void)timeout_ms;
-    /* Enforce SRAM constraint: Wi-Fi cannot start while USB Host is active */
-    if (g_host.usb_host_active) return false;
     /* Sequential STA/AP: caller must power down previous Wi-Fi mode first */
     if (g_host.wifi_state == HAL_WIFI_SOFTAP_ACTIVE) return false;
     g_host.wifi_sta_calls++;
@@ -280,7 +277,6 @@ bool hal_wifi_start_sta(const char *ssid, const char *password, uint32_t timeout
 
 bool hal_wifi_start_softap(const char *ssid, const char *ip_addr) {
     ensure_init();
-    if (g_host.usb_host_active) return false;
     if (g_host.wifi_state == HAL_WIFI_STA_CONNECTED) return false;
     g_host.wifi_ap_calls++;
     g_host.wifi_state = HAL_WIFI_SOFTAP_ACTIVE;

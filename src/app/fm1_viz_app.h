@@ -50,16 +50,25 @@ typedef struct {
     uint16_t            splash_prev_buttons;
     uint32_t            splash_prev_keys;
 
-    /* Wireless power management (true Wi-Fi RF off, USB Eco auto-pause, adaptive adv/beacons) */
+    /* Wireless power management & decoupled USB role / Wi-Fi state */
+    bool                usb_host_mode;      /* false = USB Device (PC/BBS), true = USB Host (FM-1 A) */
+    uint8_t             wifi_mode;          /* 0 = OFF, 1 = SOFTAP, 2 = STA */
     uint32_t            boot_ms;
     bool                wifi_auto_paused;
     uint32_t            usb_active_since_ms;
     bool                prev_wifi_enabled;
     bool                prev_ble_enabled;
     bool                prev_wifi_usb_auto_off;
+
+    /* Upstream FM-1 -> BBS live audio telemetry streaming (~20 Hz when FM-1 has local audio) */
+    uint32_t            last_bbs_audio_ms;
+    uint32_t            last_tx_audio_ms;
+    uint16_t            tx_telem_seq;
 } fm1_viz_app_t;
 
 bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrough);
+bool fm1_viz_app_set_usb_role(fm1_viz_app_t *app, bool host_mode);
+bool fm1_viz_app_set_wifi_mode(fm1_viz_app_t *app, uint8_t target_wifi_mode);
 bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode);
 void fm1_viz_app_on_ext_midi(fm1_viz_app_t *app, const uint8_t *midi_bytes, size_t len, uint32_t now_ms);
 void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms);

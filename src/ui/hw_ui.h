@@ -13,12 +13,13 @@ typedef enum {
 } ui_screen_t;
 
 typedef enum {
-    GLO_ITEM_MODE = 0,     /* Operating mode: USB Host / Wi-Fi STA / SoftAP */
-    GLO_ITEM_WIFI = 1,     /* Wi-Fi radio ON / PAUSED / OFF */
-    GLO_ITEM_BLE = 2,      /* BLE-MIDI radio ON / OFF */
-    GLO_ITEM_USB_ECO = 3,  /* Auto-off SoftAP after 30s on USB-C */
-    GLO_ITEM_QR = 4,       /* Open QR code sub-view (USB / Wi-Fi URL / Join AP) */
-    GLO_MENU_COUNT = 5
+    GLO_ITEM_USB_ROLE = 0, /* USB role: DEVICE (PC/BBS) <-> HOST (FM-1 A) */
+    GLO_ITEM_MODE     = 0, /* Legacy alias for GLO_ITEM_USB_ROLE */
+    GLO_ITEM_WIFI     = 1, /* Wi-Fi mode: OFF / SOFTAP / STA (independent of USB role) */
+    GLO_ITEM_BLE      = 2, /* BLE-MIDI radio ON / OFF */
+    GLO_ITEM_USB_ECO  = 3, /* Auto-off SoftAP after 30s on USB-C Device */
+    GLO_ITEM_QR       = 4, /* Open QR code sub-view (USB / Wi-Fi URL / Join AP) */
+    GLO_MENU_COUNT    = 5
 } ui_glo_item_t;
 
 typedef enum {
@@ -39,6 +40,8 @@ typedef struct {
     void (*on_save_preset)(uint8_t slot, void *ctx);
     bool (*on_load_preset)(uint8_t slot, viz_frame_t *frame, char *name_out, size_t name_cap, void *ctx);
     void (*on_mode_change_req)(fm1_op_mode_t new_mode, void *ctx);
+    void (*on_usb_role_req)(bool host_mode, void *ctx);
+    void (*on_wifi_mode_req)(uint8_t wifi_mode, void *ctx);
     void (*on_global_cfg_changed)(const viz_global_cfg_t *cfg, void *ctx);
     void (*on_draw_qr)(uint16_t *fb, int x, int y, int size, const char *url, void *ctx);
     void *ctx;
@@ -77,6 +80,8 @@ typedef struct {
 
     /* Network / System status displayed on GLO screen */
     fm1_op_mode_t     active_mode;
+    bool              usb_host_mode;    /* false = USB Device (PC/BBS), true = USB Host (FM-1 A) */
+    uint8_t           wifi_mode;        /* 0 = OFF, 1 = SOFTAP, 2 = STA */
     uint8_t           glo_sel;          /* Highlighted GLO settings row (0..GLO_MENU_COUNT-1) */
     bool              glo_qr_view;      /* true = QR code sub-view, false = Settings menu */
     uint8_t           glo_qr_kind;      /* 0 = USB 192.168.7.1, 1 = Wi-Fi URL, 2 = Join SoftAP */

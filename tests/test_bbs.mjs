@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 import {
-  crc16, packTelemetry, parseCtrlPacket, packUserPreset, packPreviewFrame,
+  crc16, packTelemetry, parseCtrlPacket, parseTelemetryPacket, packUserPreset, packPreviewFrame,
   sysexEncode, sysexDecode, PKT_TYPE, CTRL_SUBTYPE, VIZ_FLAG, packRgb565,
 } from '../bbs/src/protocol.js';
 import {
@@ -42,6 +42,12 @@ assert.equal(pkt[1], 0x56);
 assert.equal(pkt[3], PKT_TYPE.TELEMETRY);
 const dv = new DataView(pkt.buffer);
 assert.equal(dv.getUint16(46, true), crc16(pkt, 46));
+const parsedTelem = parseTelemetryPacket(pkt);
+assert.ok(parsedTelem);
+assert.equal(parsedTelem.rms, 185);
+assert.equal(parsedTelem.beatPulse, 220);
+assert.equal(parsedTelem.bpm, 128);
+assert.equal(parsedTelem.bands[3], 36);
 
 // 2. SysEx 7-bit roundtrip
 const sx = sysexEncode(pkt);
