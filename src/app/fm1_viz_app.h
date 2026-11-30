@@ -59,6 +59,7 @@ typedef struct {
     bool                prev_wifi_enabled;
     bool                prev_ble_enabled;
     bool                prev_wifi_usb_auto_off;
+    bool                prev_audio_thru;
 
     /* Upstream FM-1 -> BBS live audio telemetry streaming (~20 Hz when FM-1 has local audio) */
     uint32_t            last_bbs_audio_ms;

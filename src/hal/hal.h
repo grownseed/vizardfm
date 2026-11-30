@@ -100,6 +100,8 @@ void     hal_usb_host_get_diag(char *buf, size_t buf_len);
 bool     hal_audio_dac_init(uint32_t sample_rate);
 void     hal_audio_dac_write(const int16_t *pcm_stereo, size_t num_frames);
 void     hal_audio_dac_deinit(void);
+void     hal_audio_set_thru(bool enable);
+bool     hal_audio_get_thru(void);
 
 /* ================= Wi-Fi (Sequential STA / SoftAP — NEVER concurrent) ================= */
 typedef enum {

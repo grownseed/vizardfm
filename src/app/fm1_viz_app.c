@@ -193,7 +193,7 @@ static void on_status_json(char *buf, size_t cap, void *ctx) {
     snprintf(buf, cap,
              "{\"product\":\"%s\",\"mode\":%d,\"usb_host\":%u,\"wifi_mode\":%u,\"ip\":\"%s\",\"url\":\"%s\","
              "\"saved_ssid\":\"%s\",\"diag\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u,"
-             "\"wifi_on\":%u,\"ble_on\":%u,\"usb_eco\":%u,\"wifi_paused\":%u}",
+             "\"wifi_on\":%u,\"ble_on\":%u,\"usb_eco\":%u,\"wifi_paused\":%u,\"audio_thru\":%u}",
              FM1_VIZ_PRODUCT_STRING, (int)app->mode,
              (unsigned)(app->usb_host_mode ? 1u : 0u), (unsigned)app->wifi_mode,
              app->wifi.ip_str, app->wifi.url_str,
@@ -201,7 +201,8 @@ static void on_status_json(char *buf, size_t cap, void *ctx) {
              (unsigned)(app->wifi_mode != 0u ? 1u : 0u),
              (unsigned)(app->config.globals.ble_enabled != 0u),
              (unsigned)(app->config.globals.wifi_usb_auto_off != 0u),
-             (unsigned)(app->wifi_auto_paused ? 1u : 0u));
+             (unsigned)(app->wifi_auto_paused ? 1u : 0u),
+             (unsigned)(app->config.globals.audio_thru != 0u));
 }
 
 static void on_ui_ctrl_event(const viz_ctrl_pkt_t *evt, void *ctx) {
@@ -262,18 +263,23 @@ static void on_ui_global_cfg(const viz_global_cfg_t *cfg, void *ctx) {
     bool wifi_changed = (app->prev_wifi_enabled != (cfg->wifi_enabled != 0u));
     bool ble_changed  = (app->prev_ble_enabled  != (cfg->ble_enabled != 0u));
     bool eco_changed  = (app->prev_wifi_usb_auto_off != (cfg->wifi_usb_auto_off != 0u));
+    bool thru_changed = (app->prev_audio_thru != (cfg->audio_thru != 0u));
     bool wake_paused  = app->wifi_auto_paused && !app->ui.wifi_auto_paused && (cfg->wifi_enabled != 0u);
 
     app->config.globals = *cfg;
     app->prev_wifi_enabled      = (cfg->wifi_enabled != 0u);
     app->prev_ble_enabled       = (cfg->ble_enabled != 0u);
     app->prev_wifi_usb_auto_off = (cfg->wifi_usb_auto_off != 0u);
+    app->prev_audio_thru        = (cfg->audio_thru != 0u);
     usb_host_fm1_set_smoothing(&app->usb_host, cfg->fft_smoothing);
 
     if (ble_changed) {
         hal_ble_set_enabled(app->prev_ble_enabled);
     }
-    if (wifi_changed || ble_changed || eco_changed) {
+    if (thru_changed) {
+        hal_audio_set_thru(app->prev_audio_thru);
+    }
+    if (wifi_changed || ble_changed || eco_changed || thru_changed) {
         flash_store_save_config(&app->config);
     }
     if (wifi_changed && !app->prev_wifi_enabled) {
@@ -471,6 +477,8 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
     app->prev_wifi_enabled      = (app->config.globals.wifi_enabled != 0u);
     app->prev_ble_enabled       = (app->config.globals.ble_enabled != 0u);
     app->prev_wifi_usb_auto_off = (app->config.globals.wifi_usb_auto_off != 0u);
+    app->prev_audio_thru        = (app->config.globals.audio_thru != 0u);
+    hal_audio_set_thru(app->prev_audio_thru);
     hal_ble_set_enabled(app->prev_ble_enabled);
     hal_ble_set_fast_adv(true);
     hal_wifi_set_fast_beacon(true);

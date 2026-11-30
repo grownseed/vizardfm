@@ -808,7 +808,22 @@ static void test_wireless_power_and_glo_menu(void) {
     flash_store_load_config(&reloaded);
     assert(reloaded.globals.ble_enabled == 0u);
 
-    /* Navigate to QR CODES (row 4) and open QR view */
+    /* Navigate to AUDIO THRU (row 3): muted by default, toggle ON & verify flash persistence */
+    assert(app.config.globals.audio_thru == 0u);
+    assert(hs->audio_thru == false);
+    hs->next_input.buttons_state = 0;
+    hs->next_input.encoder_delta[ENC_PRESETS] = 1;
+    fm1_viz_app_step(&app, 1280);
+    assert(app.ui.glo_sel == GLO_ITEM_AUDIO_THRU);
+    hs->next_input.encoder_delta[ENC_PRESETS] = 0;
+    hs->next_input.buttons_state = (1u << BTN_TEMPO_AUX);
+    fm1_viz_app_step(&app, 1290);
+    assert(app.config.globals.audio_thru == 1u);
+    assert(hs->audio_thru == true);
+    flash_store_load_config(&reloaded);
+    assert(reloaded.globals.audio_thru == 1u);
+
+    /* Navigate to USB ECO (row 4) then QR CODES (row 5) and open QR view */
     hs->next_input.buttons_state = 0;
     hs->next_input.encoder_delta[ENC_PRESETS] = 1;
     fm1_viz_app_step(&app, 1300);

@@ -250,6 +250,16 @@ void hal_audio_dac_deinit(void) {
     g_host.dac_active = false;
 }
 
+void hal_audio_set_thru(bool enable) {
+    ensure_init();
+    g_host.audio_thru = enable;
+}
+
+bool hal_audio_get_thru(void) {
+    ensure_init();
+    return g_host.audio_thru;
+}
+
 bool hal_wifi_power_off(void) {
     ensure_init();
     g_host.wifi_state = HAL_WIFI_OFF;

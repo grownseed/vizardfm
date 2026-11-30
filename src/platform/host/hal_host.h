@@ -47,6 +47,7 @@ typedef struct {
 
     /* Audio DAC pass-through capture */
     bool             dac_active;
+    bool             audio_thru;
     uint32_t         dac_frames_written;
 
     /* Emulated SPI flash partitions (4KB each) */

@@ -138,6 +138,7 @@ static volatile uint32_t g_dac_w, g_dac_r;
 static int16_t  g_fft_pcm_ring[1024u * 2u];
 static volatile uint32_t g_fft_w, g_fft_r;
 static volatile uint8_t  g_in_audio;
+static volatile bool     g_audio_thru = false; /* Muted by default; toggleable in GLO -> AUDIO THRU */
 static bool     g_dac_running = false;
 static bool     g_host_dac_primed = false;
 static uint32_t g_host_dac_pos_q16 = 0u;
@@ -174,7 +175,7 @@ void fm1_alnk0_irq(void) {
         uint32_t half = fm1_audio_free_half();
         int32_t *dst = g_alnk_buf + half * VIZ_AUDIO_HALF_WORDS;
         if (g_usb_dev_on && uac_play_take(dst, HALF_FRAMES)) {
-            /* Servo-locked 44.1 kHz USB Audio OUT -> DAC + lock-free FFT capture ring */
+            /* Servo-locked 44.1 kHz USB Audio OUT -> lock-free FFT capture ring (+ optional DAC) */
             for (uint32_t i = 0; i < HALF_FRAMES; i++) {
                 if ((uint32_t)(g_fft_w - g_fft_r) < 1024u) {
                     uint32_t idx = (g_fft_w & 1023u) * 2u;
@@ -188,54 +189,68 @@ void fm1_alnk0_irq(void) {
                 }
             }
             RING_PUBLISH();
-        } else if (g_usb_host_on) {
-            /* Drift-locked fractional resampler from USB Host UAC1 IN (44.1 / 48 kHz)
-             * to ALNK0 CS4344 I2S DAC (44.1 kHz): primes to 256 frames (~5.8 ms) then
-             * smoothly tracks FIFO fill so headphone pass-through stays click-free. */
-            uint32_t fill = (uint32_t)(g_dac_w - g_dac_r);
-            if (!g_host_dac_primed && fill >= 256u) {
-                g_host_dac_primed  = true;
-                g_host_dac_pos_q16 = 0u;
-                uint32_t idx0 = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
-                g_host_dac_prev_l = g_dac_fifo[idx0];
-                g_host_dac_prev_r = g_dac_fifo[idx0 + 1u];
-                g_dac_r++;
-                fill--;
+            if (!g_audio_thru) {
+                for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i++) dst[i] = 0;
             }
-            if (g_host_dac_primed && fill > 0u) {
-                uint32_t src_rate = vuh.uac_rate ? vuh.uac_rate : 44100u;
-                int32_t base_step = (int32_t)(((src_rate / 100u) << 16) / 441u);
-                int32_t err = (int32_t)fill - 256;
-                int32_t pull = err * 6;
-                if (pull > 1024) pull = 1024;
-                else if (pull < -1024) pull = -1024;
-                uint32_t step_q16 = (uint32_t)(base_step + pull);
-
-                for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
-                    while (g_host_dac_pos_q16 >= 65536u && g_dac_r != g_dac_w) {
-                        uint32_t idx = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
-                        g_host_dac_prev_l = g_dac_fifo[idx];
-                        g_host_dac_prev_r = g_dac_fifo[idx + 1u];
-                        g_dac_r++;
-                        g_host_dac_pos_q16 -= 65536u;
-                    }
-                    if (g_dac_r != g_dac_w) {
-                        uint32_t idx = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
-                        int32_t cur_l = g_dac_fifo[idx];
-                        int32_t cur_r = g_dac_fifo[idx + 1u];
-                        int32_t f8 = (int32_t)(g_host_dac_pos_q16 >> 8);
-                        dst[i]     = (int32_t)g_host_dac_prev_l * (256 - f8) + cur_l * f8;
-                        dst[i + 1] = (int32_t)g_host_dac_prev_r * (256 - f8) + cur_r * f8;
-                        g_host_dac_pos_q16 += step_q16;
-                    } else {
-                        dst[i]     = 0;
-                        dst[i + 1] = 0;
-                        g_host_dac_primed = false;
-                    }
-                }
+        } else if (g_usb_host_on) {
+            if (!g_audio_thru) {
+                /* Muted by default (FM-1 A already plays on its own speaker/headphones):
+                 * discard DAC ring cleanly while g_fft_pcm_ring keeps feeding visuals + BBS. */
+                g_dac_r = g_dac_w;
+                g_host_dac_primed = false;
+                for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i++) dst[i] = 0;
             } else {
-                for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i++) {
-                    dst[i] = 0;
+                /* Drift-locked fractional resampler from USB Host UAC1 IN (44.1 / 48 kHz)
+                 * to ALNK0 CS4344 I2S DAC (44.1 kHz): primes to 512 frames (2x HALF_FRAMES,
+                 * midpoint of the 1024-frame ring) so a 256-frame DMA burst never underruns
+                 * or crackles at either 44.1 kHz or 48 kHz. */
+                uint32_t fill = (uint32_t)(g_dac_w - g_dac_r);
+                if (fill > VIZ_DAC_FIFO_N) {
+                    g_dac_r = g_dac_w - 512u;
+                    fill = 512u;
+                }
+                if (!g_host_dac_primed && fill >= 512u) {
+                    g_host_dac_primed  = true;
+                    g_host_dac_pos_q16 = 0u;
+                    uint32_t idx0 = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+                    g_host_dac_prev_l = g_dac_fifo[idx0];
+                    g_host_dac_prev_r = g_dac_fifo[idx0 + 1u];
+                    g_dac_r++;
+                    fill--;
+                }
+                if (g_host_dac_primed && fill > 0u) {
+                    uint32_t src_rate = vuh.uac_rate ? vuh.uac_rate : 44100u;
+                    int32_t base_step = (int32_t)(((src_rate / 100u) << 16) / 441u);
+                    int32_t err = (int32_t)fill - 512;
+                    int32_t pull = err * 2;
+                    if (pull > 512) pull = 512;
+                    else if (pull < -512) pull = -512;
+                    uint32_t step_q16 = (uint32_t)(base_step + pull);
+
+                    for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i += 2u) {
+                        while (g_host_dac_pos_q16 >= 65536u && g_dac_r != g_dac_w) {
+                            uint32_t idx = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+                            g_host_dac_prev_l = g_dac_fifo[idx];
+                            g_host_dac_prev_r = g_dac_fifo[idx + 1u];
+                            g_dac_r++;
+                            g_host_dac_pos_q16 -= 65536u;
+                        }
+                        if (g_dac_r != g_dac_w) {
+                            uint32_t idx = (g_dac_r & (VIZ_DAC_FIFO_N - 1u)) * 2u;
+                            int32_t cur_l = g_dac_fifo[idx];
+                            int32_t cur_r = g_dac_fifo[idx + 1u];
+                            int32_t f8 = (int32_t)(g_host_dac_pos_q16 >> 8);
+                            dst[i]     = (int32_t)g_host_dac_prev_l * (256 - f8) + cur_l * f8;
+                            dst[i + 1] = (int32_t)g_host_dac_prev_r * (256 - f8) + cur_r * f8;
+                            g_host_dac_pos_q16 += step_q16;
+                        } else {
+                            dst[i]     = 0;
+                            dst[i + 1] = 0;
+                            g_host_dac_primed = false;
+                        }
+                    }
+                } else {
+                    for (uint32_t i = 0; i < VIZ_AUDIO_HALF_WORDS; i++) dst[i] = 0;
                 }
             }
         } else {
@@ -752,6 +767,17 @@ void hal_audio_dac_deinit(void) {
      * click-free across mode switches and emulators (Mutafono/fm1-emu) remain
      * paced to 1.0x real-time via the 48 kHz I2S audio clock. */
     g_dac_r = g_dac_w;
+}
+
+void hal_audio_set_thru(bool enable) {
+    g_audio_thru = enable;
+    if (!enable) {
+        g_host_dac_primed = false;
+    }
+}
+
+bool hal_audio_get_thru(void) {
+    return g_audio_thru;
 }
 
 /* Bare-metal USB CDC-NCM wired Ethernet bridge (http://192.168.7.1 over USB-C) */

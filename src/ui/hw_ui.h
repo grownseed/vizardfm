@@ -13,13 +13,14 @@ typedef enum {
 } ui_screen_t;
 
 typedef enum {
-    GLO_ITEM_USB_ROLE = 0, /* USB role: DEVICE (PC/BBS) <-> HOST (FM-1 A) */
-    GLO_ITEM_MODE     = 0, /* Legacy alias for GLO_ITEM_USB_ROLE */
-    GLO_ITEM_WIFI     = 1, /* Wi-Fi mode: OFF / SOFTAP / STA (independent of USB role) */
-    GLO_ITEM_BLE      = 2, /* BLE-MIDI radio ON / OFF */
-    GLO_ITEM_USB_ECO  = 3, /* Auto-off SoftAP after 30s on USB-C Device */
-    GLO_ITEM_QR       = 4, /* Open QR code sub-view (USB / Wi-Fi URL / Join AP) */
-    GLO_MENU_COUNT    = 5
+    GLO_ITEM_USB_ROLE   = 0, /* USB role: DEVICE (PC/BBS) <-> HOST (FM-1 A) */
+    GLO_ITEM_MODE       = 0, /* Legacy alias for GLO_ITEM_USB_ROLE */
+    GLO_ITEM_WIFI       = 1, /* Wi-Fi mode: OFF / SOFTAP / STA (independent of USB role) */
+    GLO_ITEM_BLE        = 2, /* BLE-MIDI radio ON / OFF */
+    GLO_ITEM_AUDIO_THRU = 3, /* Local speaker/headphone pass-through: OFF (MUTE) / ON (OUT) */
+    GLO_ITEM_USB_ECO    = 4, /* Auto-off SoftAP after 30s on USB-C Device */
+    GLO_ITEM_QR         = 5, /* Open QR code sub-view (USB / Wi-Fi URL / Join AP) */
+    GLO_MENU_COUNT      = 6
 } ui_glo_item_t;
 
 typedef enum {

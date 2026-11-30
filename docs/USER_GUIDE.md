@@ -11,7 +11,7 @@ Welcome to **VizardFM** — a tactile visual synthesizer firmware for the **M-VA
 Press **`GLO`** anytime to open Settings (`PRESETS`/`K1` navigates, `SEL`/`OCT−`/`OCT+` changes). **USB Role** and **Wi-Fi** are independent:
 
 * **USB Role (`DEVICE` vs `HOST`):**
-  * **`HOST (FM-1 A)`:** Connects another FM-1 or UAC1 synth via a **powered USB hub** (FM-1 USB-C has no 5V VBUS out) for local Q15 FFT visuals, USB-MIDI, and headphone pass-through. Auto-selected when booted unplugged.
+  * **`HOST (FM-1 A)`:** Connects another FM-1 or UAC1 synth via a **powered USB hub** (FM-1 USB-C has no 5V VBUS out) for local Q15 FFT visuals and USB-MIDI (speaker/headphone **AUDIO THRU** is muted by default; enable in `GLO` if needed). Auto-selected when booted unplugged.
   * **`DEVICE (PC)`:** Exposes `VizardFM FM-1` (USB-MIDI + UAC1 Audio) and a **USB CDC-NCM Ethernet** bridge (`http://192.168.7.1`, shown in `GLO`) without altering your PC's internet route.
 * **Wi-Fi (`OFF` / `SOFTAP` / `STA`):** Works alongside **both** `USB DEVICE` and `USB HOST`. Join **`VizardFM`** (`vizardfm`, `http://192.168.4.1`) or your saved 2.4 GHz router (`STA`, `http://vizardfm.local` / IP in `GLO`). When `USB HOST` + Wi-Fi run together, FM-1 streams live FFT audio to BBS over Wi-Fi so your projector dances to FM-1 (A) with zero audio cables!
 * **Power Saving (`GLO`):** Set **WIFI** or **BLE MIDI** to `OFF` independently (true RF hardware off, saved in flash). **USB ECO** auto-pauses SoftAP after 30 s on USB-C Device with 0 Wi-Fi clients; idle beacons (300 ms) and BLE adv (500 ms) slow automatically.

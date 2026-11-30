@@ -256,6 +256,8 @@ void hal_audio_dac_write(const int16_t *pcm_stereo, size_t num_frames) {
 }
 
 void hal_audio_dac_deinit(void) {}
+void hal_audio_set_thru(bool enable) { (void)enable; }
+bool hal_audio_get_thru(void) { return false; }
 
 /* ---------- Wi-Fi Sequential STA / SoftAP ---------- */
 bool hal_wifi_power_off(void) {

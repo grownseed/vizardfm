@@ -346,6 +346,9 @@ void hw_ui_process_input(hw_ui_t *ui,
                 } else if (ui->glo_sel == GLO_ITEM_BLE) {
                     gcfg->ble_enabled = gcfg->ble_enabled ? 0u : 1u;
                     if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
+                } else if (ui->glo_sel == GLO_ITEM_AUDIO_THRU) {
+                    gcfg->audio_thru = gcfg->audio_thru ? 0u : 1u;
+                    if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
                 } else if (ui->glo_sel == GLO_ITEM_USB_ECO) {
                     gcfg->wifi_usb_auto_off = gcfg->wifi_usb_auto_off ? 0u : 1u;
                     if (ui->cb.on_global_cfg_changed) ui->cb.on_global_cfg_changed(gcfg, ui->cb.ctx);
@@ -853,7 +856,7 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         gfx_draw_text(fb, 188, 58, ble_conn ? "[CONN]" : "[MIDI]", ble_conn ? acc : dim, 1);
     }
 
-    /* ---- 5 Navigable Settings Rows (USB Role & Wi-Fi decoupled!) ---- */
+    /* ---- 6 Navigable Settings Rows (17 px pitch: y = 76..177) ---- */
     const char *usb_val = ui->usb_host_mode ? "HOST (FM-1 A)" : "DEVICE (PC)";
     const char *wifi_val =
         (ui->wifi_mode == 0u)  ? "OFF" :
@@ -864,26 +867,28 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
         (!gcfg->ble_enabled)     ? "OFF" :
         hal_ble_is_connected()   ? "ON (LINKED)" :
                                    "ON";
-    const char *eco_val = gcfg->wifi_usb_auto_off ? "AUTO-OFF 30S" : "KEEP WIFI ON";
+    const char *thru_val = gcfg->audio_thru ? "ON (OUT)" : "OFF (MUTE)";
+    const char *eco_val  = gcfg->wifi_usb_auto_off ? "AUTO-OFF 30S" : "KEEP WIFI ON";
 
-    const char *labels[GLO_MENU_COUNT] = { "USB ROLE", "WIFI", "BLE MIDI", "USB ECO", "QR CODES" };
-    const char *vals[GLO_MENU_COUNT]   = { usb_val, wifi_val, ble_val, eco_val, "USB / WIFI >" };
+    const char *labels[GLO_MENU_COUNT] = { "USB ROLE", "WIFI", "BLE MIDI", "AUDIO THRU", "USB ECO", "QR CODES" };
+    const char *vals[GLO_MENU_COUNT]   = { usb_val, wifi_val, ble_val, thru_val, eco_val, "USB / WIFI >" };
 
     for (uint8_t i = 0; i < GLO_MENU_COUNT; i++) {
-        int ry = 77 + (int)i * 20;
+        int ry = 76 + (int)i * 17;
         bool is_sel = (i == ui->glo_sel);
         if (is_sel) {
-            gfx_fill_rect(fb, 7, ry, 226, 18, selbg);
-            gfx_fill_rect(fb, 7, ry, 3, 18, acc);
-            gfx_draw_text(fb, 13, ry + 5, ">", amber, 1);
+            gfx_fill_rect(fb, 7, ry, 226, 16, selbg);
+            gfx_fill_rect(fb, 7, ry, 3, 16, acc);
+            gfx_draw_text(fb, 13, ry + 4, ">", amber, 1);
         }
-        gfx_draw_text(fb, 22, ry + 5, labels[i], is_sel ? fg : dim, 1);
+        gfx_draw_text(fb, 22, ry + 4, labels[i], is_sel ? fg : dim, 1);
         uint16_t vc = is_sel ? amber : fg;
         if (!is_sel && ((i == GLO_ITEM_WIFI && ui->wifi_mode == 0u) ||
-                        (i == GLO_ITEM_BLE && !gcfg->ble_enabled))) {
+                        (i == GLO_ITEM_BLE && !gcfg->ble_enabled) ||
+                        (i == GLO_ITEM_AUDIO_THRU && !gcfg->audio_thru))) {
             vc = dim;
         }
-        gfx_draw_text(fb, 108, ry + 5, vals[i], vc, 1);
+        gfx_draw_text(fb, 108, ry + 4, vals[i], vc, 1);
     }
 
     /* ---- Live Diagnostic Footer (shows both USB Host & Wi-Fi when both are active!) ---- */
