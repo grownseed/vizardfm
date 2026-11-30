@@ -508,13 +508,13 @@ static void handle_http_request(net_server_t *srv, net_client_t *c) {
 
     /* GET /api/status */
     if (strncmp(req, "GET /api/status", 15) == 0) {
-        char body[256];
+        char body[384];
         if (srv->cb.on_get_status_json) {
             srv->cb.on_get_status_json(body, sizeof(body), srv->cb.ctx);
         } else {
             snprintf(body, sizeof(body), "{\"product\":\"%s\",\"ok\":true}", FM1_VIZ_PRODUCT_STRING);
         }
-        char resp[512];
+        char resp[640];
         int rlen = snprintf(resp, sizeof(resp),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(body), body);

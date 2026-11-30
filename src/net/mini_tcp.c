@@ -407,7 +407,7 @@ static void handle_http_request(mini_tcp_server_t *srv, mini_tcp_conn_t *c, uint
 
     /* 3. GET /api/status */
     if (strcmp(path, "/api/status") == 0) {
-        static char s_status_json[256];
+        static char s_status_json[384];
         s_status_json[0] = '\0';
         if (srv->cb.on_get_status_json) {
             srv->cb.on_get_status_json(s_status_json, sizeof(s_status_json), srv->cb.ctx);
