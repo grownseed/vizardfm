@@ -381,35 +381,36 @@ static void test_page_squares_isolated_from_fx(void) {
 
     uint16_t expect_on  = rgb565(225, 245, 240);
     uint16_t expect_off = rgb565(46, 62, 66);
-    /* Page 1 square (222..225, 6..9) and Page 2 square (230..233, 6..9) must remain untouched by Invert/Spin */
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 223] == expect_on);
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 231] == expect_off);
-    /* No 3rd or 4th page square at old x=206 / x=214 */
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 207] != expect_on);
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 215] != expect_on);
+    /* 2x Page 1 square (206..213, 7..14) and Page 2 square (222..229, 7..14) must remain untouched by Invert/Spin */
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 209] == expect_on);
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 225] == expect_off);
     /* Underlying visual framebuffer must NEVER contain overlay squares */
-    assert(viz_renderer_fb(&app.renderer)[7 * VIZ_DISP_WIDTH + 223] != expect_on);
+    assert(viz_renderer_fb(&app.renderer)[10 * VIZ_DISP_WIDTH + 209] != expect_on);
 
     /* Switching to Page 2 swaps the lit square */
     app.ui.knob_page = 1u;
     fm1_viz_app_step(&app, 5100u);
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 223] == expect_off);
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 231] == expect_on);
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 209] == expect_off);
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 225] == expect_on);
 
-    /* Top-bar colored status icons: USB Device (cyan @ 183,4), SoftAP Wi-Fi (amber @ 195,7), BLE (blue @ 206,4) */
-    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 183] == rgb565(64, 225, 255));
-    assert(hs->framebuffer[7 * VIZ_DISP_WIDTH + 195] == rgb565(255, 184, 77));
-    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 206] == rgb565(82, 150, 255));
+    /* 2x Top-bar colored status icons + battery indicator:
+     * USB Device (cyan @ 118,4), SoftAP Wi-Fi (amber @ 138,10), BLE (blue @ 157,4), Battery 87% (green @ 175,10) */
+    assert(hs->framebuffer[4  * VIZ_DISP_WIDTH + 118] == rgb565(64, 225, 255));
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 138] == rgb565(255, 184, 77));
+    assert(hs->framebuffer[4  * VIZ_DISP_WIDTH + 157] == rgb565(82, 150, 255));
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 175] == rgb565(64, 245, 140));
 
-    /* Switch to USB Host + STA Error + BLE Connected -> icons update color & shape distinctly */
+    /* Switch to USB Host + STA Error + BLE Connected + low battery (15%) -> icons & battery update distinctly */
     hs->sta_should_succeed = false;
     hs->ble_connected = true;
+    hs->battery_pct = 15u;
     assert(fm1_viz_app_set_usb_role(&app, true));
     assert(fm1_viz_app_set_wifi_mode(&app, 2u));
     fm1_viz_app_step(&app, 5132u);
-    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 183] == rgb565(64, 245, 140)); /* USB Host green */
-    assert(hs->framebuffer[9 * VIZ_DISP_WIDTH + 195] == rgb565(255, 72, 72));  /* STA Error red dot */
-    assert(hs->framebuffer[4 * VIZ_DISP_WIDTH + 206] == rgb565(64, 225, 255)); /* BLE Connected cyan */
+    assert(hs->framebuffer[4  * VIZ_DISP_WIDTH + 118] == rgb565(64, 245, 140)); /* USB Host green */
+    assert(hs->framebuffer[14 * VIZ_DISP_WIDTH + 138] == rgb565(255, 72, 72));  /* STA Error red dot */
+    assert(hs->framebuffer[4  * VIZ_DISP_WIDTH + 157] == rgb565(64, 225, 255)); /* BLE Connected cyan */
+    assert(hs->framebuffer[10 * VIZ_DISP_WIDTH + 175] == rgb565(255, 72, 72));  /* Low battery red */
 
     fm1_viz_app_shutdown(&app);
 }

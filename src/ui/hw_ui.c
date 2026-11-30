@@ -953,22 +953,23 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     gfx_draw_text(fb, 14, 221, "PRE/K1:NAV SEL/OCT:SET GLO:EX", acc, 1);
 }
 
-static void draw_icon_bits(uint16_t *fb, int ox, int oy, const uint8_t *rows, int w, int h, uint16_t col) {
+static void draw_icon_bits_2x(uint16_t *fb, int ox, int oy, const uint8_t *rows, int w, int h, uint16_t col) {
     for (int r = 0; r < h; r++) {
         uint8_t bits = rows[r];
         for (int c = 0; c < w; c++) {
             if (bits & (1u << (w - 1 - c))) {
-                gfx_put_pixel(fb, ox + c, oy + r, col);
+                gfx_fill_rect(fb, ox + c * 2, oy + r * 2, 2, 2, col);
             }
         }
     }
 }
 
 static void render_canvas_status_bar(const hw_ui_t *ui, uint16_t *fb, const viz_global_cfg_t *gcfg, uint32_t now_ms) {
-    /* Translucent dark glass pill behind top-right icons + page dots (x=176..236, y=2..12) */
-    for (int y = 2; y <= 12; y++) {
-        int x0 = (y == 2 || y == 12) ? 177 : 176;
-        int x1 = (y == 2 || y == 12) ? 235 : 236;
+    /* 2x translucent dark glass pill behind top-right icons, battery & page dots (x=106..236, y=1..20) */
+    for (int y = 1; y <= 20; y++) {
+        int inset = (y == 1 || y == 20) ? 2 : (y == 2 || y == 19) ? 1 : 0;
+        int x0 = 106 + inset;
+        int x1 = 236 - inset;
         uint16_t *row = fb + y * VIZ_DISP_WIDTH;
         for (int x = x0; x <= x1; x++) {
             row[x] = (uint16_t)((row[x] >> 2) & 0x39E7u);
@@ -982,25 +983,25 @@ static void render_canvas_status_bar(const hw_ui_t *ui, uint16_t *fb, const viz_
     uint16_t col_amber = rgb565(255, 184, 77);
     uint16_t col_red   = rgb565(255, 72, 72);
 
-    /* 1. USB icon (x=180..186, y=4..10): Host (up-arrow plug) vs Device (trident) */
+    /* 1. USB icon (2x: x=112..125, y=4..17): Host (up-arrow plug) vs Device (trident) */
     if (ui->usb_host_mode) {
         static const uint8_t k_usb_host[7] = { 0x08u, 0x1Cu, 0x2Au, 0x08u, 0x1Cu, 0x1Cu, 0x08u };
         uint16_t uc = hal_usb_host_is_attached() ? col_green : col_amber;
-        draw_icon_bits(fb, 180, 4, k_usb_host, 7, 7, uc);
+        draw_icon_bits_2x(fb, 112, 4, k_usb_host, 7, 7, uc);
     } else {
         static const uint8_t k_usb_dev[7] = { 0x08u, 0x1Cu, 0x08u, 0x2Au, 0x2Au, 0x1Cu, 0x08u };
         uint16_t uc = hal_usb_ncm_is_ready()        ? col_cyan :
                       hal_usb_device_is_connected() ? col_blue : col_off;
-        draw_icon_bits(fb, 180, 4, k_usb_dev, 7, 7, uc);
+        draw_icon_bits_2x(fb, 112, 4, k_usb_dev, 7, 7, uc);
     }
 
-    /* 2. Wi-Fi icon (x=192..198, y=4..10): SoftAP broadcast hub vs STA fan (ok/joining/err/off) */
+    /* 2. Wi-Fi icon (2x: x=132..145, y=6..15): SoftAP broadcast hub vs STA fan (ok/joining/err/off) */
     if (ui->wifi_mode == 1u) {
         static const uint8_t k_softap[5] = { 0x22u, 0x49u, 0x5Du, 0x49u, 0x22u };
         uint16_t wc = ui->wifi_auto_paused ? rgb565(132, 94, 44) : col_amber;
-        draw_icon_bits(fb, 192, 5, k_softap, 7, 5, wc);
+        draw_icon_bits_2x(fb, 132, 6, k_softap, 7, 5, wc);
         if (!ui->wifi_auto_paused && hal_wifi_client_count() > 0u) {
-            gfx_put_pixel(fb, 195, 7, rgb565(255, 240, 180));
+            gfx_fill_rect(fb, 138, 10, 2, 2, rgb565(255, 240, 180));
         }
     } else {
         static const uint8_t k_wifi_outer[2] = { 0x3Eu, 0x41u };
@@ -1008,49 +1009,71 @@ static void render_canvas_status_bar(const hw_ui_t *ui, uint16_t *fb, const viz_
         static const uint8_t k_wifi_dot[1]   = { 0x08u };
         hal_wifi_state_t wst = hal_wifi_get_state();
         if (ui->wifi_mode == 0u) {
-            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, col_off);
-            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, col_off);
-            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_off);
+            draw_icon_bits_2x(fb, 132, 6,  k_wifi_outer, 7, 2, col_off);
+            draw_icon_bits_2x(fb, 132, 10, k_wifi_mid,   7, 1, col_off);
+            draw_icon_bits_2x(fb, 132, 14, k_wifi_dot,   7, 1, col_off);
         } else if (wst == HAL_WIFI_STA_CONNECTED) {
-            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, col_green);
-            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, col_green);
-            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_green);
+            draw_icon_bits_2x(fb, 132, 6,  k_wifi_outer, 7, 2, col_green);
+            draw_icon_bits_2x(fb, 132, 10, k_wifi_mid,   7, 1, col_green);
+            draw_icon_bits_2x(fb, 132, 14, k_wifi_dot,   7, 1, col_green);
         } else if (wst == HAL_WIFI_STA_CONNECTING) {
             uint32_t phase = (now_ms / 250u) % 3u;
-            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, (phase == 2u) ? col_amber : col_off);
-            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, (phase >= 1u) ? col_amber : col_off);
-            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_amber);
+            draw_icon_bits_2x(fb, 132, 6,  k_wifi_outer, 7, 2, (phase == 2u) ? col_amber : col_off);
+            draw_icon_bits_2x(fb, 132, 10, k_wifi_mid,   7, 1, (phase >= 1u) ? col_amber : col_off);
+            draw_icon_bits_2x(fb, 132, 14, k_wifi_dot,   7, 1, col_amber);
         } else {
-            /* HAL_WIFI_STA_FAILED: red fan + crisp '!' error marker */
-            draw_icon_bits(fb, 192, 5, k_wifi_outer, 7, 2, col_red);
-            draw_icon_bits(fb, 192, 7, k_wifi_mid,   7, 1, col_red);
-            draw_icon_bits(fb, 192, 9, k_wifi_dot,   7, 1, col_red);
-            gfx_fill_rect(fb, 198, 4, 1, 4, rgb565(255, 220, 120));
-            gfx_put_pixel(fb, 198, 9, rgb565(255, 220, 120));
+            /* HAL_WIFI_STA_FAILED: red fan + crisp 2x '!' error marker */
+            draw_icon_bits_2x(fb, 132, 6,  k_wifi_outer, 7, 2, col_red);
+            draw_icon_bits_2x(fb, 132, 10, k_wifi_mid,   7, 1, col_red);
+            draw_icon_bits_2x(fb, 132, 14, k_wifi_dot,   7, 1, col_red);
+            gfx_fill_rect(fb, 144, 4,  2, 8, rgb565(255, 220, 120));
+            gfx_fill_rect(fb, 144, 14, 2, 2, rgb565(255, 220, 120));
         }
     }
 
-    /* 3. Bluetooth icon (x=204..208, y=4..10): BLE-MIDI connected (cyan) / adv (blue) / off (dim) */
+    /* 3. Bluetooth icon (2x: x=153..162, y=4..17): BLE-MIDI connected (cyan) / adv (blue) / off (dim) */
     {
         static const uint8_t k_bt[7] = { 0x04u, 0x06u, 0x15u, 0x0Eu, 0x15u, 0x06u, 0x04u };
         bool ble_conn = hal_ble_is_connected();
         uint16_t bc = (!gcfg->ble_enabled) ? col_off : (ble_conn ? col_cyan : col_blue);
-        draw_icon_bits(fb, 204, 4, k_bt, 5, 7, bc);
+        draw_icon_bits_2x(fb, 153, 4, k_bt, 5, 7, bc);
         if (ble_conn) {
-            gfx_put_pixel(fb, 203, 7, col_cyan);
-            gfx_put_pixel(fb, 209, 7, col_cyan);
+            gfx_fill_rect(fb, 150, 10, 2, 2, col_cyan);
+            gfx_fill_rect(fb, 164, 10, 2, 2, col_cyan);
         }
     }
 
-    /* Subtle divider between transport icons and knob-page squares */
-    gfx_fill_rect(fb, 215, 4, 1, 7, rgb565(46, 62, 66));
+    /* 4. Battery indicator (x=172..191, y=5..16): body + nub + proportional color fill + USB power tint */
+    {
+        uint8_t pct = hal_battery_percent();
+        if (pct > 100u) pct = 100u;
+        bool on_usb = hal_usb_vbus_present();
+        uint16_t frame_col = on_usb ? rgb565(135, 225, 250) : rgb565(185, 205, 212);
+        uint16_t fill_col  = (pct >= 50u) ? col_green : (pct >= 20u) ? col_amber : col_red;
 
-    /* Subtle 2-square corner knob page indicator (top-right: Page 1 / Page 2) */
+        /* Outer body (18x12) + right positive terminal nub (2x6) */
+        gfx_draw_rect(fb, 172, 5, 18, 12, frame_col);
+        gfx_fill_rect(fb, 190, 8, 2, 6, frame_col);
+
+        /* Inner charge bar (14x8 at x=174..187, y=7..14); blinks softly when critically low (<15%) */
+        bool blink_hide = (!on_usb && pct < 15u && (((now_ms / 450u) & 1u) != 0u));
+        int bw = (pct == 0u) ? 0 : (((int)pct * 14 + 50) / 100);
+        if (pct > 0u && bw < 2) bw = 2;
+        if (bw > 14) bw = 14;
+        if (bw > 0 && !blink_hide) {
+            gfx_fill_rect(fb, 174, 7, bw, 8, fill_col);
+        }
+    }
+
+    /* Subtle divider between status icons and knob-page squares */
+    gfx_fill_rect(fb, 198, 4, 2, 14, rgb565(52, 70, 76));
+
+    /* 2x corner knob page indicator (top-right: Page 1 @ 206..213 / Page 2 @ 222..229, y=7..14) */
     uint16_t dot_on  = rgb565(225, 245, 240);
     uint16_t dot_off = rgb565(46, 62, 66);
     for (int i = 0; i < 2; i++) {
         bool lit = (i == (int)ui->knob_page);
-        gfx_fill_rect(fb, 222 + i * 8, 6, 4, 4, lit ? dot_on : dot_off);
+        gfx_fill_rect(fb, 206 + i * 16, 7, 8, 8, lit ? dot_on : dot_off);
     }
 }
 
