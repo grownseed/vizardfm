@@ -9,7 +9,7 @@
 #include "wifi_crypto.h"
 
 #define WIFI_STA_SSID_MAX 32u
-#define WIFI_STA_EAPOL_MAX 256u
+#define WIFI_STA_EAPOL_MAX 384u
 
 enum wifi_sta_state {
     WIFI_STA_STATE_IDLE = 0,

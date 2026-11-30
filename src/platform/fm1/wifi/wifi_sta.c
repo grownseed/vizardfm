@@ -155,7 +155,7 @@ static int verify_eapol_mic(const uint8_t kck[16], const uint8_t *pkt, uint32_t 
 
 static int parse_gtk_kde(struct wifi_sta *sta, const uint8_t *key_data, uint32_t key_data_len)
 {
-    uint8_t unwrapped[128];
+    uint8_t unwrapped[256];
     uint32_t i, ulen;
 
     if (key_data_len < 24u || key_data_len > sizeof unwrapped + 8u || key_data_len % 8u)
@@ -301,7 +301,7 @@ int wifi_sta_rx_eapol(struct wifi_sta *sta, const uint8_t *pkt, uint32_t len, ui
             uint8_t rsn_ie[22];
             build_sta_rsn_ie(sta, rsn_ie);
             memset(tx_buf, 0, 121);
-            tx_buf[0] = 0x01;                           /* 802.1X-2001 */
+            tx_buf[0] = (pkt[0] == 0x02u) ? 0x02u : 0x01u;  /* Match AP's 802.1X EAPOL version (v1/v2) */
             tx_buf[1] = 0x03;                           /* EAPOL-Key */
             write_u16_be(tx_buf + 2, 95u + sizeof(rsn_ie)); /* Body length */
             tx_buf[4] = 0x02;                           /* RSN Key Descriptor */
@@ -537,12 +537,16 @@ int wifi_sta_rx_frame(struct wifi_sta *sta, const uint8_t *frame, uint32_t len, 
         return -1;
     }
 
-    /* Data frame: check for LLC/SNAP 802.1X EAPOL */
-    if ((frame[0] & 0x0Cu) != 0x08u)
+    /* Data frame: must be FromDS addressed to our MAC from our AP BSSID */
+    if ((frame[0] & 0x0Cu) != 0x08u || (frame[1] & 0x03u) != 0x02u)
+        return -1;
+    if (memcmp(frame + 4, sta->mac, 6) != 0 || memcmp(frame + 10, sta->bssid, 6) != 0)
         return -1;
 
-    /* Check QoS Data bit */
+    /* Check QoS Data bit (+2B) and HT Control / Order bit (+4B) */
     hdr_len = (frame[0] & 0x80u) ? 26u : 24u;
+    if ((frame[0] & 0x80u) && (frame[1] & 0x80u))
+        hdr_len += 4u;
     if (len < hdr_len + 8u)
         return -1;
 
