@@ -174,17 +174,100 @@ def strip_inline_js_comments(line: str) -> str:
     return line
 
 
+def minify_js_line(line: str) -> str:
+    # Skip space-collapsing on lines containing regex literals (e.g. /foo bar/g)
+    if re.search(r"[=(,\[!?:&|]\s*/[^/*]", line):
+        return line
+    out = []
+    in_q = None
+    esc = False
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if in_q:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == in_q:
+                in_q = None
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            in_q = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch in (" ", "\t"):
+            while i < n and line[i] in (" ", "\t"):
+                i += 1
+            prev = out[-1] if out else ""
+            nxt = line[i] if i < n else ""
+            if prev and nxt and (prev.isalnum() or prev in "_$") and (nxt.isalnum() or nxt in "_$"):
+                out.append(" ")
+            elif prev in ("+", "-") and nxt == prev:
+                out.append(" ")
+            elif prev == "/" or nxt == "/":
+                out.append(" ")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def minify_js(src: str) -> str:
     out = []
-    for line in src.splitlines():
-        s = strip_inline_js_comments(line.strip()).strip()
-        if s:
+    in_tmpl = False
+    for raw_line in src.splitlines():
+        if in_tmpl:
+            out.append(raw_line)
+            # Count unescaped backticks to detect end of multi-line template literal
+            esc = False
+            for ch in raw_line:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == "`":
+                    in_tmpl = not in_tmpl
+            continue
+        s = strip_inline_js_comments(raw_line.strip()).strip()
+        if not s:
+            continue
+        # Check whether this line opens an unclosed template literal
+        opens_tmpl = False
+        q = None
+        esc = False
+        for ch in s:
+            if q:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == q:
+                    q = None
+            elif ch in ("'", '"', "`"):
+                q = ch
+        if q == "`":
+            opens_tmpl = True
+        if opens_tmpl:
             out.append(s)
+            in_tmpl = True
+        else:
+            out.append(minify_js_line(s))
     return "\n".join(out)
 
 
 def minify_html_chrome(html: str) -> str:
     html = re.sub(r"<!--(?!BBS_USER_GUIDE_HTML)[\s\S]*?-->", "", html)
+    def min_css(m):
+        c = re.sub(r"/\*[\s\S]*?\*/", "", m.group(1))
+        c = re.sub(r"\s*([{}:;,>+~])\s*", r"\1", c)
+        c = re.sub(r"\s+", " ", c)
+        return "<style>" + c.strip() + "</style>"
+    html = re.sub(r"<style>([\s\S]*?)</style>", min_css, html)
     return "\n".join(line.strip() for line in html.splitlines() if line.strip())
 
 def main() -> int:

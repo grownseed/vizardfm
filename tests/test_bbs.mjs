@@ -103,6 +103,10 @@ assert.ok(mp4Str.includes('moov'), 'MP4 missing moov box');
 assert.ok(mp4Str.includes('avc1'), 'MP4 missing H.264 avc1 track');
 assert.ok(mp4Str.includes('mp4a'), 'MP4 missing AAC mp4a track');
 
+// 6b. Empty Mediabunny Output must throw rather than emitting a broken 156B empty MP4
+const emptyOut = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+assert.throws(() => emptyOut.muxMp4(), /No encoded/);
+
 // 7. Auto-Record State Machine (IDLE -> ARMED -> RECORDING -> Silence Auto-Stop -> ARMED)
 let starts = 0, stops = 0, lastRearmed = false;
 const arm = new AutoRecordMachine({
@@ -337,6 +341,9 @@ for (const id of ['btn-fx', 'btn-env', 'btn-lfo', 'btn-arp', 'btn-seq', 'btn-pla
 assert.ok(html.includes('id="modal-docs"') && html.includes('VizardFM User Guide'), 'Missing embedded User Guide in BBS');
 assert.ok(html.includes('<h1 class="brand-word" aria-label="VizardFM"><svg'), 'Missing VizardFM SVG brand header in BBS');
 assert.ok(!html.includes('<!--BBS_USER_GUIDE_HTML-->'), 'Unexpanded User Guide placeholder in BBS');
+assert.ok(html.includes('precision highp float;') && html.includes('void main() {'), 'Multi-line GLSL template literal corrupted');
+assert.ok(html.includes('MediaRecorder') && html.includes('isConfigSupported'), 'Missing WebCodecs probe or MediaRecorder fallback');
+assert.ok(html.includes('effRmsDb'), 'Missing unified FM-1/local RMS dB for Auto-Rec');
 const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
 assert.ok(m, 'Missing inlined script in bbs.html.gz');
 new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!

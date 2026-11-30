@@ -178,6 +178,7 @@ export class AudioHub {
       this.silentSink = this.ctx.createGain();
       this.silentSink.gain.value = 0.0;
       this.silentSink.connect(this.ctx.destination);
+      this.recDest = this.ctx.createMediaStreamDestination ? this.ctx.createMediaStreamDestination() : null;
       this.fftBins = new Uint8Array(this.fftAnalyser.frequencyBinCount);
       this.fftFloatBins = new Float32Array(this.fftAnalyser.frequencyBinCount);
       this.waveBuf = new Float32Array(this.waveAnalyser.fftSize);
@@ -212,6 +213,7 @@ export class AudioHub {
     this.sourceNode = node;
     node.connect(this.fftAnalyser);
     node.connect(this.waveAnalyser);
+    if (this.recDest) node.connect(this.recDest);
     this.setMonitor(monitor);
 
     // Tap raw PCM for WebCodecs AAC AudioSampleSource during recording (muted sink so it never leaks to speakers)
@@ -463,14 +465,15 @@ export class AudioHub {
     this.bpmLocked = this.bpmTracker.locked;
   }
 
-  drawWaveformMonitor(canvas, thresholdDb) {
+  drawWaveformMonitor(canvas, thresholdDb, extBands = null, dispDb = null) {
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
+    const db = dispDb ?? this.rmsDb;
     ctx.fillStyle = 'rgba(6,10,14,0.88)';
     ctx.fillRect(0, 0, W, H);
 
     // Peak level color: green (< -12dB), amber (-12..-3dB), red (> -3dB)
-    const waveCol = this.rmsDb > -3 ? '#ff4055' : (this.rmsDb > -12 ? '#ffb020' : '#32e875');
+    const waveCol = db > -3 ? '#ff4055' : (db > -12 ? '#ffb020' : '#32e875');
 
     // Dashed horizontal auto-record trigger threshold line
     const normThr = Math.max(0, Math.min(1, (thresholdDb + 96) / 96));
@@ -485,8 +488,15 @@ export class AudioHub {
     ctx.stroke();
     ctx.restore();
 
-    // Live time-domain waveform
-    if (this.waveBuf) {
+    if (extBands) {
+      // Live 16-band bar preview when driven by FM-1 USB-Host audio telemetry
+      ctx.fillStyle = waveCol;
+      const bw = W / 16;
+      for (let i = 0; i < 16; i++) {
+        const bh = Math.round((extBands[i] / 255) * (H - 4));
+        if (bh > 0) ctx.fillRect(Math.round(i * bw) + 1, H - bh, Math.max(2, Math.floor(bw) - 2), bh);
+      }
+    } else if (this.waveBuf) {
       ctx.strokeStyle = waveCol;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -501,7 +511,7 @@ export class AudioHub {
 
     ctx.fillStyle = 'rgba(220,235,230,0.85)';
     ctx.font = '10px monospace';
-    ctx.fillText(`${this.rmsDb.toFixed(0)}dB / THR ${thresholdDb}dB`, 5, 11);
+    ctx.fillText(`${db.toFixed(0)}dB / THR ${thresholdDb}dB`, 5, 11);
   }
 }
 

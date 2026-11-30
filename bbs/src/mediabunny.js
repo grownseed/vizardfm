@@ -66,19 +66,42 @@ export class CanvasSource {
     this.avcC = null;
     this.width = 0;
     this.height = 0;
+    this.stage = null;
+    this.err = null;
   }
 
   async init() {
-    this.width = Math.floor(this.canvas.width / 2) * 2;
-    this.height = Math.floor(this.canvas.height / 2) * 2;
+    this.width = Math.max(2, Math.floor(this.canvas.width / 2) * 2);
+    this.height = Math.max(2, Math.floor(this.canvas.height / 2) * 2);
     this.chunks = [];
     this.avcC = null;
+    this.stage = null;
+    this.err = null;
     if (typeof VideoEncoder === 'undefined') {
-      const hint = (typeof window !== 'undefined' && !window.isSecureContext)
-        ? ` — blocked on plain HTTP (${location.origin}); enable chrome://flags/#unsafely-treat-insecure-origin-as-secure or use HTTPS/localhost`
-        : '';
-      throw new Error(`WebCodecs VideoEncoder unavailable in this browser${hint}`);
+      throw new Error('WebCodecs VideoEncoder unavailable');
     }
+    const px = this.width * this.height;
+    const lvl = px > 2_097_152 ? '33' : (px > 921_600 ? '2a' : '28');
+    let cfg = null;
+    for (const prof of ['6400', '4d00', '42e0', '4200']) {
+      for (const fps of [this.fps, 30]) {
+        const cand = {
+          codec: `avc1.${prof}${lvl}`,
+          width: this.width,
+          height: this.height,
+          bitrate: this.bitrate,
+          framerate: fps,
+          avc: { format: 'avc' },
+        };
+        try {
+          const sup = VideoEncoder.isConfigSupported ? await VideoEncoder.isConfigSupported(cand) : { supported: true };
+          if (sup?.supported) { cfg = cand; break; }
+        } catch {}
+      }
+      if (cfg) break;
+    }
+    if (!cfg) throw new Error('No supported WebCodecs H.264 profile');
+    this.fps = cfg.framerate;
     this.encoder = new VideoEncoder({
       output: (chunk, meta) => {
         if (meta?.decoderConfig?.description && !this.avcC) {
@@ -93,23 +116,25 @@ export class CanvasSource {
           isKey: chunk.type === 'key',
         });
       },
-      error: (e) => console.error('[Mediabunny VideoEncoder]', e),
+      error: (e) => { this.err = e; console.error('[Mediabunny VideoEncoder]', e); },
     });
-    const codecStr = this.width >= 1920 ? 'avc1.64002a' : 'avc1.640028';
-    this.encoder.configure({
-      codec: codecStr,
-      width: this.width,
-      height: this.height,
-      bitrate: this.bitrate,
-      framerate: this.fps,
-      avc: { format: 'avc' },
-    });
+    this.encoder.configure(cfg);
   }
 
   add(timestampSec, durationSec, keyFrame = false) {
     if (!this.encoder || this.encoder.state !== 'configured') return;
     if (this.encoder.encodeQueueSize > 8) return; // Backpressure guard
-    const frame = new VideoFrame(this.canvas, {
+    let src = this.canvas;
+    if (src.width !== this.width || src.height !== this.height) {
+      if (!this.stage) {
+        this.stage = document.createElement('canvas');
+        this.stage.width = this.width;
+        this.stage.height = this.height;
+      }
+      this.stage.getContext('2d').drawImage(src, 0, 0, this.width, this.height);
+      src = this.stage;
+    }
+    const frame = new VideoFrame(src, {
       timestamp: Math.round(timestampSec * 1_000_000),
       duration: Math.round(durationSec * 1_000_000),
     });
@@ -141,6 +166,16 @@ export class AudioSampleSource {
     this.chunks = [];
     this.audioSpecificConfig = null;
     if (typeof AudioEncoder === 'undefined') return;
+    const cfg = {
+      codec: 'mp4a.40.2',
+      sampleRate: this.sampleRate,
+      numberOfChannels: this.numberOfChannels,
+      bitrate: this.bitrate,
+    };
+    try {
+      const sup = AudioEncoder.isConfigSupported ? await AudioEncoder.isConfigSupported(cfg) : { supported: true };
+      if (!sup?.supported) return;
+    } catch { return; }
     this.encoder = new AudioEncoder({
       output: (chunk, meta) => {
         if (meta?.decoderConfig?.description && !this.audioSpecificConfig) {
@@ -156,12 +191,7 @@ export class AudioSampleSource {
       },
       error: (e) => console.error('[Mediabunny AudioEncoder]', e),
     });
-    this.encoder.configure({
-      codec: 'mp4a.40.2',
-      sampleRate: this.sampleRate,
-      numberOfChannels: this.numberOfChannels,
-      bitrate: this.bitrate,
-    });
+    this.encoder.configure(cfg);
   }
 
   addAudioData(audioData) {
@@ -325,6 +355,9 @@ export class Output {
     const ftyp = box('ftyp', str4('isom'), u32(512), str4('isom'), str4('iso2'), str4('avc1'), str4('mp41'));
     const vChunks = this.videoSource?.chunks || [];
     const aChunks = this.audioSource?.chunks || [];
+    if (vChunks.length === 0 && aChunks.length === 0) {
+      throw new Error(this.videoSource?.err?.message || 'No encoded video frames captured');
+    }
 
     const mdatHeaderSize = 8;
     const videoDataOffset = ftyp.length + mdatHeaderSize;

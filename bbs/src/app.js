@@ -59,6 +59,10 @@ let toastTimer = null;
 let recOutput = null;
 let recVideo = null;
 let recAudio = null;
+let recMedia = null;
+let recMediaChunks = [];
+let recMediaMime = 'video/mp4';
+let recMediaTarget = null;
 let recStartMs = 0;
 let recFrameIdx = 0;
 let useStreamTarget = false;
@@ -161,30 +165,67 @@ function updateGloSummary() {
   el.textContent = `Link: ${$('conn-status').textContent} | Sync: ${state.globals.syncDelayMs} ms | Bright: ${br}% | Cycle: ${state.globals.cycleBars} bars`;
 }
 
+function downloadRecBlob(blob, ext) {
+  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vizardfm-${ts}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 async function startMp4Recording() {
   try {
-    let target = new BufferTarget();
+    let streamTarget = null;
     if (useStreamTarget && pendingStreamHandle) {
-      target = new StreamTarget(await pendingStreamHandle.createWritable());
+      streamTarget = new StreamTarget(await pendingStreamHandle.createWritable());
       pendingStreamHandle = null;
     }
-    recVideo = new CanvasSource($('viz-canvas'), { codec: 'avc', bitrate: 12_000_000, fps: 60 });
-    recAudio = new AudioSampleSource({ codec: 'aac', bitrate: 192_000, sampleRate: audio.ctx?.sampleRate || 48000, numberOfChannels: 2 });
-    recOutput = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
-    recOutput.addVideoTrack(recVideo);
-    recOutput.addAudioTrack(recAudio);
-    await recOutput.start();
-    recStartMs = performance.now();
-    recFrameIdx = 0;
-    audio.recStartSec = audio.ctx ? audio.ctx.currentTime : 0;
-    audio.onAudioFrame = (l, r, tsUs) => recAudio?.addPlanarFloat32(l, r, tsUs);
+    const canvas = $('viz-canvas');
+    let startedWebCodecs = false;
+    if (typeof VideoEncoder !== 'undefined') {
+      try {
+        recVideo = new CanvasSource(canvas, { codec: 'avc', bitrate: 12_000_000, fps: 60 });
+        recAudio = new AudioSampleSource({ codec: 'aac', bitrate: 192_000, sampleRate: audio.ctx?.sampleRate || 48000, numberOfChannels: 2 });
+        recOutput = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: streamTarget || new BufferTarget() });
+        recOutput.addVideoTrack(recVideo);
+        recOutput.addAudioTrack(recAudio);
+        await recOutput.start();
+        recStartMs = performance.now();
+        recFrameIdx = 0;
+        audio.recStartSec = audio.ctx ? audio.ctx.currentTime : 0;
+        audio.onAudioFrame = (l, r, tsUs) => recAudio?.addPlanarFloat32(l, r, tsUs);
+        startedWebCodecs = true;
+      } catch (wcErr) {
+        console.warn('[Rec] WebCodecs unavailable, falling back to MediaRecorder:', wcErr.message);
+        recOutput = null; recVideo = null; recAudio = null;
+      }
+    }
+    if (!startedWebCodecs) {
+      if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+        throw new Error('Browser supports neither WebCodecs nor MediaRecorder');
+      }
+      const tracks = [...canvas.captureStream(60).getVideoTracks()];
+      if (audio.recDest?.stream) tracks.push(...audio.recDest.stream.getAudioTracks());
+      const mime = [
+        'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4',
+        'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm',
+      ].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+      recMediaChunks = [];
+      recMediaMime = mime || 'video/webm';
+      recMediaTarget = streamTarget;
+      recMedia = new MediaRecorder(new MediaStream(tracks), mime ? { mimeType: mime, videoBitsPerSecond: 12_000_000 } : undefined);
+      recMedia.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recMediaChunks.push(ev.data); };
+      recMedia.start(500);
+    }
     state.flags |= VIZ_FLAG.REC_ACTIVE;
     transport.sendRecState(2, autoRec.thresholdDb);
     updateRecBadge();
     syncUiFromState();
   } catch (err) {
-    $('rec-status').textContent = `Rec Err: ${err.message}`;
     autoRec.disarm();
+    $('rec-status').textContent = `Rec Err: ${err.message}`;
+    showToast(`Recording error: ${err.message}`, 3500);
   }
 }
 
@@ -193,23 +234,38 @@ async function stopMp4Recording(rearmed) {
   state.flags &= ~VIZ_FLAG.REC_ACTIVE;
   transport.sendRecState(rearmed ? 1 : 0, autoRec.thresholdDb);
   const out = recOutput;
+  const mr = recMedia;
+  const mrTarget = recMediaTarget;
   recOutput = null; recVideo = null; recAudio = null;
+  recMedia = null; recMediaTarget = null;
   updateRecBadge();
   syncUiFromState();
+  if (mr) {
+    try {
+      await new Promise((resolve) => {
+        mr.onstop = resolve;
+        if (mr.state !== 'inactive') mr.stop(); else resolve();
+      });
+      const blob = new Blob(recMediaChunks, { type: recMediaMime });
+      recMediaChunks = [];
+      if (blob.size === 0) throw new Error('No video data recorded');
+      if (mrTarget) await mrTarget.write(new Uint8Array(await blob.arrayBuffer()));
+      else downloadRecBlob(blob, recMediaMime.includes('mp4') ? 'mp4' : 'webm');
+    } catch (err) {
+      $('rec-status').textContent = `Finalize Err: ${err.message}`;
+      showToast(`Recording save failed: ${err.message}`, 3500);
+    }
+    return;
+  }
   if (!out) return;
   try {
     await out.finalize();
     if (out.target instanceof BufferTarget && out.target.buffer) {
-      const blob = new Blob([out.target.buffer], { type: 'video/mp4' });
-      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `vizardfm-${ts}.mp4`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      downloadRecBlob(new Blob([out.target.buffer], { type: 'video/mp4' }), 'mp4');
     }
   } catch (err) {
     $('rec-status').textContent = `Finalize Err: ${err.message}`;
+    showToast(`Recording finalize failed: ${err.message}`, 3500);
   }
 }
 
@@ -765,7 +821,14 @@ function initUi() {
 
   // Recording section
   $('btn-arm').onclick = () => {
-    autoRec.state === 'ARMED' ? autoRec.disarm() : autoRec.arm();
+    if (autoRec.state === 'ARMED') {
+      autoRec.disarm();
+    } else {
+      autoRec.arm();
+      if (!activeAudioMode && (!fm1Audio || (performance.now() - fm1AudioMs) >= 1200)) {
+        showToast('ARMED — start Mic/USB, System Audio, Test Synth, or FM-1 audio to trigger', 2600);
+      }
+    }
     transport.sendRecState(recCode(autoRec.state), autoRec.thresholdDb);
   };
   $('btn-rec').onclick = () => autoRec.manualToggle();
@@ -1062,7 +1125,10 @@ function frameLoop(nowMs) {
     tapBtn.classList.toggle('active', (nowMs - lastBeatMs) < 90);
   }
 
-  autoRec.tick(audio.rmsDb, nowMs);
+  const effRmsDb = useFm1Audio
+    ? (fm1Audio.rms > 1 ? Math.max(-96, 20 * Math.log10(fm1Audio.rms / 255)) : -96)
+    : audio.rmsDb;
+  autoRec.tick(effRmsDb, nowMs);
   engine.render(state, nowMs * 0.001);
 
   if (autoRec.state === 'RECORDING' && recVideo) {
@@ -1071,7 +1137,7 @@ function frameLoop(nowMs) {
     recFrameIdx++;
   }
 
-  audio.drawWaveformMonitor($('wave-canvas'), autoRec.thresholdDb);
+  audio.drawWaveformMonitor($('wave-canvas'), autoRec.thresholdDb, useFm1Audio ? fm1Audio.bands : null, effRmsDb);
 
   // Downstream telemetry to FM-1 (B):
   // - Over Wi-Fi WS: full rAF rate (~60 Hz)
