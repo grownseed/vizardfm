@@ -393,11 +393,12 @@ bool fm1_viz_app_set_usb_role(fm1_viz_app_t *app, bool host_mode) {
         }
     } else {
         usb_device_viz_cb_t ucb = {
-            .on_telemetry     = on_incoming_telemetry,
-            .on_preset_push   = on_incoming_preset,
-            .on_preview_frame = on_incoming_preview,
-            .on_rec_state     = on_incoming_rec_state,
-            .ctx              = app
+            .on_telemetry      = on_incoming_telemetry,
+            .on_preset_push    = on_incoming_preset,
+            .on_preview_frame  = on_incoming_preview,
+            .on_rec_state      = on_incoming_rec_state,
+            .on_wifi_provision = on_wifi_provision,
+            .ctx               = app
         };
         usb_device_viz_start(&app->usb_dev, &ucb);
         app->usb_host_mode = false;
@@ -846,6 +847,11 @@ void fm1_viz_app_on_ble_sysex(fm1_viz_app_t *app, const uint8_t *midi_bytes, siz
                 }
             } else if (raw[3] == VIZ_PKT_REC_STATE && raw_len >= 6u) {
                 on_incoming_rec_state(raw[4], (int8_t)raw[5], app);
+            } else if (raw[3] == VIZ_PKT_WIFI_PROVISION) {
+                char ssid[33], pass[64];
+                if (viz_proto_parse_wifi_creds(raw, raw_len, ssid, sizeof(ssid), pass, sizeof(pass))) {
+                    on_wifi_provision(ssid, pass, app);
+                }
             }
         }
     }

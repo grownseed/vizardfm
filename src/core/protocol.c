@@ -190,6 +190,52 @@ bool viz_proto_parse_preview(const uint8_t *buf, size_t len, viz_preview_buf_t *
     return true;
 }
 
+size_t viz_proto_pack_wifi_creds(uint8_t *out, size_t out_cap, const char *ssid, const char *pass) {
+    if (!out || !ssid) return 0u;
+    size_t slen = strlen(ssid);
+    size_t plen = pass ? strlen(pass) : 0u;
+    if (slen == 0u) return 0u;
+    if (slen > 32u) slen = 32u;
+    if (plen > 63u) plen = 63u;
+    size_t total = 6u + slen + plen + 2u;
+    if (total > out_cap) return 0u;
+    out[0] = VIZ_PKT_MAGIC_0;
+    out[1] = VIZ_PKT_MAGIC_1;
+    out[2] = VIZ_PKT_VERSION;
+    out[3] = VIZ_PKT_WIFI_PROVISION;
+    out[4] = (uint8_t)slen;
+    out[5] = (uint8_t)plen;
+    memcpy(out + 6u, ssid, slen);
+    if (plen > 0u) memcpy(out + 6u + slen, pass, plen);
+    uint16_t crc = viz_crc16(out, 6u + slen + plen);
+    out[6u + slen + plen]      = (uint8_t)(crc & 0xFFu);
+    out[6u + slen + plen + 1u] = (uint8_t)(crc >> 8);
+    return total;
+}
+
+bool viz_proto_parse_wifi_creds(const uint8_t *buf, size_t len,
+                                char *ssid_out, size_t ssid_cap,
+                                char *pass_out, size_t pass_cap) {
+    if (!buf || !ssid_out || !pass_out || ssid_cap < 2u || pass_cap < 1u || len < 9u) return false;
+    if (buf[0] != VIZ_PKT_MAGIC_0 || buf[1] != VIZ_PKT_MAGIC_1 ||
+        buf[2] != VIZ_PKT_VERSION || buf[3] != VIZ_PKT_WIFI_PROVISION) {
+        return false;
+    }
+    size_t slen = buf[4];
+    size_t plen = buf[5];
+    if (slen == 0u || slen > 32u || plen > 63u) return false;
+    if (len < 6u + slen + plen + 2u) return false;
+    uint16_t rx_crc = (uint16_t)buf[6u + slen + plen] | ((uint16_t)buf[6u + slen + plen + 1u] << 8);
+    if (viz_crc16(buf, 6u + slen + plen) != rx_crc) return false;
+    if (slen >= ssid_cap) slen = ssid_cap - 1u;
+    if (plen >= pass_cap) plen = pass_cap - 1u;
+    memcpy(ssid_out, buf + 6u, slen);
+    ssid_out[slen] = '\0';
+    if (plen > 0u) memcpy(pass_out, buf + 6u + buf[4], plen);
+    pass_out[plen] = '\0';
+    return true;
+}
+
 /*
  * Standard MIDI 7-bit packing:
  * Every group of up to 7 raw bytes is encoded as:

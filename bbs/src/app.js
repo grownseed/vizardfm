@@ -763,6 +763,10 @@ function initUi() {
   $('btn-home').onclick = () => toggleGraphicsOnly();
   const refreshWifiModal = async () => {
     const infoEl = $('wifi-saved-info');
+    if (transport.mode === 'BLE' || transport.mode === 'WEBMIDI') {
+      if (infoEl) infoEl.textContent = `Connected via ${transport.mode} — enter 2.4 GHz Wi-Fi credentials below to save to FM-1`;
+      return;
+    }
     if (infoEl) infoEl.textContent = 'Reading FM-1 Wi-Fi status...';
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });
@@ -774,7 +778,7 @@ function initUi() {
       if (infoEl) infoEl.textContent = `Mode: ${modeName} (${st.ip || '?'}) · Saved STA: ${saved} · Bat: ${st.battery ?? '?'}%`;
       if (st.diag) $('wifi-status').textContent = `FM-1: ${st.diag}`;
     } catch {
-      if (infoEl) infoEl.textContent = 'FM-1 HTTP status unavailable (connect via Wi-Fi)';
+      if (infoEl) infoEl.textContent = 'Connect via Wi-Fi, BLE-MIDI, or USB WebMIDI to save credentials';
     }
   };
   const openWifiModal = () => {
@@ -889,6 +893,15 @@ function initUi() {
     const pass = $('wifi-pass').value;
     if (!ssid) return;
     $('wifi-status').textContent = `Saving "${ssid}" to FM-1 flash...`;
+    if (transport.mode === 'BLE' || transport.mode === 'WEBMIDI') {
+      if (transport.sendWifiCreds(ssid, pass)) {
+        $('wifi-saved-info').textContent = `Sent STA: "${ssid}" via ${transport.mode}`;
+        $('wifi-status').textContent = `Sent via ${transport.mode}! FM-1 is joining "${ssid}" (check GLO screen for LAN IP).`;
+      } else {
+        $('wifi-status').textContent = `${transport.mode} send failed (check SysEx / connection)`;
+      }
+      return;
+    }
     try {
       const res = await fetch('/api/wifi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ssid, pass }) });
       if (res.ok) {
@@ -898,7 +911,7 @@ function initUi() {
         $('wifi-status').textContent = `Save failed (HTTP ${res.status})`;
       }
     } catch {
-      $('wifi-status').textContent = 'Device HTTP unreachable';
+      $('wifi-status').textContent = 'Device unreachable (connect Wi-Fi, BLE-MIDI, or USB WebMIDI)';
     }
   };
 

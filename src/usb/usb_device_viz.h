@@ -19,6 +19,7 @@ typedef struct {
     void (*on_preset_push)(const viz_user_preset_t *preset, void *ctx);
     void (*on_preview_frame)(const uint8_t *raw_pkt, size_t len, void *ctx);
     void (*on_rec_state)(uint8_t rec_state, int8_t threshold_db, void *ctx);
+    bool (*on_wifi_provision)(const char *ssid, const char *pass, void *ctx);
     void *ctx;
 } usb_device_viz_cb_t;
 

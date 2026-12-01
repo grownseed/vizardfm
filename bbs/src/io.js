@@ -3,7 +3,7 @@
 
 import {
   CTRL_SUBTYPE, PKT_TYPE, VIZ_FLAG,
-  packTelemetry, packRecState, packUserPreset, packPreviewFrame,
+  packTelemetry, packRecState, packUserPreset, packPreviewFrame, packWifiCreds,
   parseCtrlPacket, parseTelemetryPacket, sysexEncode, sysexDecode,
 } from './protocol.js';
 
@@ -1047,5 +1047,10 @@ export class Fm1Transport {
 
   sendPreview(pv) {
     return this.sendRaw(packPreviewFrame(pv.width, pv.height, pv.paletteRgb565, pv.indices));
+  }
+
+  sendWifiCreds(ssid, pass) {
+    if (!ssid) return false;
+    return this.sendRaw(packWifiCreds(ssid, pass), 'WIFI', true);
   }
 }

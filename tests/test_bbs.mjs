@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 
 import {
   crc16, packTelemetry, parseCtrlPacket, parseTelemetryPacket, packUserPreset, packPreviewFrame,
-  sysexEncode, sysexDecode, PKT_TYPE, CTRL_SUBTYPE, VIZ_FLAG, packRgb565,
+  packWifiCreds, sysexEncode, sysexDecode, PKT_TYPE, CTRL_SUBTYPE, VIZ_FLAG, packRgb565,
 } from '../bbs/src/protocol.js';
 import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
@@ -326,6 +326,16 @@ assert.equal(rxEvts[4].val, 210);
   assert.ok(bleTelem, 'BLE telemetry SysEx should route to onTelemetry');
   assert.equal(bleTelem.bpm, 128);
   assert.equal(bleTelem.rms, 185);
+
+  // 9c. Verify Wi-Fi STA provisioning packet packing + CRC16 + SysEx/BLE roundtrip
+  const wp = packWifiCreds('Studio_2.4G', 's3cr3t!pass');
+  assert.equal(wp[3], PKT_TYPE.WIFI_PROVISION);
+  assert.equal(wp[4], 11);
+  assert.equal(wp[5], 11);
+  const wdv = new DataView(wp.buffer);
+  assert.equal(wdv.getUint16(wp.length - 2, true), crc16(wp, wp.length - 2));
+  const wsx = sysexEncode(wp);
+  assert.deepEqual(sysexDecode(wsx), wp);
 }
 
 // 10. Verify Auto-BPM onset autocorrelation tracker across tempos & silence hold

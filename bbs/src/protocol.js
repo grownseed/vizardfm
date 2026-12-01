@@ -14,6 +14,7 @@ export const PKT_TYPE = {
   STATE_SNAPSHOT: 0x06,
   PING: 0x07,
   PONG: 0x08,
+  WIFI_PROVISION: 0x09,
 };
 
 export const CTRL_SUBTYPE = {
@@ -135,6 +136,24 @@ export function packRecState(recState, thresholdDb) {
   buf[3] = PKT_TYPE.REC_STATE;
   buf[4] = recState & 0xff;
   buf[5] = (Math.max(-96, Math.min(0, Math.round(thresholdDb))) & 0xff);
+  return buf;
+}
+
+export function packWifiCreds(ssid, pass = '') {
+  const enc = new TextEncoder();
+  const s = enc.encode(String(ssid || '')).subarray(0, 32);
+  const p = enc.encode(String(pass || '')).subarray(0, 63);
+  const n = 6 + s.length + p.length;
+  const buf = new Uint8Array(n + 2);
+  buf[0] = PKT_MAGIC_0;
+  buf[1] = PKT_MAGIC_1;
+  buf[2] = PKT_VERSION;
+  buf[3] = PKT_TYPE.WIFI_PROVISION;
+  buf[4] = s.length;
+  buf[5] = p.length;
+  buf.set(s, 6);
+  buf.set(p, 6 + s.length);
+  new DataView(buf.buffer).setUint16(n, crc16(buf, n), true);
   return buf;
 }
 

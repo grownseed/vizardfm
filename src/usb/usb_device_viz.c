@@ -42,6 +42,16 @@ static void dispatch_decoded_packet(usb_device_viz_t *dev, const uint8_t *raw, s
             dev->rx_errors++;
         }
         break;
+    case VIZ_PKT_WIFI_PROVISION: {
+        char ssid[33], pass[64];
+        if (viz_proto_parse_wifi_creds(raw, len, ssid, sizeof(ssid), pass, sizeof(pass))) {
+            dev->rx_packets++;
+            if (dev->cb.on_wifi_provision) dev->cb.on_wifi_provision(ssid, pass, dev->cb.ctx);
+        } else {
+            dev->rx_errors++;
+        }
+        break;
+    }
     default:
         dev->rx_errors++;
         break;

@@ -816,6 +816,30 @@ static void test_ble_midi_decoder_and_routing(void) {
     assert(rlen == sizeof(viz_ctrl_pkt_t));
     assert(raw_ctrl[3] == VIZ_PKT_CONTROL_EVENT);
     assert(raw_ctrl[4] == VIZ_CTRL_SCENE);
+
+    /* 3) Wi-Fi STA provisioning over BLE-MIDI SysEx saves credentials to flash & schedules STA join */
+    uint8_t wraw[128];
+    size_t wlen = viz_proto_pack_wifi_creds(wraw, sizeof(wraw), "BLE_Net_2G", "blePass#42");
+    assert(wlen > 10u);
+    uint8_t wsx[160];
+    size_t wslen = viz_sysex_encode(wraw, wlen, wsx, sizeof(wsx));
+    assert(wslen > 10u && wslen < sizeof(app.ble_sysex_buf));
+    app.pending_sta_connect_ms = 0u;
+    for (size_t i = 0; i < wslen; i += 3u) {
+        size_t chunk = (wslen - i >= 3u) ? 3u : (wslen - i);
+        fm1_viz_app_on_ble_sysex(&app, wsx + i, chunk);
+    }
+    assert(strcmp(app.config.wifi_ssid, "BLE_Net_2G") == 0);
+    assert(strcmp(app.config.wifi_pass, "blePass#42") == 0);
+    assert(app.pending_sta_connect_ms != 0u);
+
+    /* 4) Wi-Fi STA provisioning over USB-C WebMIDI SysEx also works cleanly */
+    assert(fm1_viz_app_set_usb_role(&app, false));
+    wlen = viz_proto_pack_wifi_creds(wraw, sizeof(wraw), "USB_Net_2G", "usbPass99");
+    wslen = viz_sysex_encode(wraw, wlen, wsx, sizeof(wsx));
+    usb_device_viz_feed_midi(&app.usb_dev, wsx, wslen);
+    assert(strcmp(app.config.wifi_ssid, "USB_Net_2G") == 0);
+    assert(strcmp(app.config.wifi_pass, "usbPass99") == 0);
     fm1_viz_app_shutdown(&app);
 }
 

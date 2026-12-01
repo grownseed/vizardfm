@@ -26,7 +26,8 @@ typedef enum {
     VIZ_PKT_REC_STATE       = 0x05, /* Browser -> FM-1 B: MP4 recording state / threshold */
     VIZ_PKT_STATE_SNAPSHOT  = 0x06, /* FM-1 B -> Browser: full viz_frame_t + globals */
     VIZ_PKT_PING            = 0x07,
-    VIZ_PKT_PONG            = 0x08
+    VIZ_PKT_PONG            = 0x08,
+    VIZ_PKT_WIFI_PROVISION  = 0x09  /* Browser -> FM-1: Wi-Fi STA SSID + password over BLE/USB MIDI */
 } viz_pkt_type_t;
 
 /* Control event subtypes (FM-1 B -> Browser) */
@@ -125,6 +126,12 @@ bool     viz_proto_validate_preset(const uint8_t *buf, size_t len, viz_user_pres
 
 /* Parse custom shader indexed-color preview packet into viz_preview_buf_t */
 bool     viz_proto_parse_preview(const uint8_t *buf, size_t len, viz_preview_buf_t *dst, uint32_t now_ms);
+
+/* Pack & parse Wi-Fi STA provisioning packet (6B hdr + ssid + pass + 2B CRC16) */
+size_t   viz_proto_pack_wifi_creds(uint8_t *out, size_t out_cap, const char *ssid, const char *pass);
+bool     viz_proto_parse_wifi_creds(const uint8_t *buf, size_t len,
+                                    char *ssid_out, size_t ssid_cap,
+                                    char *pass_out, size_t pass_cap);
 
 /* 7-bit SysEx packing/unpacking (7 bytes raw -> 8 bytes 7-bit MIDI safe) */
 size_t   viz_sysex_encode(const uint8_t *raw, size_t raw_len, uint8_t *sysex_out, size_t out_cap);
