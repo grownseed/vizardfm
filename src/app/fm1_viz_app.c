@@ -214,6 +214,11 @@ static void on_ui_ctrl_event(const viz_ctrl_pkt_t *evt, void *ctx) {
     if (!app->usb_host_mode) {
         usb_device_viz_send_ctrl(&app->usb_dev, evt);
     }
+    if (hal_ble_is_connected()) {
+        uint8_t sx[32];
+        size_t slen = viz_sysex_encode((const uint8_t *)evt, sizeof(*evt), sx, sizeof(sx));
+        if (slen > 0u) hal_ble_midi_send(sx, slen);
+    }
 }
 
 static void on_ui_save_preset(uint8_t slot, void *ctx) {
@@ -680,16 +685,25 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
         }
     }
 
-    /* 3b. Stream local Q15 FFT audio telemetry upstream to connected BBS WebSocket clients (~20 Hz)
-     * whenever FM-1 has local UAC audio (e.g. FM-1 A in USB Host) and BBS has no active audio source. */
-    if (local_audio && !bbs_audio_active && app->net_srv.running &&
-        net_server_ws_client_count(&app->net_srv) > 0u &&
+    /* 3b. Stream local Q15 FFT audio telemetry upstream to connected BBS WebSocket and/or
+     * Web Bluetooth BLE-MIDI clients (~20 Hz) whenever FM-1 has local UAC audio (e.g. FM-1 A
+     * in USB Host) and BBS has no active audio source. */
+    bool has_ws_client  = app->net_srv.running && net_server_ws_client_count(&app->net_srv) > 0u;
+    bool has_ble_client = hal_ble_is_connected();
+    if (local_audio && !bbs_audio_active && (has_ws_client || has_ble_client) &&
         (app->last_tx_audio_ms == 0u || elapsed_ms_since(now_ms, app->last_tx_audio_ms) >= 50u)) {
         app->last_tx_audio_ms = now_ms ? now_ms : 1u;
         viz_telemetry_pkt_t tpkt;
         viz_proto_pack_telemetry(&tpkt, ++app->tx_telem_seq, &app->frame,
                                  app->ui.stinger_mask, 0u, -24, app->ui.bpm, 0u);
-        net_server_broadcast_telemetry(&app->net_srv, &tpkt);
+        if (has_ws_client) {
+            net_server_broadcast_telemetry(&app->net_srv, &tpkt);
+        }
+        if (has_ble_client) {
+            uint8_t sx[96];
+            size_t slen = viz_sysex_encode((const uint8_t *)&tpkt, sizeof(tpkt), sx, sizeof(sx));
+            if (slen > 0u) hal_ble_midi_send(sx, slen);
+        }
     }
 
     /* 4. Render 240x240 RGB565 boot splash OR visual engine + stingers + HUD / GLO QR.
@@ -789,6 +803,51 @@ void fm1_viz_app_on_ext_midi(fm1_viz_app_t *app, const uint8_t *midi_bytes, size
         uint8_t prog = midi_bytes[1] & 0x7Fu;
         uint8_t ns = viz_scenes_count();
         if (ns > 0u) app->frame.scene_id = (uint8_t)(prog % ns);
+    }
+}
+
+void fm1_viz_app_on_ble_sysex(fm1_viz_app_t *app, const uint8_t *midi_bytes, size_t len) {
+    if (!app || !midi_bytes || len == 0u) return;
+    for (size_t i = 0u; i < len; i++) {
+        uint8_t b = midi_bytes[i];
+        if (b >= 0xF8u) continue;
+        if (b == VIZ_SYSEX_START) {
+            app->ble_in_sysex  = true;
+            app->ble_sysex_len = 0u;
+            app->ble_sysex_buf[app->ble_sysex_len++] = b;
+            continue;
+        }
+        if (!app->ble_in_sysex) continue;
+        if (app->ble_sysex_len < sizeof(app->ble_sysex_buf)) {
+            app->ble_sysex_buf[app->ble_sysex_len++] = b;
+        } else {
+            app->ble_in_sysex  = false;
+            app->ble_sysex_len = 0u;
+            continue;
+        }
+        if (b == VIZ_SYSEX_END) {
+            app->ble_in_sysex = false;
+            uint8_t raw[200];
+            size_t raw_len = viz_sysex_decode(app->ble_sysex_buf, app->ble_sysex_len, raw, sizeof(raw));
+            app->ble_sysex_len = 0u;
+            if (raw_len < 4u || raw[0] != VIZ_PKT_MAGIC_0 || raw[1] != VIZ_PKT_MAGIC_1 ||
+                raw[2] != VIZ_PKT_VERSION) {
+                continue;
+            }
+            if (raw[3] == VIZ_PKT_TELEMETRY) {
+                viz_telemetry_pkt_t pkt;
+                if (viz_proto_validate_telemetry(raw, raw_len, &pkt)) {
+                    on_incoming_telemetry(&pkt, app);
+                }
+            } else if (raw[3] == VIZ_PKT_PRESET_PUSH) {
+                viz_user_preset_t preset;
+                if (viz_proto_validate_preset(raw, raw_len, &preset)) {
+                    on_incoming_preset(&preset, app);
+                }
+            } else if (raw[3] == VIZ_PKT_REC_STATE && raw_len >= 6u) {
+                on_incoming_rec_state(raw[4], (int8_t)raw[5], app);
+            }
+        }
     }
 }
 

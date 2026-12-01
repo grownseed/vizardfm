@@ -852,6 +852,10 @@ void hal_ble_get_name(char *buf, size_t buf_len) {
     snprintf(buf, buf_len, "%s", g_ble_name_cache);
 }
 
+bool hal_ble_midi_send(const uint8_t *midi_bytes, size_t len) {
+    return vizard_ble_midi_send(midi_bytes, len);
+}
+
 /* Answer M-UPGRADE identity handshakes with the full FELUCCA_ID ("FM-1_5891")
  * even on the plain 7-byte HS_QUERY so The Firmware Hub's exact whoIs() matcher
  * recognizes VizardFM directly instead of seeing a 3-digit truncated "FM-1_589". */

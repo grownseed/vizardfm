@@ -778,6 +778,44 @@ static void test_ble_midi_decoder_and_routing(void) {
     assert(app.dsp.beat_pulse >= 220u);
     assert(app.frame.params[1] == 160u);
     assert(app.frame.scene_id == 5u);
+
+    /* Bidirectional BLE-MIDI SysEx in USB Host mode:
+     * 1) Downstream BBS -> FM-1 telemetry SysEx updates scene, palette & BPM even in USB Host mode */
+    assert(fm1_viz_app_set_usb_role(&app, true));
+    viz_frame_t tf = {0};
+    tf.scene_id = 3u;
+    tf.palette_id = 4u;
+    tf.rms = 180u;
+    viz_telemetry_pkt_t tpkt;
+    viz_proto_pack_telemetry(&tpkt, 7u, &tf, 0u, 0u, -12, 132u,
+                             (uint8_t)(VIZ_CTRL_MASK_SCENE_PAL | VIZ_CTRL_MASK_BBS_AUDIO));
+    uint8_t sx[128];
+    size_t slen = viz_sysex_encode((const uint8_t *)&tpkt, sizeof(tpkt), sx, sizeof(sx));
+    assert(slen > 10u);
+    for (size_t i = 0; i < slen; i += 3u) {
+        size_t chunk = (slen - i >= 3u) ? 3u : (slen - i);
+        fm1_viz_app_on_ble_sysex(&app, sx + i, chunk);
+    }
+    assert(app.frame.scene_id == 3u);
+    assert(app.frame.palette_id == 4u);
+    assert(app.ui.bpm == 132u);
+
+    /* 2) Upstream FM-1 -> BBS control SysEx over BLE-MIDI when BLE central is connected */
+    hal_host_state_t *hs = hal_host_state();
+    hs->ble_enabled = true;
+    hs->ble_connected = true;
+    hs->ble_midi_tx_count = 0u;
+    app.splash_active = false;
+    memset(&hs->next_input, 0, sizeof(hs->next_input));
+    hs->next_input.master_pot = 128;
+    hs->next_input.encoder_delta[ENC_PRESETS] = 1;
+    fm1_viz_app_step(&app, 1100u);
+    assert(hs->ble_midi_tx_count > 0u);
+    uint8_t raw_ctrl[32];
+    size_t rlen = viz_sysex_decode(hs->last_ble_midi_tx, hs->last_ble_midi_tx_len, raw_ctrl, sizeof(raw_ctrl));
+    assert(rlen == sizeof(viz_ctrl_pkt_t));
+    assert(raw_ctrl[3] == VIZ_PKT_CONTROL_EVENT);
+    assert(raw_ctrl[4] == VIZ_CTRL_SCENE);
     fm1_viz_app_shutdown(&app);
 }
 

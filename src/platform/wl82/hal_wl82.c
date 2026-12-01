@@ -347,5 +347,9 @@ void hal_ble_set_fast_adv(bool fast) { (void)fast; }
 void hal_ble_get_name(char *buf, size_t buf_len) {
     if (buf && buf_len) snprintf(buf, buf_len, "VizardFM");
 }
+bool hal_ble_midi_send(const uint8_t *midi_bytes, size_t len) {
+    (void)midi_bytes; (void)len;
+    return false;
+}
 
 #endif /* FM1_TARGET_WL82 */

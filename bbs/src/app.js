@@ -138,7 +138,9 @@ const transport = new Fm1Transport((evt) => {
 }, (status) => {
   const el = $('conn-status');
   el.textContent = status;
-  el.classList.toggle('ok', status.includes('Connected') || status.startsWith('USB WebMIDI:'));
+  el.classList.toggle('ok', status.includes('Connected') || status.startsWith('USB WebMIDI:') || status.startsWith('BLE-MIDI:'));
+  const bleBtn = $('btn-connect-ble');
+  if (bleBtn) bleBtn.classList.toggle('active', transport.mode === 'BLE');
   updateGloSummary();
 }, null, (via) => {
   // Whenever FM-1 and BBS (re)establish a link, negotiate master state based on who is processing audio
@@ -815,6 +817,7 @@ function initUi() {
   // Connectivity section
   $('btn-connect-ws').onclick = () => transport.connectWebSocket();
   $('btn-connect-midi').onclick = () => transport.connectWebMidi();
+  if ($('btn-connect-ble')) $('btn-connect-ble').onclick = () => transport.connectBleMidi();
   $('btn-wifi-open').onclick = openWifiModal;
   if ($('btn-wifi-refresh')) $('btn-wifi-refresh').onclick = refreshWifiModal;
   $('btn-graphics').onclick = () => toggleGraphicsOnly();
@@ -1052,7 +1055,7 @@ function initUi() {
     transport.connectWebSocket();
   } else {
     const st = $('conn-status');
-    if (st) st.textContent = 'Playground · USB WebMIDI';
+    if (st) st.textContent = 'Playground · USB / BLE';
   }
 }
 

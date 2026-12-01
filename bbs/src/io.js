@@ -515,6 +515,91 @@ export class AudioHub {
   }
 }
 
+export const BLE_MIDI_SVC  = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
+export const BLE_MIDI_CHAR = '7772e5db-3868-4112-a1a9-f2669d106bf3';
+
+export function bleMidiEncodeSysex(sx, maxChunk = 180, tsMs = 0) {
+  if (!sx || sx.length < 2 || sx[0] !== 0xf0 || sx[sx.length - 1] !== 0xf7) return [];
+  const ts = (tsMs | 0) & 0x1fff;
+  const hdr = 0x80 | ((ts >> 7) & 0x3f);
+  const lo = 0x80 | (ts & 0x7f);
+  const cap = Math.max(8, maxChunk | 0);
+  if (sx.length + 3 <= cap) {
+    const out = new Uint8Array(sx.length + 3);
+    out[0] = hdr;
+    out[1] = lo;
+    out.set(sx.subarray(0, sx.length - 1), 2);
+    out[sx.length + 1] = lo;
+    out[sx.length + 2] = 0xf7;
+    return [out];
+  }
+  const chunks = [];
+  let cur = [hdr, lo, 0xf0];
+  for (let i = 1; i < sx.length - 1; i++) {
+    if (cur.length >= cap) {
+      chunks.push(new Uint8Array(cur));
+      cur = [hdr];
+    }
+    cur.push(sx[i]);
+  }
+  if (cur.length + 2 <= cap) {
+    cur.push(lo, 0xf7);
+    chunks.push(new Uint8Array(cur));
+  } else {
+    chunks.push(new Uint8Array(cur));
+    chunks.push(new Uint8Array([hdr, lo, 0xf7]));
+  }
+  return chunks;
+}
+
+export function bleMidiDecodePacket(data, rx) {
+  const out = [];
+  if (!data || data.length < 2 || (data[0] & 0xc0) !== 0x80) return out;
+  let afterTs = false;
+  for (let i = 1; i < data.length; i++) {
+    const b = data[i];
+    if (b >= 0x80) {
+      if (!afterTs) { afterTs = true; continue; }
+      afterTs = false;
+      if (b >= 0xf8) {
+        out.push(new Uint8Array([b]));
+      } else if (b === 0xf0) {
+        rx.inSysex = true; rx.sysex = [0xf0]; rx.rs = 0; rx.need = 0;
+      } else if (b === 0xf7) {
+        if (rx.inSysex) {
+          rx.sysex.push(0xf7);
+          out.push(new Uint8Array(rx.sysex));
+          rx.inSysex = false; rx.sysex = [];
+        }
+      } else {
+        rx.inSysex = false; rx.sysex = [];
+        const need = b < 0xf0 ? ((b & 0xe0) === 0xc0 ? 1 : 2) : (b === 0xf2 ? 2 : (b === 0xf1 || b === 0xf3 ? 1 : 0));
+        rx.rs = b < 0xf0 ? b : 0;
+        if (need === 0) { out.push(new Uint8Array([b])); rx.need = 0; }
+        else { rx.msg = [b]; rx.need = need; }
+      }
+    } else {
+      afterTs = false;
+      if (rx.inSysex) {
+        if (rx.sysex.length < 512) rx.sysex.push(b);
+      } else {
+        if (rx.need === 0 && rx.rs) {
+          rx.msg = [rx.rs];
+          rx.need = (rx.rs & 0xe0) === 0xc0 ? 1 : 2;
+        }
+        if (rx.need > 0) {
+          rx.msg.push(b);
+          if (rx.msg.length === rx.need + 1) {
+            out.push(new Uint8Array(rx.msg));
+            rx.msg = []; rx.need = 0;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export class Fm1Transport {
   constructor(onCtrlEvent, onStatus, onLog = null, onConnect = null) {
     this.onCtrlEvent = onCtrlEvent;
@@ -531,6 +616,13 @@ export class Fm1Transport {
     this.midiIns = [];
     this.midiRebindTimer = null;
     this.sysexEnabled = false;
+    this.bleDevice = null;
+    this.bleChar = null;
+    this.bleChunkMax = 180;
+    this.bleTxBusy = false;
+    this.bleUrgentQ = [];
+    this.bleLatestTelem = null;
+    this.bleRxState = { inSysex: false, sysex: [], rs: 0, msg: [], need: 0 };
     this.rxCount = 0;
     this.txCount = 0;
     this.lastToggleMs = {};
@@ -720,6 +812,124 @@ export class Fm1Transport {
     return autoBindVizardPorts();
   }
 
+  disconnectBleMidi() {
+    this.bleUrgentQ = [];
+    this.bleLatestTelem = null;
+    this.bleTxBusy = false;
+    const dev = this.bleDevice;
+    this.bleChar = null;
+    this.bleDevice = null;
+    if (dev?.gatt?.connected) {
+      try { dev.gatt.disconnect(); } catch { }
+    }
+    if (this.mode === 'BLE') {
+      this.mode = 'DISCONNECTED';
+      this.onStatus('BLE-MIDI Disconnected');
+    }
+  }
+
+  async connectBleMidi() {
+    if (this.mode === 'BLE' && this.bleChar) {
+      this.disconnectBleMidi();
+      return false;
+    }
+    if (typeof navigator === 'undefined' || !navigator.bluetooth) {
+      const hint = (typeof window !== 'undefined' && !window.isSecureContext)
+        ? ' (requires HTTPS or localhost)'
+        : ' (use Chrome/Edge)';
+      this.onStatus(`Web Bluetooth unavailable${hint}`);
+      return false;
+    }
+    try {
+      this.onStatus('Scanning BLE-MIDI...');
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [BLE_MIDI_SVC] }],
+      });
+      this.disconnectBleMidi();
+      this.bleDevice = device;
+      this.bleChunkMax = 180;
+      this.bleRxState = { inSysex: false, sysex: [], rs: 0, msg: [], need: 0 };
+      device.addEventListener('gattserverdisconnected', () => {
+        if (this.bleDevice === device) {
+          this.bleChar = null;
+          this.bleUrgentQ = [];
+          this.bleLatestTelem = null;
+          this.bleTxBusy = false;
+          if (this.mode === 'BLE') {
+            this.mode = 'DISCONNECTED';
+            this.onStatus('BLE-MIDI Disconnected');
+          }
+        }
+      });
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(BLE_MIDI_SVC);
+      const ch = await service.getCharacteristic(BLE_MIDI_CHAR);
+      ch.addEventListener('characteristicvaluechanged', (ev) => {
+        const v = ev.target?.value;
+        if (!v) return;
+        const u8 = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        const msgs = bleMidiDecodePacket(u8, this.bleRxState);
+        for (const m of msgs) this.handleMidiIn(m, 'BLE');
+      });
+      await ch.startNotifications();
+      this.bleChar = ch;
+      this.mode = 'BLE';
+      const name = device.name || 'VizardFM';
+      this.onStatus(`BLE-MIDI: ${name}`);
+      this.logMsg('SYS', 'BLE', null, `Connected ${name}`);
+      if (this.onConnect) this.onConnect('BLE', false);
+      return true;
+    } catch (err) {
+      if (err?.name !== 'NotFoundError') {
+        this.onStatus(`BLE-MIDI failed: ${err?.message || err}`);
+        this.logMsg('ERR', 'BLE', null, `${err?.message || err}`);
+      } else if (this.mode === 'DISCONNECTED') {
+        this.onStatus('Offline');
+      }
+      return false;
+    }
+  }
+
+  async flushBleTx() {
+    if (this.bleTxBusy || !this.bleChar || this.mode !== 'BLE') return;
+    this.bleTxBusy = true;
+    try {
+      while (this.bleChar && this.mode === 'BLE') {
+        const next = this.bleUrgentQ.length ? this.bleUrgentQ.shift() : this.bleLatestTelem;
+        if (!next) break;
+        if (next === this.bleLatestTelem) this.bleLatestTelem = null;
+        const ts = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        let chunks = bleMidiEncodeSysex(next.sx, this.bleChunkMax, ts);
+        for (let i = 0; i < chunks.length; i++) {
+          if (!this.bleChar || this.mode !== 'BLE') break;
+          try {
+            if (this.bleChar.writeValueWithoutResponse) await this.bleChar.writeValueWithoutResponse(chunks[i]);
+            else await this.bleChar.writeValue(chunks[i]);
+          } catch (err) {
+            if (this.bleChunkMax > 20 && chunks[i].length > 20) {
+              this.bleChunkMax = 20;
+              chunks = bleMidiEncodeSysex(next.sx, 20, ts);
+              i = -1;
+              continue;
+            }
+            throw err;
+          }
+        }
+        this.txCount++;
+        if (next.label || (this.txCount % 60 === 1)) {
+          this.logMsg('TX', 'BLE', next.sx, next.label || `telemetry #${this.txCount}`);
+        }
+      }
+    } catch (err) {
+      this.logMsg('ERR', 'BLE', null, `BLE TX failed: ${err?.message || err}`);
+    } finally {
+      this.bleTxBusy = false;
+      if ((this.bleUrgentQ.length || this.bleLatestTelem) && this.bleChar && this.mode === 'BLE') {
+        setTimeout(() => this.flushBleTx(), 4);
+      }
+    }
+  }
+
   emitCtrlDedup(evt) {
     if (evt.subtype === CTRL_SUBTYPE.GRAPHICS_ONLY || evt.subtype === CTRL_SUBTYPE.TAP_TEMPO) {
       const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -735,6 +945,11 @@ export class Fm1Transport {
     this.rxCount++;
     if (data[0] === 0xf0) {
       const raw = sysexDecode(data);
+      if (raw && raw.length >= 48 && raw[0] === 0x46 && raw[1] === 0x56 && raw[3] === PKT_TYPE.TELEMETRY && portName === 'BLE') {
+        const t = parseTelemetryPacket(raw);
+        if (t && this.onTelemetry) this.onTelemetry(t);
+        return;
+      }
       const ctrl = raw ? parseCtrlPacket(raw) : null;
       let detail = 'SysEx (non-Vizard)';
       if (ctrl) {
@@ -778,6 +993,17 @@ export class Fm1Transport {
   }
 
   sendRaw(bytes, label = '', urgent = true) {
+    if (this.mode === 'BLE' && this.bleChar) {
+      const sx = sysexEncode(bytes);
+      if (urgent) {
+        if (this.bleUrgentQ.length >= 12) this.bleUrgentQ.shift();
+        this.bleUrgentQ.push({ sx, label });
+      } else {
+        this.bleLatestTelem = { sx, label };
+      }
+      this.flushBleTx();
+      return true;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       if (!urgent && this.ws.bufferedAmount > 512) return false;
       this.ws.send(bytes);

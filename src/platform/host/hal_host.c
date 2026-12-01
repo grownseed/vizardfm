@@ -394,3 +394,13 @@ void hal_ble_get_name(char *buf, size_t buf_len) {
     if (!buf || !buf_len) return;
     snprintf(buf, buf_len, "VizardFM SIM");
 }
+
+bool hal_ble_midi_send(const uint8_t *midi_bytes, size_t len) {
+    ensure_init();
+    if (!g_host.ble_enabled || !g_host.ble_connected || !midi_bytes || len == 0u) return false;
+    size_t n = (len > sizeof(g_host.last_ble_midi_tx)) ? sizeof(g_host.last_ble_midi_tx) : len;
+    memcpy(g_host.last_ble_midi_tx, midi_bytes, n);
+    g_host.last_ble_midi_tx_len = n;
+    g_host.ble_midi_tx_count++;
+    return true;
+}

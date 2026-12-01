@@ -47,6 +47,9 @@ typedef struct {
     bool             ble_enabled;
     bool             ble_connected;
     bool             ble_fast_adv;
+    uint8_t          last_ble_midi_tx[256];
+    size_t           last_ble_midi_tx_len;
+    uint32_t         ble_midi_tx_count;
 
     /* Audio DAC pass-through capture */
     bool             dac_active;

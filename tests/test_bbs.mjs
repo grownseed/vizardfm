@@ -22,7 +22,7 @@ import {
   TALKING_HEAD_FACTORY_PRESETS, formatTalkingHeadParam, randomizeTalkingHeadParams, TalkingHeadEngine,
 } from '../bbs/src/scenes/talking_head.js';
 import { BUILTIN_PALETTES, SCENE_NAMES } from '../bbs/src/renderer.js';
-import { Fm1Transport, AutoBpmTracker } from '../bbs/src/io.js';
+import { Fm1Transport, AutoBpmTracker, bleMidiEncodeSysex, bleMidiDecodePacket, BLE_MIDI_SVC } from '../bbs/src/io.js';
 
 // 1. Telemetry packet exact layout & CRC16
 const state = {
@@ -304,6 +304,30 @@ assert.equal(rxEvts[4].subtype, CTRL_SUBTYPE.KNOB);
 assert.equal(rxEvts[4].id, 3);
 assert.equal(rxEvts[4].val, 210);
 
+// 9b. Verify BLE-MIDI 1.0 SysEx encode/decode (single-packet MTU 180 + chunked MTU 20) and BLE telemetry routing
+{
+  for (const maxChunk of [180, 20]) {
+    const chunks = bleMidiEncodeSysex(sx, maxChunk, 1234);
+    assert.ok(chunks.length >= (maxChunk === 20 ? 3 : 1));
+    for (const c of chunks) {
+      assert.ok(c.length <= maxChunk, `BLE chunk ${c.length} exceeded ${maxChunk}`);
+      assert.equal(c[0] & 0xc0, 0x80, 'BLE-MIDI header must have bit7=1, bit6=0');
+    }
+    const rx = { inSysex: false, sysex: [], rs: 0, msg: [], need: 0 };
+    const decodedMsgs = [];
+    for (const c of chunks) decodedMsgs.push(...bleMidiDecodePacket(c, rx));
+    assert.equal(decodedMsgs.length, 1);
+    assert.deepEqual(decodedMsgs[0], sx);
+  }
+  let bleTelem = null;
+  const bleTx = new Fm1Transport(() => {}, () => {});
+  bleTx.onTelemetry = (t) => { bleTelem = t; };
+  bleTx.handleMidiIn(sx, 'BLE');
+  assert.ok(bleTelem, 'BLE telemetry SysEx should route to onTelemetry');
+  assert.equal(bleTelem.bpm, 128);
+  assert.equal(bleTelem.rms, 185);
+}
+
 // 10. Verify Auto-BPM onset autocorrelation tracker across tempos & silence hold
 {
   const bpm = new AutoBpmTracker();
@@ -344,6 +368,7 @@ assert.ok(!html.includes('<!--BBS_USER_GUIDE_HTML-->'), 'Unexpanded User Guide p
 assert.ok(html.includes('precision highp float;') && html.includes('void main() {'), 'Multi-line GLSL template literal corrupted');
 assert.ok(html.includes('MediaRecorder') && html.includes('isConfigSupported'), 'Missing WebCodecs probe or MediaRecorder fallback');
 assert.ok(html.includes('effRmsDb'), 'Missing unified FM-1/local RMS dB for Auto-Rec');
+assert.ok(html.includes('id="btn-connect-ble"') && html.includes(BLE_MIDI_SVC), 'Missing Web Bluetooth BLE-MIDI button or service UUID');
 const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
 assert.ok(m, 'Missing inlined script in bbs.html.gz');
 new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!

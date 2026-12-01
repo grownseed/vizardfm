@@ -21,11 +21,17 @@
 
 #include "ble/ble_stack.c"
 
-/* Dedicated lock-free SPSC ring: BLE RX IRQ (prio 2) writes, main loop drains */
-#define VIZ_BLE_MIDI_RING_N 64u
+/* Dedicated lock-free SPSC rings:
+ *   RX: BLE RX IRQ (prio 2) writes, main loop drains (256 slots fits multi-packet SysEx)
+ *   TX: main loop writes atomically per SysEx/MIDI msg, BLE ATT event IRQ drains */
+#define VIZ_BLE_MIDI_RING_N 256u
+#define VIZ_BLE_TX_RING_N   128u
 static volatile uint32_t g_ble_midi_ring[VIZ_BLE_MIDI_RING_N];
 static volatile uint32_t g_ble_midi_w, g_ble_midi_r;
 static volatile uint32_t g_ble_midi_drops;
+static volatile uint32_t g_ble_tx_pkt[VIZ_BLE_TX_RING_N];
+static volatile uint32_t g_ble_tx_ms[VIZ_BLE_TX_RING_N];
+static volatile uint32_t g_ble_tx_w, g_ble_tx_r;
 static volatile uint8_t  g_ble_ready;
 static bool              g_ble_hw_up;
 static bool              g_ble_enabled;
@@ -33,12 +39,58 @@ static bool              g_ble_fast_adv = true;
 static char              g_ble_name_cache[20] = "VizardFM";
 
 BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) {
-    (void)pkt;
-    (void)t_ms;
-    return 0; /* Receive-only peripheral for visualizer control */
+    uint32_t r = g_ble_tx_r;
+    if (r == g_ble_tx_w) return 0;
+    *pkt  = g_ble_tx_pkt[r & (VIZ_BLE_TX_RING_N - 1u)];
+    *t_ms = g_ble_tx_ms[r & (VIZ_BLE_TX_RING_N - 1u)];
+    return 1;
 }
 
 BLE_API void ble_app_midi_pop(void) {
+    g_ble_tx_r++;
+}
+
+static bool vizard_ble_midi_send(const uint8_t *midi_bytes, size_t len) {
+    if (!g_ble_ready || !midi_bytes || len == 0u) return false;
+    uint32_t t = fm1_ms;
+    uint32_t w = g_ble_tx_w;
+    uint32_t r = g_ble_tx_r;
+    if (midi_bytes[0] == 0xF0u) {
+        uint32_t need = (uint32_t)((len + 2u) / 3u);
+        if ((uint32_t)(VIZ_BLE_TX_RING_N - (w - r)) < need) return false;
+        size_t i = 0u;
+        while (i < len) {
+            size_t rem = len - i;
+            uint8_t b0 = midi_bytes[i];
+            uint8_t b1 = (rem > 1u) ? midi_bytes[i + 1u] : 0u;
+            uint8_t b2 = (rem > 2u) ? midi_bytes[i + 2u] : 0u;
+            uint8_t cin;
+            if (rem > 3u)       { cin = 0x04u; i += 3u; }
+            else if (rem == 3u) { cin = 0x07u; i += 3u; }
+            else if (rem == 2u) { cin = 0x06u; i += 2u; }
+            else                { cin = 0x05u; i += 1u; }
+            uint32_t slot = w & (VIZ_BLE_TX_RING_N - 1u);
+            g_ble_tx_pkt[slot] = (uint32_t)cin | ((uint32_t)b0 << 8) |
+                                 ((uint32_t)b1 << 16) | ((uint32_t)b2 << 24);
+            g_ble_tx_ms[slot]  = t;
+            w++;
+        }
+        RING_PUBLISH();
+        g_ble_tx_w = w;
+        return true;
+    }
+    if (len >= 3u) {
+        if ((uint32_t)(w - r) >= VIZ_BLE_TX_RING_N) return false;
+        uint8_t cin = (uint8_t)(midi_bytes[0] >> 4);
+        uint32_t slot = w & (VIZ_BLE_TX_RING_N - 1u);
+        g_ble_tx_pkt[slot] = (uint32_t)cin | ((uint32_t)midi_bytes[0] << 8) |
+                             ((uint32_t)midi_bytes[1] << 16) | ((uint32_t)midi_bytes[2] << 24);
+        g_ble_tx_ms[slot]  = t;
+        RING_PUBLISH();
+        g_ble_tx_w = w + 1u;
+        return true;
+    }
+    return false;
 }
 
 BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts) {
@@ -163,6 +215,11 @@ static void drain_ble_midi(fm1_viz_app_t *app) {
         g_ble_midi_r++;
         uint8_t cin = (uint8_t)(pkt & 0x0Fu);
         uint8_t bytes[3] = { (uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24) };
+        if (cin == 0x4u || cin == 0x5u || cin == 0x6u || cin == 0x7u) {
+            size_t n = (cin == 0x4u || cin == 0x7u) ? 3u : (cin == 0x6u) ? 2u : 1u;
+            fm1_viz_app_on_ble_sysex(app, bytes, n);
+            continue;
+        }
         size_t n = 0;
         if (cin == 0x8u || cin == 0x9u || cin == 0xAu || cin == 0xBu || cin == 0xEu) n = 3u;
         else if (cin == 0xCu || cin == 0xDu) n = 2u;

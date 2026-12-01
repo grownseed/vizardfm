@@ -66,6 +66,11 @@ typedef struct {
     uint32_t            last_bbs_audio_ms;
     uint32_t            last_tx_audio_ms;
     uint16_t            tx_telem_seq;
+
+    /* Bidirectional BLE-MIDI SysEx reassembly (works in both USB Device and USB Host modes) */
+    bool                ble_in_sysex;
+    uint16_t            ble_sysex_len;
+    uint8_t             ble_sysex_buf[256];
 } fm1_viz_app_t;
 
 bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrough);
@@ -73,6 +78,7 @@ bool fm1_viz_app_set_usb_role(fm1_viz_app_t *app, bool host_mode);
 bool fm1_viz_app_set_wifi_mode(fm1_viz_app_t *app, uint8_t target_wifi_mode);
 bool fm1_viz_app_switch_mode(fm1_viz_app_t *app, fm1_op_mode_t target_mode);
 void fm1_viz_app_on_ext_midi(fm1_viz_app_t *app, const uint8_t *midi_bytes, size_t len, uint32_t now_ms);
+void fm1_viz_app_on_ble_sysex(fm1_viz_app_t *app, const uint8_t *midi_bytes, size_t len);
 void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms);
 void fm1_viz_app_shutdown(fm1_viz_app_t *app);
 

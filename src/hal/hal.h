@@ -130,5 +130,6 @@ bool             hal_ble_is_enabled(void);
 bool             hal_ble_is_connected(void);
 void             hal_ble_set_fast_adv(bool fast);
 void             hal_ble_get_name(char *buf, size_t buf_len);
+bool             hal_ble_midi_send(const uint8_t *midi_bytes, size_t len);
 
 #endif /* FM1_HAL_H */
