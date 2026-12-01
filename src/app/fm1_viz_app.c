@@ -662,13 +662,16 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
 
     /* 3. Pull unified audio telemetry (local Q15 FFT or browser WS/WebMIDI) with sync delay */
     bool local_audio = fm1_has_local_audio(app, now_ms);
+    bool bbs_audio_active = (app->last_bbs_audio_ms > 0u) &&
+                            (elapsed_ms_since(now_ms, app->last_bbs_audio_ms) < 2000u);
     audio_fft_fill_frame(&app->dsp, &app->frame, app->config.globals.sync_delay_ms);
 
-    /* Apply local Auto-BPM (or MIDI clock BPM in USB Host) when not driven by external BBS telemetry
-     * and the user hasn't manually tapped tempo in the last 10 seconds */
+    /* Apply local Auto-BPM (or MIDI clock BPM in USB Host) whenever BBS is NOT driving audio
+     * and the user hasn't manually tapped tempo in the last 10 seconds (works even while BBS
+     * is connected over Wi-Fi monitoring FM-1 USB Host audio). */
     bool recent_tap = (app->ui.tap_count >= 2u) &&
                       (elapsed_ms_since(now_ms, app->ui.tap_times_ms[app->ui.tap_count - 1u]) < 10000u);
-    if (!ext_active && !recent_tap) {
+    if (!bbs_audio_active && !recent_tap) {
         if (app->usb_host_mode && app->usb_host.midi_clock_ticks >= 24u &&
             app->usb_host.detected_bpm >= 40u && app->usb_host.detected_bpm <= 240u) {
             app->ui.bpm = app->usb_host.detected_bpm;
@@ -679,8 +682,6 @@ void fm1_viz_app_step(fm1_viz_app_t *app, uint32_t now_ms) {
 
     /* 3b. Stream local Q15 FFT audio telemetry upstream to connected BBS WebSocket clients (~20 Hz)
      * whenever FM-1 has local UAC audio (e.g. FM-1 A in USB Host) and BBS has no active audio source. */
-    bool bbs_audio_active = (app->last_bbs_audio_ms > 0u) &&
-                            (elapsed_ms_since(now_ms, app->last_bbs_audio_ms) < 2000u);
     if (local_audio && !bbs_audio_active && app->net_srv.running &&
         net_server_ws_client_count(&app->net_srv) > 0u &&
         (app->last_tx_audio_ms == 0u || elapsed_ms_since(now_ms, app->last_tx_audio_ms) >= 50u)) {

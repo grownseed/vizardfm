@@ -1064,7 +1064,15 @@ function frameLoop(nowMs) {
     state.waveform = null;
     state.rms = fm1Audio.rms;
     state.beatPulse = fm1Audio.beatPulse;
-    if (autoBpmEnabled && fm1Audio.bpm >= 40 && fm1Audio.bpm <= 240) state.bpm = fm1Audio.bpm;
+    if (autoBpmEnabled && fm1Audio.bpm >= 40 && fm1Audio.bpm <= 240) {
+      const bpmEl = $('bpm-pill');
+      const changed = state.bpm !== fm1Audio.bpm;
+      state.bpm = fm1Audio.bpm;
+      if (bpmEl && (changed || !bpmEl.classList.contains('ok'))) {
+        bpmEl.textContent = `${state.bpm} BPM · AUTO*`;
+        bpmEl.classList.add('ok');
+      }
+    }
     $('audio-status').textContent = 'FM-1 USB AUDIO';
   } else {
     state.bands.set(audio.bands);
@@ -1072,7 +1080,7 @@ function frameLoop(nowMs) {
     state.rms = audio.rms;
     state.beatPulse = audio.beatPulse;
   }
-  if (autoBpmEnabled && audio.bpmLocked && audio.detectedBpm >= 40 && audio.detectedBpm <= 240) {
+  if (!useFm1Audio && autoBpmEnabled && audio.bpmLocked && audio.detectedBpm >= 40 && audio.detectedBpm <= 240) {
     if (state.bpm !== audio.detectedBpm) {
       state.bpm = audio.detectedBpm;
       const bpmEl = $('bpm-pill');
@@ -1083,7 +1091,7 @@ function frameLoop(nowMs) {
     } else {
       $('bpm-pill')?.classList.add('ok');
     }
-  } else if (autoBpmEnabled) {
+  } else if (!useFm1Audio && autoBpmEnabled) {
     const bpmEl = $('bpm-pill');
     if (bpmEl && bpmEl.classList.contains('ok')) {
       bpmEl.textContent = `${state.bpm} BPM · AUTO`;

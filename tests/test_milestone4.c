@@ -957,6 +957,16 @@ static void test_wireless_power_and_glo_menu(void) {
     assert(app.usb_host_mode == true);
     assert(app.wifi_mode == 0u);
     assert(app.net_srv.running == false);
+
+    /*    c) Local FM-1 Auto-BPM still updates while BBS is connected without browser audio */
+    app.last_ext_telemetry_ms = 100150u;
+    app.last_bbs_audio_ms     = 0u;
+    app.dsp.bpm_locked        = true;
+    app.dsp.detected_bpm      = 134u;
+    app.ui.bpm                = 120u;
+    fm1_viz_app_step(&app, 100180);
+    assert(app.ui.bpm == 134u);
+
     hs->usb_drp_pc_detected = true;
     fm1_viz_app_step(&app, 100200);
     assert(app.usb_host_mode == false);
