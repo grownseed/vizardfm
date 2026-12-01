@@ -834,9 +834,10 @@ export class Fm1Transport {
       return false;
     }
     if (typeof navigator === 'undefined' || !navigator.bluetooth) {
+      const isLinux = typeof navigator !== 'undefined' && /linux/i.test(navigator.userAgent || '') && !/android/i.test(navigator.userAgent || '');
       const hint = (typeof window !== 'undefined' && !window.isSecureContext)
         ? ' (requires HTTPS or localhost)'
-        : ' (use Chrome/Edge)';
+        : (isLinux ? ' (on Linux Chrome enable chrome://flags/#enable-web-bluetooth)' : ' (use Chrome/Edge)');
       this.onStatus(`Web Bluetooth unavailable${hint}`);
       return false;
     }

@@ -1049,13 +1049,17 @@ function initUi() {
     /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|.*\.local)$/i.test(location.hostname) ||
     location.protocol === 'file:'
   );
+  const canBle = !isLocalDevice && typeof window !== 'undefined' && window.isSecureContext &&
+    typeof navigator !== 'undefined' && !!navigator.bluetooth;
+  const bleBtn = $('btn-connect-ble');
+  if (bleBtn) bleBtn.classList.toggle('hidden', !canBle);
   if (isLocalDevice) {
     const st = $('conn-status');
     if (st) st.textContent = 'Connecting Wi-Fi WS...';
     transport.connectWebSocket();
   } else {
     const st = $('conn-status');
-    if (st) st.textContent = 'Playground · USB / BLE';
+    if (st) st.textContent = canBle ? 'Playground · USB / BLE' : 'Playground · USB WebMIDI';
   }
 }
 
