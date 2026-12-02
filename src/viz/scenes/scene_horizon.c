@@ -83,14 +83,22 @@ static void scene_horizon_init(void) {
     g_hw_last_main = 0xFFu;
 }
 
-static void hw_draw_backdrop(uint16_t *fb, uint16_t bd_top, uint16_t bd_bot) {
-    if (bd_top == bd_bot) {
+static void hw_draw_backdrop(uint16_t *fb, uint16_t bd_top, uint16_t bd_mid, uint16_t bd_bot) {
+    if (bd_top == bd_mid && bd_mid == bd_bot) {
         gfx_clear(fb, bd_top);
         return;
     }
+    const int split_y = 148; /* Horizon sunset band just above HW_ROAD_Y */
     for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
-        uint8_t t = (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1));
-        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(bd_top, bd_bot, t));
+        uint16_t rc;
+        if (y <= split_y) {
+            uint8_t t = (uint8_t)((y * 255) / split_y);
+            rc = rgb565_lerp(bd_top, bd_mid, t);
+        } else {
+            uint8_t t = (uint8_t)(((y - split_y) * 255) / (VIZ_DISP_HEIGHT - 1 - split_y));
+            rc = rgb565_lerp(bd_mid, bd_bot, t);
+        }
+        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rc);
     }
 }
 
@@ -804,8 +812,8 @@ static void hw_draw_landscape(uint16_t *fb, uint8_t land_opt, uint32_t dist_px, 
     }
 }
 
-static void hw_draw_road(uint16_t *fb, uint32_t dist_px, uint16_t col, uint16_t dim, uint16_t main_col) {
-    gfx_fill_rect(fb, 0, HW_ROAD_Y, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT - HW_ROAD_Y, rgb565(7, 12, 16));
+static void hw_draw_road(uint16_t *fb, uint32_t dist_px, uint16_t road_bg, uint16_t col, uint16_t dim, uint16_t main_col) {
+    gfx_fill_rect(fb, 0, HW_ROAD_Y, VIZ_DISP_WIDTH, VIZ_DISP_HEIGHT - HW_ROAD_Y, road_bg);
     gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, HW_ROAD_Y, col);
     gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, HW_ROAD_Y + 3, dim);
     int off = hw_wrap((int)dist_px, 32);
@@ -1286,12 +1294,12 @@ static void scene_horizon_render(uint16_t *fb, const viz_frame_t *f, const viz_s
         }
     }
 
-    hw_draw_backdrop(fb, wc.bd_top, wc.bd_bot);
+    hw_draw_backdrop(fb, wc.bd_top, wc.bd_mid, wc.bd_bot);
     hw_draw_sky(fb, sky_opt, dist_px, ctx->frame_num, e_sky, sky_col, rgb565_scale(sky_col, 115));
     hw_draw_visualizer(fb, viz_opt, f, ctx, viz_col, rgb565_scale(viz_col, 130));
     hw_draw_landscape(fb, land_opt, dist_px, ctx->frame_num, e_land, opacity, land_col, rgb565_scale(land_col, 120));
     if (main_opt || bg_opt || land_opt) {
-        hw_draw_road(fb, dist_px, land_col, rgb565_scale(land_col, 110), main_col);
+        hw_draw_road(fb, dist_px, rgb565_scale(wc.bd_bot, 150), land_col, rgb565_scale(land_col, 110), main_col);
     }
     hw_draw_background(fb, bg_opt, dist_px, ctx->frame_num, e_bg, bg_col, rgb565_scale(bg_col, 125));
     hw_draw_main_char(fb, main_opt, dist_px, ctx->frame_num, e_main, g_hw_act_t > 0u, main_col, rgb565_scale(main_col, 135));

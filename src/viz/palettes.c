@@ -229,30 +229,33 @@ static void raw_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
             0xA79Au, 0x8659u, 0xFB32u, 0xF64Fu, 0xB51Du, 0xE73Bu,
             0xF9EFu, 0x079Fu, 0xCFE5u, 0xFC45u, 0xFEC7u, 0xDB3Fu
         };
+        /* Full 3-stop BBS backdrop gradients (bd_top -> bd_mid -> bd_bot) with modest
+         * ST7789 dark-end lift so every theme's sky & mood pop clearly on the 240x240 TFT. */
         static const struct {
-            uint16_t bd_top, bd_bot;
+            uint8_t top[3], mid[3], bot[3];
             uint8_t c_main, c_bg, c_mid, c_viz, c_far;
         } k_wt[16] = {
-            { 0x0000u, 0x0000u,  0,  3,  1,  5,  2 },
-            { 0x0842u, 0x0842u,  2,  4,  1,  0,  3 },
-            { 0x1168u, 0x0842u,  1,  5,  0,  1,  3 },
-            { 0x30A4u, 0x1883u,  3,  2,  4,  5,  3 },
-            { 0x20E7u, 0x08A3u,  2,  1,  4,  3,  2 },
-            { 0x0185u, 0x10E5u,  0,  1,  0,  5,  4 },
-            { 0x0905u, 0x0905u,  0,  5,  1,  0,  3 },
-            { 0x0000u, 0x0000u,  5,  5,  1,  5,  5 },
-            { 0x2847u, 0x10C6u,  6,  7, 11, 10,  9 },
-            { 0x0167u, 0x08E5u,  8,  6,  7, 10,  9 },
-            { 0x2046u, 0x10A5u,  8, 11,  7,  6, 10 },
-            { 0x2844u, 0x1063u, 10,  9,  6,  7, 11 },
-            { 0x1087u, 0x08A4u,  7, 10,  6,  8, 11 },
-            { 0x0923u, 0x08A3u,  8, 10,  9,  7,  6 },
-            { 0x1827u, 0x0844u, 11,  7,  6,  8, 10 },
-            { 0x0968u, 0x18C6u,  9,  6,  7,  8, 10 }
+            { {  0,  0,  0}, {  4, 22, 16}, {  0,  0,  0},  0,  3,  1,  5,  2 }, /* Phosphor Classic */
+            { { 16, 20, 38}, { 36, 24, 68}, { 10, 14, 26},  2,  4,  1,  0,  3 }, /* Midnight Neon */
+            { { 24, 64,104}, { 36, 92,110}, { 12, 20, 36},  1,  5,  0,  1,  3 }, /* Blue Hour */
+            { { 78, 30, 56}, {148, 64, 56}, { 34, 24, 42},  3,  2,  4,  5,  3 }, /* Afterglow */
+            { { 58, 40, 92}, { 48, 86,114}, { 18, 32, 40},  2,  1,  4,  3,  2 }, /* Arcade Dusk */
+            { { 12, 72, 66}, { 32,112,108}, { 24, 44, 64},  0,  1,  0,  5,  4 }, /* Aurora */
+            { { 14, 54, 62}, { 24, 82, 92}, { 12, 42, 50},  0,  5,  1,  0,  3 }, /* Deep Teal */
+            { {  0,  0,  0}, { 14, 16, 18}, {  0,  0,  0},  5,  5,  1,  5,  5 }, /* Paper CRT */
+            { { 66, 16, 88}, {158, 32,116}, { 28, 40, 72},  6,  7, 11, 10,  9 }, /* Miami Vice */
+            { { 12, 68, 88}, { 26,124,126}, { 16, 42, 64},  8,  6,  7, 10,  9 }, /* Tropical Neon */
+            { { 52, 14, 84}, {114, 28,124}, { 26, 30, 64},  8, 11,  7,  6, 10 }, /* Acid Candy */
+            { { 64, 18, 56}, {158, 48, 58}, { 30, 20, 48}, 10,  9,  6,  7, 11 }, /* Synthwave Gold */
+            { { 32, 26, 86}, { 56, 68,138}, { 22, 30, 56},  7, 10,  6,  8, 11 }, /* Prism Pop */
+            { { 16, 56, 44}, { 38, 98, 60}, { 14, 32, 38},  8, 10,  9,  7,  6 }, /* Cyber Citrus */
+            { { 38, 12, 88}, { 96, 28,156}, { 20, 14, 52}, 11,  7,  6,  8, 10 }, /* Ultraviolet */
+            { { 18, 66,102}, { 36,122,142}, { 44, 36, 74},  9,  6,  7,  8, 10 }  /* Coral Reef */
         };
         uint8_t idx = (uint8_t)(palette_id - 12u);
-        out->bd_top = k_wt[idx].bd_top;
-        out->bd_bot = k_wt[idx].bd_bot;
+        out->bd_top = rgb565(k_wt[idx].top[0], k_wt[idx].top[1], k_wt[idx].top[2]);
+        out->bd_mid = rgb565(k_wt[idx].mid[0], k_wt[idx].mid[1], k_wt[idx].mid[2]);
+        out->bd_bot = rgb565(k_wt[idx].bot[0], k_wt[idx].bot[1], k_wt[idx].bot[2]);
         out->c_main = k_ph565[k_wt[idx].c_main];
         out->c_bg   = k_ph565[k_wt[idx].c_bg];
         out->c_mid  = k_ph565[k_wt[idx].c_mid];
@@ -261,14 +264,16 @@ static void raw_world_colors(uint8_t palette_id, viz_world_colors_t *out) {
         return;
     }
 
-    /* Classic palettes 0..11 or custom user palettes: derive rich backdrop & 5 distinct stops */
-    out->bd_top = rgb565_scale(raw_palette_sample(palette_id, 24), 160u);
-    out->bd_bot = rgb565_scale(raw_palette_sample(palette_id, 0), 120u);
-    out->c_far  = raw_palette_sample(palette_id, 136);
-    out->c_mid  = raw_palette_sample(palette_id, 176);
-    out->c_bg   = raw_palette_sample(palette_id, 208);
-    out->c_viz  = raw_palette_sample(palette_id, 232);
-    out->c_main = raw_palette_sample(palette_id, 252);
+    /* Classic palettes 0..11 or custom user palettes: derive rich colored 3-stop sky
+     * and spread 5 foreground layers across the saturated mid-high palette stops. */
+    out->bd_top = rgb565_scale(raw_palette_sample(palette_id, 72), 112u);
+    out->bd_mid = rgb565_scale(raw_palette_sample(palette_id, 128), 148u);
+    out->bd_bot = rgb565_scale(raw_palette_sample(palette_id, 44), 92u);
+    out->c_far  = raw_palette_sample(palette_id, 88);
+    out->c_mid  = raw_palette_sample(palette_id, 136);
+    out->c_bg   = raw_palette_sample(palette_id, 172);
+    out->c_viz  = raw_palette_sample(palette_id, 204);
+    out->c_main = raw_palette_sample(palette_id, 234);
 }
 
 void viz_palettes_tick(uint8_t target_palette_id, bool instant) {
@@ -297,8 +302,8 @@ void viz_palettes_tick(uint8_t target_palette_id, bool instant) {
     }
 
     if (g_fade_t < 255u) {
-        /* ~0.7s smooth eased crossfade at 60 fps (+6 per frame -> ~42 frames, responsive from frame 1) */
-        uint16_t nt = (uint16_t)g_fade_t + 6u;
+        /* ~0.4s snappy smooth eased crossfade at 60 fps (+10 per frame -> 26 frames) */
+        uint16_t nt = (uint16_t)g_fade_t + 10u;
         if (nt >= 255u) {
             g_fade_t = 255u;
             memcpy(g_fade_cur_c, dst->colors, sizeof(g_fade_cur_c));
@@ -313,6 +318,7 @@ void viz_palettes_tick(uint8_t target_palette_id, bool instant) {
                 g_fade_cur_c[i] = rgb565_lerp(g_fade_from_c[i], dst->colors[i], s);
             }
             g_fade_cur_w.bd_top = rgb565_lerp(g_fade_from_w.bd_top, dst_w.bd_top, s);
+            g_fade_cur_w.bd_mid = rgb565_lerp(g_fade_from_w.bd_mid, dst_w.bd_mid, s);
             g_fade_cur_w.bd_bot = rgb565_lerp(g_fade_from_w.bd_bot, dst_w.bd_bot, s);
             g_fade_cur_w.c_main = rgb565_lerp(g_fade_from_w.c_main, dst_w.c_main, s);
             g_fade_cur_w.c_bg   = rgb565_lerp(g_fade_from_w.c_bg,   dst_w.c_bg,   s);

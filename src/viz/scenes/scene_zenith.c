@@ -100,14 +100,22 @@ static void scene_zenith_init(void) {
     g_zn_last_main = 0xFFu;
 }
 
-static void zn_draw_backdrop(uint16_t *fb, uint16_t bd_top, uint16_t bd_bot) {
-    if (bd_top == bd_bot) {
+static void zn_draw_backdrop(uint16_t *fb, uint16_t bd_top, uint16_t bd_mid, uint16_t bd_bot) {
+    if (bd_top == bd_mid && bd_mid == bd_bot) {
         gfx_clear(fb, bd_top);
         return;
     }
+    const int split_y = 120;
     for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
-        uint8_t t = (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1));
-        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(bd_top, bd_bot, t));
+        uint16_t rc;
+        if (y <= split_y) {
+            uint8_t t = (uint8_t)((y * 255) / split_y);
+            rc = rgb565_lerp(bd_top, bd_mid, t);
+        } else {
+            uint8_t t = (uint8_t)(((y - split_y) * 255) / (VIZ_DISP_HEIGHT - 1 - split_y));
+            rc = rgb565_lerp(bd_mid, bd_bot, t);
+        }
+        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rc);
     }
 }
 
@@ -1302,7 +1310,7 @@ static void scene_zenith_render(uint16_t *fb, const viz_frame_t *f, const viz_sc
     }
 
     /* Composite bottom-to-top: Backdrop -> Ground -> Visualizer -> Background -> Troposphere -> Main */
-    zn_draw_backdrop(fb, wc.bd_top, wc.bd_bot);
+    zn_draw_backdrop(fb, wc.bd_top, wc.bd_mid, wc.bd_bot);
     zn_draw_ground(fb, gnd_opt, dist_px, ctx->frame_num, e_gnd, gnd_col);
     zn_draw_visualizer(fb, viz_opt, dist_px, f, ctx, viz_col, rgb565_scale(viz_col, 130));
     zn_draw_background(fb, bg_opt, dist_px, ctx->frame_num, e_bg, bg_col, rgb565_scale(bg_col, 125));

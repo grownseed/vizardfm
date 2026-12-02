@@ -213,14 +213,22 @@ static void scene_talking_head_init(void) {
     memset(g_th_flashes, 0, sizeof(g_th_flashes));
 }
 
-static void th_draw_bg_grad(uint16_t *fb, uint16_t top, uint16_t bot) {
-    if (top == bot) {
+static void th_draw_bg_grad(uint16_t *fb, uint16_t top, uint16_t mid, uint16_t bot) {
+    if (top == mid && mid == bot) {
         gfx_clear(fb, top);
         return;
     }
+    const int split_y = 115;
     for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
-        uint8_t t = (uint8_t)((y * 255) / (VIZ_DISP_HEIGHT - 1));
-        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rgb565_lerp(top, bot, t));
+        uint16_t rc;
+        if (y <= split_y) {
+            uint8_t t = (uint8_t)((y * 255) / split_y);
+            rc = rgb565_lerp(top, mid, t);
+        } else {
+            uint8_t t = (uint8_t)(((y - split_y) * 255) / (VIZ_DISP_HEIGHT - 1 - split_y));
+            rc = rgb565_lerp(mid, bot, t);
+        }
+        gfx_hline(fb, 0, VIZ_DISP_WIDTH - 1, y, rc);
     }
 }
 
@@ -921,7 +929,7 @@ static void scene_talking_head_render(uint16_t *fb, const viz_frame_t *f, const 
     viz_palette_world_colors(f->palette_id, &wc);
 
     /* 0. Palette Backdrop Fill */
-    th_draw_bg_grad(fb, wc.bd_top, wc.bd_bot);
+    th_draw_bg_grad(fb, wc.bd_top, wc.bd_mid, wc.bd_bot);
 
     /* Strict back-to-front order: Backdrop -> Host -> Desk -> Ad Screen -> Atmosphere */
     if (bd_opt   > 0u) th_draw_backdrop(fb, bd_opt, tk, f, ctx, &wc);

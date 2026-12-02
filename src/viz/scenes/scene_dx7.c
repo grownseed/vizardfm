@@ -7,10 +7,10 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
     if (f->flags & VIZ_FLAG_FX_TRAILS) {
         gfx_fade(fb, (uint8_t)(168u + (f->params[3] >> 3)));
     } else {
-        gfx_clear(fb, viz_palette_sample(f->palette_id, 0));
+        gfx_clear(fb, rgb565_scale(viz_palette_sample(f->palette_id, 52), 92));
     }
 
-    uint16_t grid_col = rgb565_scale(viz_palette_sample(f->palette_id, 72), 96);
+    uint16_t grid_col = rgb565_scale(viz_palette_sample(f->palette_id, 112), 144);
     gfx_hline(fb, 12, 228, 178, grid_col);
     for (int gx = -4; gx <= 4; gx++) {
         gfx_draw_line(fb, 120 + gx * 12, 178, 120 + gx * 36, 236, grid_col, false);
@@ -21,7 +21,7 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
     int tilt_y     = 40 + (f->params[2] >> 2);
     int spread_y   = 8 + (f->params[5] >> 5);
     int depth_gain = 192 + (f->params[6] >> 1);
-    bool glow_add  = (f->params[7] > 96u);
+    bool glow_add  = (f->params[7] > 180u);
     uint16_t phase = (uint16_t)((ctx->frame_num * (3u + (f->params[4] >> 5))) & 1023u);
     uint8_t energy = effective_energy(f, ctx);
 
@@ -31,7 +31,7 @@ static void scene_dx7_render(uint16_t *fb, const viz_frame_t *f, const viz_scene
         uint8_t band = apply_gain(f->bands[(z * 2) & 15], ctx->master_gain);
         int depth_scale = 256 - z * 24;
         int base_y = 158 - z * spread_y;
-        uint16_t col = viz_palette_sample(f->palette_id, (uint8_t)(240 - z * 26));
+        uint16_t col = viz_palette_sample(f->palette_id, (uint8_t)(218 - z * 20));
 
         int prev_x = 0, prev_y = 0;
         for (int i = 0; i < pts; i++) {

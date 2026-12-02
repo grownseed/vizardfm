@@ -189,14 +189,14 @@ static void logo_get_bar_colors(int idx, uint8_t color_mode, uint8_t pal_id,
         c_dark = rgb565(k_logo_bars[idx].dr, k_logo_bars[idx].dg, k_logo_bars[idx].db);
     }
 
-    /* Subtle ALGO palette bearing on logo-hue modes: tints D3 shadow & beat highlight
-     * so spinning ALGO visibly warms/cools the hat while keeping the 5 logo hues iconic. */
+    /* ALGO palette bearing on logo-hue modes: tints D3 shadow & beat highlight
+     * cleanly so spinning ALGO clearly shifts the hat's mood on the 240x240 TFT. */
     if (color_mode != 3u && color_mode != 5u && color_mode != 7u) {
-        uint16_t pal_hi  = viz_palette_sample(pal_id, (uint8_t)(190u + idx * 14u));
-        uint16_t pal_mid = viz_palette_sample(pal_id, (uint8_t)(108u + idx * 18u));
-        uint8_t main_mix = (uint8_t)(34u + ((uint16_t)beat * 44u) / 255u);
+        uint16_t pal_hi  = viz_palette_sample(pal_id, (uint8_t)(164u + idx * 14u));
+        uint16_t pal_mid = viz_palette_sample(pal_id, (uint8_t)(92u + idx * 18u));
+        uint8_t main_mix = (uint8_t)(64u + ((uint16_t)beat * 56u) / 255u);
         c_main = rgb565_lerp(c_main, pal_hi, main_mix);
-        c_dark = rgb565_lerp(c_dark, rgb565_scale(pal_mid, 148u), 72u);
+        c_dark = rgb565_lerp(c_dark, rgb565_scale(pal_mid, 168u), 124u);
     }
 
     if (shade < 255u) {
@@ -211,17 +211,17 @@ static void logo_draw_backdrop(uint16_t *fb, uint8_t bg_mode, uint8_t pal_id,
                                const viz_frame_t *f, uint8_t master_gain,
                                uint8_t energy, uint8_t beat, bool trails) {
     (void)trails;
-    uint16_t slate = rgb565(8u, 13u, 19u);
-    uint16_t pal_lo  = viz_palette_sample(pal_id, 52u);
-    uint16_t pal_mid = viz_palette_sample(pal_id, 140u);
-    uint16_t acc     = viz_palette_sample(pal_id, 212u);
-    uint16_t acc_dim = rgb565_scale(acc, 64u);
-    uint16_t base    = rgb565_lerp(slate, rgb565_scale(pal_lo, 58u), 120u);
+    uint16_t slate = rgb565(6u, 10u, 15u);
+    uint16_t pal_lo  = viz_palette_sample(pal_id, 72u);
+    uint16_t pal_mid = viz_palette_sample(pal_id, 136u);
+    uint16_t acc     = viz_palette_sample(pal_id, 200u);
+    uint16_t acc_dim = rgb565_scale(acc, 108u);
+    uint16_t base    = rgb565_lerp(slate, rgb565_scale(pal_lo, 104u), 185u);
 
     if (bg_mode == 3u) {
         /* 3: Prism Aura (boot default) — rich ALGO-tinted vertical twilight + pulsing prism halo & horizon gleam */
-        uint16_t top_c = rgb565_lerp(rgb565(6u, 9u, 15u), rgb565_scale(pal_lo, 62u), 115u);
-        uint16_t mid_c = rgb565_lerp(rgb565(12u, 20u, 30u), rgb565_scale(pal_mid, 96u), (uint8_t)(120u + (energy >> 2)));
+        uint16_t top_c = rgb565_lerp(slate, rgb565_scale(pal_lo, 112u), 192u);
+        uint16_t mid_c = rgb565_lerp(rgb565(10u, 16u, 24u), rgb565_scale(pal_mid, 142u), (uint8_t)(176u + (energy >> 3)));
         for (int y = 0; y < VIZ_DISP_HEIGHT; y++) {
             int dy = y - 120;
             if (dy < 0) dy = -dy;
@@ -234,13 +234,13 @@ static void logo_draw_backdrop(uint16_t *fb, uint8_t bg_mode, uint8_t pal_id,
         for (int step = 4; step >= 1; step--) {
             int r = (aura_r * step) / 4;
             uint16_t tint = (step >= 3) ? pal_mid : acc;
-            uint8_t a = (uint8_t)(26u + (5 - step) * 18u + (beat >> 4));
+            uint8_t a = (uint8_t)(42u + (5 - step) * 26u + (beat >> 4));
             gfx_fill_circle(fb, 120, 120, r, rgb565_lerp(mid_c, tint, a));
         }
         /* Crisp pulsing nested prism diamonds + subtle bass shimmer line */
         int dr = 56 + ((int)energy * 26) / 255 + (beat >> 3);
-        gfx_draw_diamond(fb, 120, 120, dr + 26, dr + 10, rgb565_scale(pal_mid, (uint8_t)(88u + (beat >> 2))), false);
-        gfx_draw_diamond(fb, 120, 120, dr, dr - 8, rgb565_scale(acc, (uint8_t)(108u + (beat >> 2))), false);
+        gfx_draw_diamond(fb, 120, 120, dr + 26, dr + 10, rgb565_scale(pal_mid, (uint8_t)(124u + (beat >> 2))), false);
+        gfx_draw_diamond(fb, 120, 120, dr, dr - 8, rgb565_scale(acc, (uint8_t)(156u + (beat >> 2))), false);
         int sh_y = 186;
         int sh_hw = 58 + ((int)energy * 52) / 255;
         gfx_hline(fb, 120 - sh_hw, 120 + sh_hw, sh_y, rgb565_scale(acc, (uint8_t)(90u + (beat >> 1))));

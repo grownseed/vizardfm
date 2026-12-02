@@ -54,6 +54,7 @@ static inline uint16_t rgb565_lerp(uint16_t a, uint16_t b, uint8_t t) {
  * palettes 0..11 and custom user palettes derive backdrops & 5 layer stops automatically) */
 typedef struct {
     uint16_t bd_top;
+    uint16_t bd_mid;
     uint16_t bd_bot;
     uint16_t c_main;
     uint16_t c_bg;

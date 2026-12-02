@@ -7,7 +7,7 @@ static void scene_scope_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
     uint8_t persist = (f->flags & VIZ_FLAG_FX_TRAILS) ? (uint8_t)(195u + (f->params[3] >> 3)) : 140u;
     gfx_fade(fb, persist);
 
-    uint16_t grat = rgb565_scale(viz_palette_sample(f->palette_id, 64), 72);
+    uint16_t grat = rgb565_scale(viz_palette_sample(f->palette_id, 108), 116);
     for (int i = 24; i < 240; i += 24) {
         for (int p = 0; p < 240; p += 6) {
             gfx_put_pixel(fb, i, p, grat);
@@ -31,8 +31,8 @@ static void scene_scope_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
     if (amp > 108) amp = 108;
 
     uint8_t mod_amt = f->params[5];
-    uint16_t beam_core = viz_palette_sample(f->palette_id, 245);
-    uint16_t beam_glow = rgb565_scale(viz_palette_sample(f->palette_id, 175), 140);
+    uint16_t beam_core = viz_palette_sample(f->palette_id, 192);
+    uint16_t beam_glow = rgb565_scale(viz_palette_sample(f->palette_id, 136), 156);
 
     int prev_x = 120, prev_y = 120;
     const int steps = 160;
@@ -48,7 +48,7 @@ static void scene_scope_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
         int y = 120 + ((gfx_sin10(ay) * amp) >> 12);
 
         if (s > 0) {
-            gfx_draw_line(fb, prev_x, prev_y, x, y, beam_core, true);
+            gfx_draw_line(fb, prev_x, prev_y, x, y, beam_core, false);
             gfx_put_pixel_add(fb, x + 1, y, beam_glow);
             gfx_put_pixel_add(fb, x - 1, y, beam_glow);
             gfx_put_pixel_add(fb, x, y + 1, beam_glow);

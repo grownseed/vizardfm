@@ -7,7 +7,7 @@ static void scene_atari_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
     if (f->flags & VIZ_FLAG_FX_TRAILS) {
         gfx_fade(fb, (uint8_t)(160u + (f->params[3] >> 2)));
     } else {
-        gfx_clear(fb, viz_palette_sample(f->palette_id, 0));
+        gfx_clear(fb, rgb565_scale(viz_palette_sample(f->palette_id, 52), 88));
     }
 
     int cx = 120, cy = 120;
@@ -34,7 +34,7 @@ static void scene_atari_render(uint16_t *fb, const viz_frame_t *f, const viz_sce
             rx += f->beat_pulse >> 4;
             ry += f->beat_pulse >> 4;
         }
-        uint8_t color_idx = (uint8_t)((i * 22 + pulse_shift + (band >> 1)) & 0xFFu);
+        uint8_t color_idx = (uint8_t)(64u + ((((uint32_t)(i * 22 + pulse_shift + (band >> 1)) & 0xFFu) * 160u) >> 8));
         uint16_t col = viz_palette_sample(f->palette_id, color_idx);
 
         if ((i & 1) == 0 || f->params[5] < 128u) {
