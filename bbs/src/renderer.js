@@ -203,6 +203,8 @@ export class VizEngine {
     this.lfoPhase = 0;
     this.spinAngle = 0;
     this.smearReady = false;
+    this.dprCap = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ? 1 : 2;
+    this.slowFrames = 0;
     this.logoHat = new LogoHatEngine();
     this.horizon = new HorizonWorldEngine();
     this.zenith = new ZenithWorldEngine();
@@ -214,7 +216,11 @@ export class VizEngine {
 
   // Enforce even pixel dimensions (Math.floor(dim / 2) * 2) for H.264 compatibility
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, this.dprCap);
+    // Cap total 2D canvas pixel budget (~2.5 MP) so HiDPI 4K/5K displays stay smooth on integrated GPUs
+    const cssArea = Math.max(1, window.innerWidth * window.innerHeight);
+    const maxDpr = Math.sqrt(2560000 / cssArea);
+    if (dpr > maxDpr) dpr = Math.max(1, maxDpr);
     const w = Math.max(2, Math.floor((window.innerWidth * dpr) / 2) * 2);
     const h = Math.max(2, Math.floor((window.innerHeight * dpr) / 2) * 2);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -271,6 +277,7 @@ export class VizEngine {
 
   render(state, timeSec) {
     if (state.flags & VIZ_FLAG.FREEZE) return;
+    const t0 = (this.dprCap > 1 && typeof performance !== 'undefined') ? performance.now() : 0;
     this.frameCount++;
     if (state.flags & VIZ_FLAG.LFO_DRIFT) this.lfoPhase = (this.lfoPhase + 0.03) % (Math.PI * 2);
 
@@ -390,6 +397,15 @@ export class VizEngine {
 
     // Momentary VJ Stingers (upper 15 keys)
     this.applyStingers(ctx, W, H, pal, state.stingers);
+
+    // Auto-step down DPR on weak GPUs if frame render consistently exceeds 26ms
+    if (t0) {
+      if (performance.now() - t0 > 26) {
+        if (++this.slowFrames >= 20) { this.dprCap = 1; this.slowFrames = 0; this.resize(); }
+      } else if (this.slowFrames > 0) {
+        this.slowFrames--;
+      }
+    }
   }
 
   renderCustomGlsl(bands, rms, beat, params, timeSec) {

@@ -64,6 +64,8 @@ export class HorizonWorldEngine {
     this.meshRows = 24;
     this.meshCols = 40;
     this.meshHist = new Float32Array(this.meshRows * this.meshCols);
+    this.projX = new Float32Array(this.meshRows * this.meshCols);
+    this.projY = new Float32Array(this.meshRows * this.meshCols);
     this.meshAcc = 0;
     this.tunRings = 12;
     this.tunSegs = 24;
@@ -81,7 +83,8 @@ export class HorizonWorldEngine {
     this.lastMainOpt = -1;
     this.vizCvs = null;
     this.landCvs = null;
-    this.ovlCvs = null;
+    this.scan = null;
+    this.emaMs = 8;
     this.prevOpts = null;
     this.fades = {};
   }
@@ -109,6 +112,7 @@ export class HorizonWorldEngine {
   }
 
   render(ctx, W, H, palCss, state, bands, beat, rawParams, timeSec, pal = null) {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const dt = this.lastTimeSec ? Math.min(0.05, Math.max(0.001, timeSec - this.lastTimeSec)) : 0.016;
     this.lastTimeSec = timeSec;
 
@@ -214,43 +218,47 @@ export class HorizonWorldEngine {
       ctx.restore();
     });
 
-    // 2. Audio Visualizer layer
+    // 2. Audio Visualizer + 3. Landscape layers (cropped & reused offscreen buffer when translucent)
     const hasViz = opts.viz > 0 || (this.fades.viz && this.fades.viz.from > 0);
     const hasLand = opts.land > 0 || (this.fades.land && this.fades.land.from > 0);
     const translucent = hasViz && hasLand && landOpacity < 100;
-    if (hasViz) {
-      if (translucent) {
-        this.vizCvs = this.vizCvs || document.createElement('canvas');
-        const vctx = this.prepOffscreen(this.vizCvs, W, H, zScale, tx, ty);
-        this.drawWithFade(vctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(vctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.vizCvs, 0, 0); ctx.restore();
-      } else {
+    if (translucent) {
+      // Both visualizer and landscape sit above HW_ROAD_TOP; crop height & cap offscreen width for low-end GPUs
+      const cropH = Math.max(2, Math.min(H, Math.ceil(ty + HW_ROAD_TOP * zScale) + 4));
+      const maxOffW = this.emaMs > 12 ? 854 : 1280;
+      const offScale = Math.min(1, maxOffW / Math.max(1, W));
+      const ow = Math.max(2, Math.round(W * offScale));
+      const oh = Math.max(2, Math.round(cropH * offScale));
+      const sx = ow / W, sy = oh / cropH;
+
+      this.vizCvs = this.vizCvs || document.createElement('canvas');
+      const vctx = this.prepOffscreen(this.vizCvs, ow, oh, zScale * sx, zScale * sy, tx * sx, ty * sy);
+      this.drawWithFade(vctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(vctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
+
+      this.landCvs = this.landCvs || document.createElement('canvas');
+      const lctx = this.prepOffscreen(this.landCvs, ow, oh, zScale * sx, zScale * sy, tx * sx, ty * sy);
+      lctx.save();
+      lctx.translate(0, HW_ROAD_TOP); lctx.scale(1, 1 + this.pulses.land * 0.05); lctx.translate(0, -HW_ROAD_TOP);
+      this.drawWithFade(lctx, 'land', opts.land, (opt, fade) => this.drawLandscape(lctx, VW, opt, cols.land, fade));
+      lctx.restore();
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.vizCvs, 0, 0, ow, oh, 0, 0, W, cropH);
+      ctx.drawImage(this.landCvs, 0, 0, ow, oh, 0, 0, W, cropH);
+      // Reuse vizCvs in-place for destination-in overlap mask (eliminates 3rd full-screen canvas!)
+      vctx.setTransform(1, 0, 0, 1, 0, 0);
+      vctx.globalAlpha = 1;
+      vctx.globalCompositeOperation = 'destination-in';
+      vctx.drawImage(this.landCvs, 0, 0);
+      ctx.globalAlpha = 1 - landOpacity / 100;
+      ctx.drawImage(this.vizCvs, 0, 0, ow, oh, 0, 0, W, cropH);
+      ctx.restore();
+    } else {
+      if (hasViz) {
         this.drawWithFade(ctx, 'viz', opts.viz, (opt, fade) => this.drawVisualizer(ctx, VW, opt, cols.viz, bands, state.waveform, gain, dt, fade));
       }
-    }
-
-    // 3. Landscape layer (with smooth overlap blending over visualizer)
-    if (hasLand) {
-      if (translucent) {
-        this.landCvs = this.landCvs || document.createElement('canvas');
-        const lctx = this.prepOffscreen(this.landCvs, W, H, zScale, tx, ty);
-        lctx.save();
-        lctx.translate(0, HW_ROAD_TOP); lctx.scale(1, 1 + this.pulses.land * 0.05); lctx.translate(0, -HW_ROAD_TOP);
-        this.drawWithFade(lctx, 'land', opts.land, (opt, fade) => this.drawLandscape(lctx, VW, opt, cols.land, fade));
-        lctx.restore();
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.landCvs, 0, 0); ctx.restore();
-
-        this.ovlCvs = this.ovlCvs || document.createElement('canvas');
-        const octx = this.prepOffscreen(this.ovlCvs, W, H, 1, 0, 0);
-        octx.drawImage(this.vizCvs, 0, 0);
-        octx.globalCompositeOperation = 'destination-in';
-        octx.drawImage(this.landCvs, 0, 0);
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = 1 - landOpacity / 100;
-        ctx.drawImage(this.ovlCvs, 0, 0);
-        ctx.restore();
-      } else {
+      if (hasLand) {
         ctx.save();
         ctx.translate(0, HW_ROAD_TOP); ctx.scale(1, 1 + this.pulses.land * 0.05); ctx.translate(0, -HW_ROAD_TOP);
         this.drawWithFade(ctx, 'land', opts.land, (opt, fade) => this.drawLandscape(ctx, VW, opt, cols.land, fade));
@@ -274,25 +282,35 @@ export class HorizonWorldEngine {
       if (opt === 2 || opt === 5 || opt === 8) this.drawPrecipitation(ctx, VW, opt, cols.sky, fade);
     });
 
-    // Subtle CRT scanlines when FX toggle is active (in screen space)
+    // Subtle CRT scanlines when FX toggle is active (cached pattern -> 1 fillRect)
     if (state.flags & VIZ_FLAG.FX_TRAILS) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 0.16;
-      ctx.fillStyle = '#000';
       const step = Math.max(3, Math.round(4 * baseScale));
-      for (let y = 0; y < H; y += step) ctx.fillRect(0, y, W, Math.max(1, Math.round(1.5 * baseScale)));
+      const thick = Math.max(1, Math.round(1.5 * baseScale));
+      if (!this.scan || this.scan[0] !== step || this.scan[1] !== thick) {
+        const sc = document.createElement('canvas');
+        sc.width = 1; sc.height = step;
+        const sctx = sc.getContext('2d');
+        sctx.fillStyle = 'rgba(0,0,0,0.16)';
+        sctx.fillRect(0, 0, 1, thick);
+        this.scan = [step, thick, ctx.createPattern(sc, 'repeat')];
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = this.scan[2];
+      ctx.fillRect(0, 0, W, H);
     }
     ctx.restore();
+    if (t0) this.emaMs += (performance.now() - t0 - this.emaMs) * 0.12;
   }
 
-  prepOffscreen(cvs, W, H, scale, tx = 0, ty = 0) {
+  prepOffscreen(cvs, W, H, sx, sy, tx = 0, ty = 0) {
     if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
-    const c = cvs.getContext('2d');
+    const c = cvs._ctx || (cvs._ctx = cvs.getContext('2d'));
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1; c.shadowBlur = 0;
     c.clearRect(0, 0, W, H);
-    c.setTransform(scale, 0, 0, scale, tx, ty);
+    c.setTransform(sx, 0, 0, sy, tx, ty);
     c.lineJoin = 'round'; c.lineCap = 'round';
     return c;
   }
@@ -300,10 +318,8 @@ export class HorizonWorldEngine {
   style(ctx, col, pulse, alpha = 1, glow = false, fade = 1) {
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
-    ctx.globalAlpha = Math.min(1, alpha * (1 + pulse * 0.45)) * fade;
-    ctx.lineWidth = 1.4 + pulse * 0.55;
-    ctx.shadowColor = col;
-    ctx.shadowBlur = glow ? (5 + pulse * 5) * fade : 0;
+    ctx.globalAlpha = Math.min(1, alpha * ((glow ? 1.08 : 1) + pulse * 0.45)) * fade;
+    ctx.lineWidth = (glow ? 1.75 : 1.4) + pulse * 0.55;
   }
 
   poly(ctx, pts, close = false, fill = false) {
@@ -322,13 +338,20 @@ export class HorizonWorldEngine {
 
   drawSky(ctx, VW, skyOpt, col, fade) {
     const p = this.pulses.sky, off = this.distance * 0.06;
+    // Batch stars into 2 brightness buckets (cuts ~250 state changes to 2!)
     this.style(ctx, col, p, 0.34, false, fade);
-    for (let i = 0; i < VW / 11; i++) {
-      const x = hwWrap(hwNoise(i + 1) * (VW + 50) - off, VW + 50) - 25;
-      const y = 95 + hwNoise(i + 301) * 435;
-      ctx.globalAlpha = (0.15 + hwNoise(i + 100) * 0.45) * (0.85 + Math.sin(this.time + i) * 0.15) * fade;
-      ctx.fillRect(x, y, i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
-      if (i % 19 === 0) this.poly(ctx, [[x - 3, y], [x + 3, y]]);
+    const nStars = Math.ceil(VW / 11);
+    for (let bkt = 0; bkt < 2; bkt++) {
+      ctx.globalAlpha = (bkt === 0 ? 0.24 : 0.5) * (0.9 + Math.sin(this.time + bkt * 2) * 0.1) * fade;
+      ctx.beginPath();
+      for (let i = bkt; i < nStars; i += 2) {
+        const x = hwWrap(hwNoise(i + 1) * (VW + 50) - off, VW + 50) - 25;
+        const y = 95 + hwNoise(i + 301) * 435;
+        const sz = i % 9 === 0 ? 2 : 1;
+        ctx.rect(x, y, sz, sz);
+        if (i % 19 === 0) { ctx.rect(x - 3, y, 6, 1); }
+      }
+      ctx.fill();
     }
     const cx = Math.max(120, Math.min(VW - 120, VW * 0.28));
     if (skyOpt === 1) {
@@ -443,10 +466,13 @@ export class HorizonWorldEngine {
         const kind = hwWrap(i, 3);
         this.style(ctx, col, p, aFade, true, 1);
         if (kind === 1) {
+          ctx.beginPath();
           for (let ray = 0; ray < 18; ray++) {
             const a = (ray / 18) * Math.PI * 2 + b * 1.1;
-            this.poly(ctx, [[x + Math.cos(a) * rad * 0.45, y + Math.sin(a) * rad * 0.45 + grav * 0.4], [x + Math.cos(a + 0.35) * rad, y + Math.sin(a + 0.35) * rad + grav]]);
+            ctx.moveTo(x + Math.cos(a) * rad * 0.45, y + Math.sin(a) * rad * 0.45 + grav * 0.4);
+            ctx.lineTo(x + Math.cos(a + 0.35) * rad, y + Math.sin(a + 0.35) * rad + grav);
           }
+          ctx.stroke();
         } else if (kind === 2) {
           const pts = [];
           for (let v = 0; v < 24; v++) {
@@ -456,11 +482,19 @@ export class HorizonWorldEngine {
           this.poly(ctx, pts, true);
           this.oval(ctx, x, y + grav * 0.4, rad * 0.32);
         } else {
+          ctx.beginPath();
           for (let ray = 0; ray < 24; ray++) {
             const a = (ray / 24) * Math.PI * 2, tx = x + Math.cos(a) * rad, ty = y + Math.sin(a) * rad + grav;
-            this.poly(ctx, [[x + Math.cos(a) * rad * 0.68, y + Math.sin(a) * rad * 0.68 + grav * 0.8], [tx, ty]]);
-            if (ray % 2 === 0) this.oval(ctx, tx, ty, 1.5, 1.5, true);
+            ctx.moveTo(x + Math.cos(a) * rad * 0.68, y + Math.sin(a) * rad * 0.68 + grav * 0.8);
+            ctx.lineTo(tx, ty);
           }
+          ctx.stroke();
+          ctx.beginPath();
+          for (let ray = 0; ray < 24; ray += 2) {
+            const a = (ray / 24) * Math.PI * 2, tx = x + Math.cos(a) * rad, ty = y + Math.sin(a) * rad + grav;
+            ctx.rect(tx - 1.5, ty - 1.5, 3, 3);
+          }
+          ctx.fill();
         }
       }
     } else if (skyOpt === 5) {
@@ -600,29 +634,30 @@ export class HorizonWorldEngine {
       ctx.stroke();
     } else if (skyOpt === 5) {
       const n = Math.max(108, Math.round(VW / 12));
-      for (let i = 0; i < n; i++) {
-        const tier = i % 3;
-        const sp = 45 + hwNoise(i + 760) * 55;
-        const sw = Math.sin(this.time * (1.1 + hwNoise(i + 780) * 0.9) + i) * (10 + tier * 6);
-        const x = hwWrap(hwNoise(i + 800) * VW - this.time * 26 + sw, VW);
-        const y = hwWrap(hwNoise(i + 900) * 900 + this.time * sp, 900);
-        if (tier === 0) {
-          const r = 5 + hwNoise(i + 720) * 3, spin = this.time * (0.5 + hwNoise(i + 740) * 0.7) + i;
-          this.style(ctx, col, p, 0.55, false, fade);
-          for (let arm = 0; arm < 3; arm++) {
-            const a = spin + (arm * Math.PI) / 3, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
-            this.poly(ctx, [[x - dx, y - dy], [x + dx, y + dy]]);
+      const alphas = [0.55, 0.4, 0.28];
+      for (let tier = 0; tier < 3; tier++) {
+        this.style(ctx, col, p, alphas[tier], false, fade);
+        ctx.beginPath();
+        for (let i = tier; i < n; i += 3) {
+          const sp = 45 + hwNoise(i + 760) * 55;
+          const sw = Math.sin(this.time * (1.1 + hwNoise(i + 780) * 0.9) + i) * (10 + tier * 6);
+          const x = hwWrap(hwNoise(i + 800) * VW - this.time * 26 + sw, VW);
+          const y = hwWrap(hwNoise(i + 900) * 900 + this.time * sp, 900);
+          if (tier === 0) {
+            const r = 5 + hwNoise(i + 720) * 3, spin = this.time * (0.5 + hwNoise(i + 740) * 0.7) + i;
+            for (let arm = 0; arm < 3; arm++) {
+              const a = spin + (arm * Math.PI) / 3, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+              ctx.moveTo(x - dx, y - dy); ctx.lineTo(x + dx, y + dy);
+            }
+          } else if (tier === 1) {
+            const r = 2.5 + hwNoise(i + 720) * 1.5;
+            ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+            ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+          } else {
+            ctx.rect(x - 1.4, y - 1.4, 2.8, 2.8);
           }
-          this.oval(ctx, x, y, 1.5);
-        } else if (tier === 1) {
-          const r = 2.5 + hwNoise(i + 720) * 1.5;
-          this.style(ctx, col, p, 0.4, false, fade);
-          this.poly(ctx, [[x - r, y], [x + r, y]]);
-          this.poly(ctx, [[x, y - r], [x, y + r]]);
-        } else {
-          this.style(ctx, col, p, 0.28, false, fade);
-          this.oval(ctx, x, y, 1.4, 1.4, true);
         }
+        if (tier < 2) ctx.stroke(); else ctx.fill();
       }
     } else if (skyOpt === 8) {
       // Foreground drifting bubbles rising over the full scene
@@ -648,6 +683,24 @@ export class HorizonWorldEngine {
     ctx.restore();
   }
 
+  drawWireGrid(ctx, px, py, rows, cols, minA, fade) {
+    for (let r = 0; r < rows; r++) {
+      ctx.globalAlpha = (minA + (r / (rows - 1)) * 0.58) * fade;
+      const o = r * cols;
+      ctx.beginPath();
+      ctx.moveTo(px[o], py[o]);
+      for (let c = 1; c < cols; c++) ctx.lineTo(px[o + c], py[o + c]);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.26 * fade;
+    ctx.beginPath();
+    for (let c = 0; c < cols; c += 2) {
+      ctx.moveTo(px[c], py[c]);
+      for (let r = 1; r < rows; r++) ctx.lineTo(px[r * cols + c], py[r * cols + c]);
+    }
+    ctx.stroke();
+  }
+
   sampleBand(bands, u) {
     const pos = Math.max(0, Math.min(1, u)) * 15;
     const b0 = Math.floor(pos), b1 = Math.min(15, b0 + 1), f = pos - b0;
@@ -657,22 +710,29 @@ export class HorizonWorldEngine {
   drawVisualizer(ctx, VW, vizOpt, col, bands, waveform, gain, dt, fade) {
     ctx.save();
     ctx.strokeStyle = col; ctx.fillStyle = col;
-    ctx.shadowColor = col; ctx.shadowBlur = 4 * fade; ctx.lineWidth = 1.4;
+    ctx.shadowBlur = 0; ctx.lineWidth = 1.5;
     if (vizOpt === 1) {
-      const count = 48, cell = VW / count, gap = Math.min(2, cell * 0.18);
+      // Batched spectrum bars (3 draw calls instead of 144 blurred rects!)
+      const count = 48, cell = VW / count, gap = Math.min(2, cell * 0.18), bw = Math.max(1, cell - gap);
+      ctx.beginPath();
       for (let i = 0; i < count; i++) {
         const h = Math.max(2, this.sampleBand(bands, i / (count - 1)) * 310);
-        const left = i * cell, bw = Math.max(1, cell - gap);
-        ctx.globalAlpha = 0.2 * fade; ctx.fillRect(left, HW_ROAD_TOP - h, bw, h);
-        ctx.globalAlpha = 0.78 * fade; ctx.strokeRect(left, HW_ROAD_TOP - h, bw, h);
-        ctx.fillRect(left, HW_ROAD_TOP - h - 3, bw, 2);
+        ctx.rect(i * cell, HW_ROAD_TOP - h, bw, h);
       }
+      ctx.globalAlpha = 0.2 * fade; ctx.fill();
+      ctx.globalAlpha = 0.8 * fade; ctx.stroke();
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const h = Math.max(2, this.sampleBand(bands, i / (count - 1)) * 310);
+        ctx.rect(i * cell, HW_ROAD_TOP - h - 3, bw, 2);
+      }
+      ctx.fill();
     } else if (vizOpt === 2) {
       const m = Math.min(50, VW * 0.05);
       ctx.globalAlpha = 0.16 * fade; this.poly(ctx, [[m, 470], [VW - m, 470]]);
-      ctx.globalAlpha = 0.88 * fade; ctx.beginPath();
+      ctx.beginPath();
       const hasWave = waveform && waveform.length > 0;
-      const pts = 200;
+      const pts = 180;
       for (let i = 0; i < pts; i++) {
         const u = i / (pts - 1);
         let w;
@@ -686,9 +746,10 @@ export class HorizonWorldEngine {
         const x = m + u * (VW - m * 2), y = 470 - w * 145;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.stroke();
+      ctx.globalAlpha = 0.24 * fade; ctx.lineWidth = 3.6; ctx.stroke();
+      ctx.globalAlpha = 0.9 * fade; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (vizOpt === 3) {
-      // 3D perspective spectral mesh (zero dependencies)
+      // 3D perspective spectral mesh (zero per-frame array allocations)
       this.meshAcc += dt;
       const steps = Math.min(this.meshRows, Math.floor(this.meshAcc * 30));
       if (steps > 0) {
@@ -697,36 +758,21 @@ export class HorizonWorldEngine {
         for (let r = this.meshRows - steps; r < this.meshRows; r++)
           for (let c = 0; c < this.meshCols; c++) this.meshHist[r * this.meshCols + c] = this.sampleBand(bands, c / (this.meshCols - 1));
       }
-      const rows = this.meshRows, cols = this.meshCols, camX = Math.sin(this.time * 0.25) * 1.4, camY = 13.5, camZ = 24, fov = 900;
-      const proj = new Array(rows * cols);
-      let minY = 900, maxY = 0;
+      const rows = this.meshRows, cols = this.meshCols, camX = Math.sin(this.time * 0.25) * 1.4, camY = 13.5, camZ = 24;
+      const fovX = 900 * (VW / 1150), fovY = 648, halfW = VW * 0.5;
+      const pxArr = this.projX, pyArr = this.projY;
       for (let r = 0; r < rows; r++) {
-        const dz = camZ - (-10 + (r / (rows - 1)) * 20);
+        const invZ = 1 / (camZ - (-10 + (r / (rows - 1)) * 20));
+        const rowOff = r * cols;
         for (let c = 0; c < cols; c++) {
-          const wx = ((c / (cols - 1)) - 0.5) * 32 - camX, wy = this.meshHist[r * cols + c] * 6.8 - camY;
-          const sx = VW * 0.5 + (wx / dz) * fov * (VW / 1150), sy = 250 - (wy / dz) * fov * 0.72;
-          proj[r * cols + c] = [sx, sy];
-          if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+          const wx = ((c / (cols - 1)) - 0.5) * 32 - camX, wy = this.meshHist[rowOff + c] * 6.8 - camY;
+          pxArr[rowOff + c] = halfW + wx * invZ * fovX;
+          pyArr[rowOff + c] = 250 - wy * invZ * fovY;
         }
       }
-      const grad = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 1, maxY));
-      grad.addColorStop(0, 'transparent'); grad.addColorStop(1, col);
-      ctx.strokeStyle = grad; ctx.shadowBlur = 0;
-      for (let r = 0; r < rows; r++) {
-        ctx.globalAlpha = (0.14 + (r / (rows - 1)) * 0.56) * fade;
-        ctx.beginPath();
-        for (let c = 0; c < cols; c++) { const [x, y] = proj[r * cols + c]; if (c === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 0.28 * fade;
-      for (let c = 0; c < cols; c += 2) {
-        ctx.beginPath();
-        for (let r = 0; r < rows; r++) { const [x, y] = proj[r * cols + c]; if (r === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
+      this.drawWireGrid(ctx, pxArr, pyArr, rows, cols, 0.14, fade);
     } else if (vizOpt === 4) {
       // 4: Lissajous Vectorscope (real quadrature waveform when audio is active)
-      ctx.shadowBlur = 0;
       const cx = VW * 0.5, cy = 385, rad = Math.min(220, VW * 0.28);
       ctx.globalAlpha = 0.15 * fade;
       this.poly(ctx, [[cx - rad, cy], [cx + rad, cy]]);
@@ -736,41 +782,41 @@ export class HorizonWorldEngine {
       if (waveform) for (let i = 0; i < waveform.length; i += 8) waveEnergy += Math.abs(waveform[i]);
       const useReal = waveform && waveEnergy > 0.25;
       const ratio = 2 + Math.floor((this.phase / 8) % 3);
-      const trace = (a, lw) => {
-        ctx.globalAlpha = a * fade; ctx.lineWidth = lw; ctx.beginPath();
-        if (useReal) {
-          const N = waveform.length - 16, sc = rad * Math.min(1.6, 0.9 + gain * 0.6);
-          for (let i = 0; i < N; i += 2) {
-            const px = cx + Math.max(-rad, Math.min(rad, waveform[i] * sc));
-            const py = cy - Math.max(-rad, Math.min(rad, waveform[i + 12] * sc));
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-        } else {
-          for (let i = 0; i <= 180; i++) {
-            const u = i / 180, t = u * Math.PI * 2, b = 0.35 + this.sampleBand(bands, u) * 0.65;
-            const fm = Math.sin(t * 3 + this.time * 1.4) * 0.6;
-            const px = cx + Math.sin(t * 2 + this.time * 0.9 + fm) * rad * 0.9 * b;
-            const py = cy - Math.sin(t * ratio + this.phase * 0.6) * rad * 0.9 * b;
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
+      ctx.beginPath();
+      if (useReal) {
+        const N = waveform.length - 16, sc = rad * Math.min(1.6, 0.9 + gain * 0.6);
+        for (let i = 0; i < N; i += 2) {
+          const px = cx + Math.max(-rad, Math.min(rad, waveform[i] * sc));
+          const py = cy - Math.max(-rad, Math.min(rad, waveform[i + 12] * sc));
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
-        ctx.stroke();
-      };
-      trace(0.24, 3); ctx.shadowBlur = 4 * fade; trace(0.88, 1.4);
+      } else {
+        for (let i = 0; i <= 160; i++) {
+          const u = i / 160, t = u * Math.PI * 2, b = 0.35 + this.sampleBand(bands, u) * 0.65;
+          const fm = Math.sin(t * 3 + this.time * 1.4) * 0.6;
+          const px = cx + Math.sin(t * 2 + this.time * 0.9 + fm) * rad * 0.9 * b;
+          const py = cy - Math.sin(t * ratio + this.phase * 0.6) * rad * 0.9 * b;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+      }
+      ctx.globalAlpha = 0.24 * fade; ctx.lineWidth = 3.4; ctx.stroke();
+      ctx.globalAlpha = 0.9 * fade; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (vizOpt === 5) {
-      // 5: Radial Spectrum Halo
-      ctx.shadowBlur = 0;
+      // 5: Radial Spectrum Halo (batched spokes + outer ring)
       const cx = VW * 0.5, cy = 395, baseR = Math.min(115, VW * 0.14), maxExt = Math.min(180, VW * 0.22), spin = this.time * 0.22;
       ctx.globalAlpha = 0.2 * fade; this.oval(ctx, cx, cy, baseR * 0.72);
       const tips = [];
+      ctx.globalAlpha = 0.52 * fade;
+      ctx.beginPath();
       for (let i = 0; i < 48; i++) {
         const a = spin + (i / 48) * Math.PI * 2, v = this.sampleBand(bands, i / 47), outR = baseR + v * maxExt;
-        const ix = cx + Math.cos(a) * baseR, iy = cy + Math.sin(a) * baseR, ox = cx + Math.cos(a) * outR, oy = cy + Math.sin(a) * outR;
+        const ca = Math.cos(a), sa = Math.sin(a), ox = cx + ca * outR, oy = cy + sa * outR;
         tips.push([ox, oy]);
-        ctx.globalAlpha = (0.28 + v * 0.55) * fade;
-        this.poly(ctx, [[ix, iy], [ox, oy]]);
+        ctx.moveTo(cx + ca * baseR, cy + sa * baseR);
+        ctx.lineTo(ox, oy);
       }
-      ctx.globalAlpha = 0.85 * fade; this.poly(ctx, tips, true);
+      ctx.stroke();
+      ctx.globalAlpha = 0.86 * fade; this.poly(ctx, tips, true);
     } else if (vizOpt === 6) {
       // 6: 3D Frequency Tunnel
       this.tunAcc += dt;
@@ -781,7 +827,6 @@ export class HorizonWorldEngine {
         for (let r = this.tunRings - steps; r < this.tunRings; r++)
           for (let s = 0; s < this.tunSegs; s++) this.tunHist[r * this.tunSegs + s] = this.sampleBand(bands, s / (this.tunSegs - 1));
       }
-      ctx.shadowBlur = 0;
       const camX = Math.sin(this.time * 0.45) * 1.4, camY = Math.cos(this.time * 0.35) * 0.9, cx = VW * 0.5, cy = 415, focal = 792;
       const pts = [];
       for (let r = 0; r < this.tunRings; r++) {
@@ -796,9 +841,14 @@ export class HorizonWorldEngine {
         this.poly(ctx, ringPts, true);
       }
       ctx.globalAlpha = 0.25 * fade;
-      for (let s = 0; s < this.tunSegs; s += 4) this.poly(ctx, pts.map((rp) => rp[s]));
+      ctx.beginPath();
+      for (let s = 0; s < this.tunSegs; s += 4) {
+        ctx.moveTo(pts[0][s][0], pts[0][s][1]);
+        for (let r = 1; r < this.tunRings; r++) ctx.lineTo(pts[r][s][0], pts[r][s][1]);
+      }
+      ctx.stroke();
     } else if (vizOpt === 7) {
-      // 7: Phosphor Waterfall Spectrogram
+      // 7: Phosphor Waterfall Spectrogram (batched per row -> ~44 calls instead of ~1760!)
       this.wfAcc += dt;
       const steps = Math.min(this.wfRows, Math.floor(this.wfAcc * 22));
       if (steps > 0) {
@@ -807,17 +857,22 @@ export class HorizonWorldEngine {
         for (let r = this.wfRows - steps; r < this.wfRows; r++)
           for (let c = 0; c < this.wfCols; c++) this.wfHist[r * this.wfCols + c] = this.sampleBand(bands, c / (this.wfCols - 1));
       }
-      ctx.shadowBlur = 0;
       const cw = VW / this.wfCols, topY = 140, rh = (HW_ROAD_TOP - topY) / this.wfRows, gap = Math.min(3, cw * 0.2);
+      const w = Math.max(1, cw - gap), halfGap = gap * 0.5;
       for (let r = 0; r < this.wfRows; r++) {
-        const df = ((r + 1) / this.wfRows) * fade, y = topY + r * rh;
+        const df = ((r + 1) / this.wfRows) * fade, y = topY + r * rh, rowOff = r * this.wfCols;
+        ctx.beginPath();
+        let any = false;
         for (let c = 0; c < this.wfCols; c++) {
-          const e = this.wfHist[r * this.wfCols + c];
-          if (e <= 0.03) continue;
-          const x = c * cw + gap * 0.5, w = Math.max(1, cw - gap), h = Math.max(2, e * rh * 0.82);
-          ctx.globalAlpha = df * (0.2 + e * 0.7); ctx.fillRect(x, y + (rh - h) * 0.5, w, h);
-          ctx.globalAlpha = df * (0.45 + e * 0.5); ctx.strokeRect(x, y + (rh - h) * 0.5, w, h);
+          const e = this.wfHist[rowOff + c];
+          if (e <= 0.04) continue;
+          const h = Math.max(2, e * rh * 0.82);
+          ctx.rect(c * cw + halfGap, y + (rh - h) * 0.5, w, h);
+          any = true;
         }
+        if (!any) continue;
+        ctx.globalAlpha = df * 0.42; ctx.fill();
+        ctx.globalAlpha = df * 0.72; ctx.stroke();
       }
     } else {
       // 8: Liquid Mesh — 3D wireframe water surface rippled by falling audio-driven droplets
@@ -830,57 +885,46 @@ export class HorizonWorldEngine {
         const u = maxBand > 0.22 ? (maxIdx + Math.random()) / 16 : Math.random();
         const v = 0.18 + Math.random() * 0.68;
         this.drops.push({ x: (u - 0.5) * 30, z: -9 + v * 18, age: -0.22, amp: 1.4 + maxBand * 4.2 });
-        if (this.drops.length > 14) this.drops.shift();
+        if (this.drops.length > 10) this.drops.shift();
       }
       for (let i = this.drops.length - 1; i >= 0; i--) {
-        this.drops[i].age += dt;
-        if (this.drops[i].age > 3.2) this.drops.splice(i, 1);
+        const dr = this.drops[i];
+        dr.age += dt;
+        if (dr.age > 3.2) { this.drops.splice(i, 1); continue; }
+        dr.wf = dr.age * 7.8;
+        dr.dec = dr.age > 0 ? dr.amp * Math.exp(-dr.age * 0.95) : 0;
       }
 
-      const rows = 20, cols = 34, camX = Math.sin(this.time * 0.2) * 1.1, camY = 12.5, camZ = 24, fov = 900;
-      const proj = new Array(rows * cols);
-      let minY = 900, maxY = 0;
+      const rows = 20, cols = 34, camX = Math.sin(this.time * 0.2) * 1.1, camY = 12.5, camZ = 24;
+      const fovX = 900 * (VW / 1150), fovY = 648, halfW = VW * 0.5;
+      const pxArr = this.projX, pyArr = this.projY;
       for (let r = 0; r < rows; r++) {
         const wz = -10 + (r / (rows - 1)) * 20;
-        const dz = camZ - wz;
+        const invZ = 1 / (camZ - wz), rowOff = r * cols;
+        const baseZ = Math.cos(wz * 0.45 - this.time * 1.3) * 0.2;
         for (let c = 0; c < cols; c++) {
           const wx = ((c / (cols - 1)) - 0.5) * 32;
-          let wy = Math.sin(wx * 0.4 + this.time * 1.6) * 0.25 + Math.cos(wz * 0.45 - this.time * 1.3) * 0.2;
+          let wy = Math.sin(wx * 0.4 + this.time * 1.6) * 0.25 + baseZ;
           for (let d = 0; d < this.drops.length; d++) {
             const dr = this.drops[d];
-            if (dr.age <= 0) continue;
-            const dist = Math.hypot(wx - dr.x, wz - dr.z);
-            const waveFront = dr.age * 7.8;
-            const env = Math.exp(-Math.abs(dist - waveFront) * 0.55) * Math.exp(-dr.age * 0.95);
-            wy += Math.sin((dist - waveFront) * 2.4) * dr.amp * env;
+            if (dr.dec <= 0.04) continue;
+            const dx = wx - dr.x, dz = wz - dr.z, d2 = dx * dx + dz * dz;
+            const maxR = dr.wf + 6.2;
+            if (d2 > maxR * maxR) continue;
+            const diff = Math.sqrt(d2) - dr.wf;
+            if (diff < -6.2) continue;
+            wy += Math.sin(diff * 2.4) * dr.dec * Math.exp(-Math.abs(diff) * 0.55);
           }
-          const sx = VW * 0.5 + ((wx - camX) / dz) * fov * (VW / 1150);
-          const sy = 250 - ((wy - camY) / dz) * fov * 0.72;
-          proj[r * cols + c] = [sx, sy];
-          if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+          pxArr[rowOff + c] = halfW + (wx - camX) * invZ * fovX;
+          pyArr[rowOff + c] = 250 - (wy - camY) * invZ * fovY;
         }
       }
-      const grad = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 1, maxY));
-      grad.addColorStop(0, 'transparent'); grad.addColorStop(1, col);
-      ctx.strokeStyle = grad; ctx.shadowBlur = 0;
-      for (let r = 0; r < rows; r++) {
-        ctx.globalAlpha = (0.16 + (r / (rows - 1)) * 0.58) * fade;
-        ctx.beginPath();
-        for (let c = 0; c < cols; c++) { const [x, y] = proj[r * cols + c]; if (c === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 0.28 * fade;
-      for (let c = 0; c < cols; c += 2) {
-        ctx.beginPath();
-        for (let r = 0; r < rows; r++) { const [x, y] = proj[r * cols + c]; if (r === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
+      this.drawWireGrid(ctx, pxArr, pyArr, rows, cols, 0.16, fade);
       // Render falling water droplets & splash crowns hitting the liquid mesh
-      ctx.strokeStyle = col; ctx.fillStyle = col;
       for (const dr of this.drops) {
         const dz = camZ - dr.z;
-        const sx = VW * 0.5 + ((dr.x - camX) / dz) * fov * (VW / 1150);
-        const surfY = 250 - ((0 - camY) / dz) * fov * 0.72;
+        const sx = halfW + ((dr.x - camX) / dz) * fovX;
+        const surfY = 250 - ((0 - camY) / dz) * fovY;
         if (dr.age < 0) {
           const dropY = surfY + dr.age * 780;
           ctx.globalAlpha = 0.85 * fade;
@@ -890,9 +934,12 @@ export class HorizonWorldEngine {
           const k = dr.age / 0.35, cr = (8 + k * 28) * (16 / dz);
           ctx.globalAlpha = (1 - k) * 0.85 * fade;
           this.oval(ctx, sx, surfY, cr, cr * 0.35);
+          ctx.beginPath();
           for (let sp = -2; sp <= 2; sp++) {
-            this.poly(ctx, [[sx + sp * cr * 0.35, surfY], [sx + sp * cr * 0.52, surfY - (1 - k) * 16]]);
+            ctx.moveTo(sx + sp * cr * 0.35, surfY);
+            ctx.lineTo(sx + sp * cr * 0.52, surfY - (1 - k) * 16);
           }
+          ctx.stroke();
         }
       }
     }
@@ -973,18 +1020,22 @@ export class HorizonWorldEngine {
             this.poly(ctx, out);
             this.poly(ctx, [[x+38,y],[x+38,y-36]]);
             if (Math.sin(this.time * 4 + idx) > 0) this.oval(ctx, x + 38, y - 38, 3, 3, true);
-            for (let r = 3; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 80 + r * 4 + c) > 0.35) ctx.strokeRect(x + 12 + c * 14, y + r * 16, 5, 7);
+            ctx.beginPath();
+            for (let r = 3; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 80 + r * 4 + c) > 0.35) ctx.rect(x + 12 + c * 14, y + r * 16, 5, 7);
+            ctx.stroke();
           } else if (kind === 1) {
             // Slanted modernist tower with diagonal X-bracing & horizontal strip windows
             const out = [[x,HW_ROAD_TOP],[x,y+24],[x+72,y],[x+72,HW_ROAD_TOP]];
             this.poly(ctx, out, true, true);
             this.style(ctx, col, p, d ? 0.6 : 0.24, false, fade);
             this.poly(ctx, out);
+            ctx.beginPath();
             for (let by = y + 32; by < HW_ROAD_TOP - 28; by += 42) {
-              this.poly(ctx, [[x, by], [x + 72, by + 42]]);
-              this.poly(ctx, [[x + 72, by], [x, by + 42]]);
-              this.poly(ctx, [[x + 6, by + 18], [x + 66, by + 18]]);
+              ctx.moveTo(x, by); ctx.lineTo(x + 72, by + 42);
+              ctx.moveTo(x + 72, by); ctx.lineTo(x, by + 42);
+              ctx.moveTo(x + 6, by + 18); ctx.lineTo(x + 66, by + 18);
             }
+            ctx.stroke();
           } else if (kind === 2) {
             // Twin towers linked by a skybridge + antenna
             const l = [[x,HW_ROAD_TOP],[x,y+10],[x+28,y+10],[x+28,HW_ROAD_TOP]];
@@ -996,10 +1047,13 @@ export class HorizonWorldEngine {
             this.poly(ctx, l); this.poly(ctx, r);
             ctx.strokeRect(x + 28, by, 16, 14);
             this.poly(ctx, [[x + 58, y], [x + 58, y - 26]]);
+            ctx.beginPath();
             for (let rw = 2; rw < h / 18; rw++) {
-              ctx.strokeRect(x + 6, y + rw * 18, 5, 7); ctx.strokeRect(x + 17, y + rw * 18, 5, 7);
-              ctx.strokeRect(x + 50, y + rw * 18, 5, 7); ctx.strokeRect(x + 61, y + rw * 18, 5, 7);
+              const wy = y + rw * 18;
+              ctx.rect(x + 6, wy, 5, 7); ctx.rect(x + 17, wy, 5, 7);
+              ctx.rect(x + 50, wy, 5, 7); ctx.rect(x + 61, wy, 5, 7);
             }
+            ctx.stroke();
           } else if (kind === 3) {
             // Futuristic observation saucer needle tower
             const cx = x + 38, sh = Math.max(110, h);
@@ -1022,7 +1076,9 @@ export class HorizonWorldEngine {
             this.poly(ctx, [[x+14,y+11],[x+14,y-4],[x+26,y-4],[x+26,y+5]]);
             ctx.strokeRect(x + 11, y - 20, 18, 16);
             this.poly(ctx, [[x+9,y-20],[x+20,y-28],[x+31,y-20]]);
-            for (let r = 2; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 60 + r * 4 + c) > 0.36) ctx.strokeRect(x + 9 + c * 14, y + 10 + r * 16, 5, 7);
+            ctx.beginPath();
+            for (let r = 2; r < h / 16; r++) for (let c = 0; c < 4; c++) if (hwNoise(idx * 60 + r * 4 + c) > 0.36) ctx.rect(x + 9 + c * 14, y + 10 + r * 16, 5, 7);
+            ctx.stroke();
           }
         }
       }
@@ -1314,16 +1370,18 @@ export class HorizonWorldEngine {
     this.poly(ctx, [[0, HW_ROAD_TOP], [VW, HW_ROAD_TOP]]);
     this.style(ctx, cols.land, this.pulses.land, 0.2);
     const off = hwWrap(this.distance * 0.85, 125);
-    for (let x = -800; x < VW + 1000; x += 125) this.poly(ctx, [[x - off, HW_ROAD_TOP], [x - off - 240, 900]]);
+    ctx.beginPath();
+    for (let x = -800; x < VW + 1000; x += 125) { ctx.moveTo(x - off, HW_ROAD_TOP); ctx.lineTo(x - off - 240, 900); }
     for (let i = 1; i <= 10; i++) {
       const y = HW_ROAD_TOP + Math.pow(i / 10, 1.8) * (900 - HW_ROAD_TOP);
-      this.poly(ctx, [[0, y], [VW, y]]);
+      ctx.moveTo(0, y); ctx.lineTo(VW, y);
     }
+    ctx.stroke();
     this.style(ctx, cols.main, this.pulses.main, 0.28);
-    for (let x = -200; x < VW + 200; x += 270) {
-      const pos = x - hwWrap(this.distance * 1.5, 270);
-      this.poly(ctx, [[pos, 824], [pos + 120, 824]]);
-    }
+    const dashOff = hwWrap(this.distance * 1.5, 270);
+    ctx.beginPath();
+    for (let x = -200; x < VW + 200; x += 270) { ctx.moveTo(x - dashOff, 824); ctx.lineTo(x - dashOff + 120, 824); }
+    ctx.stroke();
     this.style(ctx, cols.bg, this.pulses.bg, 0.45);
     this.poly(ctx, [[0, 716], [VW, 716]]);
   }
