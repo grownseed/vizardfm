@@ -219,6 +219,7 @@ def minify_js_line(line: str) -> str:
 
 def minify_js(src: str) -> str:
     out = []
+    buf = ""
     in_tmpl = False
     for raw_line in src.splitlines():
         if in_tmpl:
@@ -253,10 +254,21 @@ def minify_js(src: str) -> str:
         if q == "`":
             opens_tmpl = True
         if opens_tmpl:
+            if buf:
+                out.append(buf)
+                buf = ""
             out.append(s)
             in_tmpl = True
         else:
-            out.append(minify_js_line(s))
+            ml = minify_js_line(s)
+            if buf and buf[-1] in ";{},([" and "`" not in buf and "`" not in ml and not ml.startswith(("//", "/*")):
+                buf += ml
+            else:
+                if buf:
+                    out.append(buf)
+                buf = ml
+    if buf:
+        out.append(buf)
     return "\n".join(out)
 
 
@@ -268,7 +280,9 @@ def minify_html_chrome(html: str) -> str:
         c = re.sub(r"\s+", " ", c)
         return "<style>" + c.strip() + "</style>"
     html = re.sub(r"<style>([\s\S]*?)</style>", min_css, html)
-    return "\n".join(line.strip() for line in html.splitlines() if line.strip())
+    html = "\n".join(line.strip() for line in html.splitlines() if line.strip())
+    html = re.sub(r">\s+<", "><", html)
+    return html
 
 def main() -> int:
     with open(os.path.join(BBS_DIR, "index.html"), "r", encoding="utf-8") as f:
