@@ -338,13 +338,51 @@ static void test_hw_ui_and_usb_device(void) {
     assert(f.params[0] == 252);
     f.params[0] = 140;
 
-    /* Test SAVE snapshots active scene slot 1 and shows toast */
+    /* Test SAVE quick-tap snapshots active scene slot 1 on release and shows toast */
     memset(&in, 0, sizeof(in));
     in.master_pot = 128;
     in.buttons_state = (1u << BTN_SAVE);
     hw_ui_process_input(&ui, &in, &f, &gcfg, 1010);
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1011);
     assert(g_saved_slot == 1);
     assert(ui.hud_kind == HUD_TOAST);
+    assert((ui.preset_occupied_mask & (1u << 1)) != 0);
+
+    /* Test Hold SAVE + Black Key 5 -> saves to Slot 5 without overwriting scene slot on release */
+    g_saved_slot = -1;
+    in.buttons_state = (1u << BTN_SAVE);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1012);
+    in.keys_state = (1u << hw_ui_preset_key_index(4));
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1013);
+    assert(g_saved_slot == 4);
+    assert((ui.preset_occupied_mask & (1u << 4)) != 0);
+    assert(ui.active_preset_slot == 4);
+    g_saved_slot = -1;
+    in.buttons_state = 0;
+    in.keys_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1014);
+    assert(g_saved_slot == -1); /* release after picking a slot must NOT double-save */
+
+    /* Test Bank 2 LEDs: active slot bright (255), saved slot dim (48), empty slot off (0) */
+    ui.scene_bank = 1;
+    hw_ui_update_leds(&ui, &f, 1015);
+    assert(hal_host_state()->key_leds[hw_ui_preset_key_index(4)] == 255u);
+    assert(hal_host_state()->key_leds[hw_ui_preset_key_index(1)] == 48u);
+    assert(hal_host_state()->key_leds[hw_ui_preset_key_index(7)] == 0u);
+    ui.scene_bank = 0;
+
+    /* Test low-battery gentle backlight cap (<15% on battery) and USB recovery */
+    hal_host_state()->vbus_present = false;
+    hal_host_state()->battery_pct  = 12u;
+    gcfg.tft_brightness = 220u;
+    hw_ui_tick(&ui, &f, &gcfg, 1016);
+    assert(ui.low_bat_dimmed == true);
+    assert(hal_host_state()->display_brightness == 110u);
+    hal_host_state()->vbus_present = true;
+    hw_ui_tick(&ui, &f, &gcfg, 1017);
+    assert(ui.low_bat_dimmed == false);
+    assert(hal_host_state()->display_brightness == 220u);
 
     /* Test EDIT hold + KNOB2 -> Audio-to-Visual Sync Delay */
     memset(&in, 0, sizeof(in));

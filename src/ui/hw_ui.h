@@ -52,6 +52,10 @@ typedef struct {
     ui_screen_t       screen;
     uint8_t           knob_page;        /* 0..1 (2-square indicator shows Page 1 / Page 2) */
     uint8_t           scene_bank;       /* 0..1 (OCT-/OCT+ switches Bank 1 scenes / Bank 2 flash presets) */
+    uint16_t          preset_occupied_mask; /* Bits 0..9: occupied flash preset slots for Bank 2 LEDs */
+    int8_t            active_preset_slot;   /* 0..9 last recalled/saved Bank 2 slot, or -1 */
+    bool              save_slot_picked; /* True when a black key was tapped while holding SAVE */
+    bool              low_bat_dimmed;   /* True when TFT brightness is auto-capped (<15% on battery) */
     uint16_t          prev_buttons;
     uint32_t          prev_keys;
     uint8_t           prev_master_pot;

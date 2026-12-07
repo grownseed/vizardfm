@@ -149,6 +149,10 @@ static void on_incoming_preset(const viz_user_preset_t *preset, void *ctx) {
         app->frame.scene_id = preset->scene_id;
         memcpy(app->frame.params, preset->params, sizeof(app->frame.params));
         app->frame.flags = preset->flags;
+        if (preset->slot_id < 10u) {
+            app->ui.preset_occupied_mask |= (uint16_t)(1u << preset->slot_id);
+            app->ui.active_preset_slot = (int8_t)preset->slot_id;
+        }
         hw_ui_show_toast(&app->ui, "PRESET LOADED", preset->name, hal_millis());
     }
 }
@@ -510,6 +514,14 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
         .ctx                   = app
     };
     hw_ui_init(&app->ui, &uicb);
+
+    /* Populate occupied preset mask (slots 0..9) for Bank 2 key LEDs */
+    for (uint8_t slot = 0; slot < 10u; slot++) {
+        viz_user_preset_t p;
+        if (flash_store_load_preset(slot, &p)) {
+            app->ui.preset_occupied_mask |= (uint16_t)(1u << slot);
+        }
+    }
 
     /* Boot-time mode detection:
      * - 0V VBUS on boot + no GLO wireless override held -> Mode 1 (USB Host Standalone)

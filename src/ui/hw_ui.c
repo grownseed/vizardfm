@@ -195,6 +195,7 @@ static void hw_randomize_preset(hw_ui_t *ui, viz_frame_t *frame) {
 void hw_ui_init(hw_ui_t *ui, const hw_ui_callbacks_t *cb) {
     memset(ui, 0, sizeof(*ui));
     ui->screen = UI_SCREEN_CANVAS;
+    ui->active_preset_slot = -1;
     ui->bpm = 120;
     ui->prev_master_pot = 128;
     ui->rng_state = 0x5A17C3D1u;
@@ -597,14 +598,32 @@ void hw_ui_process_input(hw_ui_t *ui,
     /* ---- 27 Backlit Silicone Keys (F3..G5) ---- */
     uint32_t key_pressed  = in->keys_state & ~ui->prev_keys;
     uint32_t key_released = ~in->keys_state & ui->prev_keys;
+    uint16_t btn_released = (uint16_t)(~in->buttons_state & ui->prev_buttons);
+    bool     save_held    = (in->buttons_state & (1u << BTN_SAVE)) != 0;
 
-    /* Black keys 1..10 (F#3..D#5): direct preset/scene selection (11th black key F#5 ignored, no repeats) */
+    if (pressed & (1u << BTN_SAVE)) {
+        ui->save_slot_picked = false;
+    }
+
+    /* Black keys 1..10 (F#3..D#5): direct preset/scene selection, or Hold SAVE + Key -> save to slot 1..10 */
     for (uint8_t b = 0; b < FM1_PRESET_KEYS_COUNT; b++) {
         uint32_t bit = 1u << k_preset_black_keys[b];
         if (key_pressed & bit) {
+            if (save_held) {
+                ui->save_slot_picked = true;
+                if (ui->cb.on_save_preset) ui->cb.on_save_preset(b, ui->cb.ctx);
+                ui->preset_occupied_mask |= (uint16_t)(1u << b);
+                ui->active_preset_slot = (int8_t)b;
+                char sub[24];
+                snprintf(sub, sizeof(sub), "SLOT %u", (unsigned)(b + 1u));
+                hw_ui_show_toast(ui, "SAVED PRESET", sub, now_ms);
+                continue;
+            }
             if (ui->scene_bank > 0u && ui->cb.on_load_preset) {
                 char pname[24] = {0};
                 if (ui->cb.on_load_preset(b, frame, pname, sizeof(pname), ui->cb.ctx)) {
+                    ui->preset_occupied_mask |= (uint16_t)(1u << b);
+                    ui->active_preset_slot = (int8_t)b;
                     emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
                     emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
                     emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
@@ -621,6 +640,7 @@ void hw_ui_process_input(hw_ui_t *ui,
             }
             if (b < viz_scenes_count()) {
                 frame->scene_id = b;
+                ui->active_preset_slot = -1;
                 emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
                 ui->hud_kind = HUD_SCENE_BANNER;
                 ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
@@ -642,10 +662,14 @@ void hw_ui_process_input(hw_ui_t *ui,
         }
     }
 
-    /* ---- SAVE button (snapshot current scene + parameters after encoder updates) ---- */
-    if (pressed & (1u << BTN_SAVE)) {
+    /* ---- SAVE button release: quick-tap saves to active scene slot (if no black key was picked) ---- */
+    if ((btn_released & (1u << BTN_SAVE)) && !ui->save_slot_picked) {
         uint8_t slot = (uint8_t)(frame->scene_id % VIZ_MAX_USER_PRESETS);
         if (ui->cb.on_save_preset) ui->cb.on_save_preset(slot, ui->cb.ctx);
+        if (slot < FM1_PRESET_KEYS_COUNT) {
+            ui->preset_occupied_mask |= (uint16_t)(1u << slot);
+            ui->active_preset_slot = (int8_t)slot;
+        }
         char sub[24];
         snprintf(sub, sizeof(sub), "SLOT %u", slot + 1u);
         hw_ui_show_toast(ui, "SAVED PRESET", sub, now_ms);
@@ -664,6 +688,22 @@ void hw_ui_tick(hw_ui_t *ui,
     /* Expire transient 1.5s HUD */
     if (ui->hud_kind != HUD_NONE && now_ms >= ui->hud_expire_ms) {
         ui->hud_kind = HUD_NONE;
+    }
+
+    /* Low-battery gentle backlight cap (<15% on battery) with clean hysteresis (>=18% or USB) */
+    {
+        bool on_usb = hal_usb_vbus_present();
+        uint8_t pct = hal_battery_percent();
+        if (!on_usb && pct < 15u) {
+            if (!ui->low_bat_dimmed) {
+                ui->low_bat_dimmed = true;
+                uint8_t cap = (gcfg->tft_brightness > 110u) ? 110u : gcfg->tft_brightness;
+                hal_display_set_brightness(cap);
+            }
+        } else if (ui->low_bat_dimmed && (on_usb || pct >= 18u)) {
+            ui->low_bat_dimmed = false;
+            hal_display_set_brightness(gcfg->tft_brightness);
+        }
     }
 
     /* Beat clock for REC LED pulse & standalone SEQ auto-randomize cycling
@@ -711,6 +751,7 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
     hal_led_set_button(BTN_REC,
                        (ui->bbs_recording || (frame->flags & VIZ_FLAG_REC_ACTIVE)) ? LED_RED : LED_OFF);
 
+    hal_led_set_button(BTN_SAVE, (ui->prev_buttons & (1u << BTN_SAVE)) ? LED_AMBER : LED_DIM);
     hal_led_set_button(BTN_GLO,  ui->screen == UI_SCREEN_GLO_SYSTEM ? LED_GREEN : LED_DIM);
     hal_led_set_button(BTN_HOME, ui->screen == UI_SCREEN_CANVAS ? LED_DIM : LED_ON);
     if (ui->screen == UI_SCREEN_GLO_SYSTEM) {
@@ -728,10 +769,17 @@ void hw_ui_update_leds(const hw_ui_t *ui, const viz_frame_t *frame, uint32_t now
     for (uint8_t k = 0; k < FM1_NUM_KEYS; k++) {
         hal_led_set_key(k, 0u);
     }
-    /* Black keys 1..10: active preset/scene LED lit bright */
+    /* Black keys 1..10: Bank 1 = active scene bright; Bank 2 = active preset bright, saved dim, empty off */
     for (uint8_t b = 0; b < FM1_PRESET_KEYS_COUNT; b++) {
-        bool active = (ui->scene_bank == 0u) && (b == frame->scene_id);
-        hal_led_set_key(k_preset_black_keys[b], active ? 255u : 20u);
+        uint8_t br;
+        if (ui->scene_bank == 0u) {
+            br = (b == frame->scene_id) ? 255u : 20u;
+        } else {
+            bool is_active = ((int8_t)b == ui->active_preset_slot);
+            bool is_saved  = (ui->preset_occupied_mask & (1u << b)) != 0u;
+            br = is_active ? 255u : (is_saved ? 48u : 0u);
+        }
+        hal_led_set_key(k_preset_black_keys[b], br);
     }
     /* White keys 1..15: momentary VJ effect highlight */
     for (uint8_t s = 0; s < FM1_FX_KEYS_COUNT; s++) {
@@ -965,6 +1013,18 @@ static void draw_icon_bits_2x(uint16_t *fb, int ox, int oy, const uint8_t *rows,
 }
 
 static void render_canvas_status_bar(const hw_ui_t *ui, uint16_t *fb, const viz_global_cfg_t *gcfg, uint32_t now_ms) {
+    /* Optional Bank 2 (User Presets) amber pill just left of status icons (x=80..102, y=1..20) */
+    if (ui->scene_bank > 0u) {
+        for (int y = 1; y <= 20; y++) {
+            int inset = (y == 1 || y == 20) ? 2 : (y == 2 || y == 19) ? 1 : 0;
+            uint16_t *row = fb + y * VIZ_DISP_WIDTH;
+            for (int x = 80 + inset; x <= 102 - inset; x++) {
+                row[x] = (uint16_t)((row[x] >> 2) & 0x39E7u);
+            }
+        }
+        gfx_draw_text(fb, 85, 7, "B2", rgb565(255, 184, 77), 1);
+    }
+
     /* 2x translucent dark glass pill behind top-right icons, battery & page dots (x=106..236, y=1..20) */
     for (int y = 1; y <= 20; y++) {
         int inset = (y == 1 || y == 20) ? 2 : (y == 2 || y == 19) ? 1 : 0;
@@ -1048,7 +1108,9 @@ static void render_canvas_status_bar(const hw_ui_t *ui, uint16_t *fb, const viz_
         uint8_t pct = hal_battery_percent();
         if (pct > 100u) pct = 100u;
         bool on_usb = hal_usb_vbus_present();
-        uint16_t frame_col = on_usb ? rgb565(135, 225, 250) : rgb565(185, 205, 212);
+        bool low_crit = (!on_usb && pct < 15u);
+        uint16_t frame_col = on_usb ? rgb565(135, 225, 250) :
+                             low_crit ? col_red : rgb565(185, 205, 212);
         uint16_t fill_col  = (pct >= 50u) ? col_green : (pct >= 20u) ? col_amber : col_red;
 
         /* Outer body (18x12) + right positive terminal nub (2x6) */
