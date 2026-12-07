@@ -8,7 +8,10 @@ import gzip
 import html as html_lib
 import os
 import re
+import shutil
+import subprocess
 import sys
+from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BBS_DIR = os.path.join(ROOT, "bbs")
@@ -277,6 +280,167 @@ def minify_js(src: str) -> str:
     return "\n".join(out)
 
 
+def mangle_bundle_js(js: str) -> str:
+    """Zero-dependency scope-safe identifier mangler + Math alias for the IIFE bundle."""
+    decls = set(re.findall(r"\b(?:function|class|const|let|var)\s+([A-Za-z_][A-Za-z0-9_]{3,})\b", js))
+    prop_names = set(re.findall(r"\.\s*([A-Za-z_][A-Za-z0-9_]*)", js))
+    key_names = set(re.findall(r"(?<![A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*)\s*:(?!:)", js))
+    # Never mangle identifiers used in shorthand object literals or destructuring: { foo, bar = 1 }
+    short_obj = set(re.findall(r"[{,]\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?=[,}=])", js))
+    # Never mangle words that also appear inside string/template literals
+    str_words = set()
+    for m in re.finditer(r"(['\"`])(?:\\.|(?!\1).)*\1", js):
+        str_words.update(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]{3,}\b", m.group(0)))
+
+    keep = {
+        "effRmsDb", "Math", "Date", "JSON", "Array", "Object", "Number", "String", "Boolean",
+        "Uint8Array", "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Float32Array",
+        "DataView", "ArrayBuffer", "Promise", "Map", "Set", "RegExp", "Error", "URL",
+        "URLSearchParams", "WebSocket", "Blob", "MediaRecorder", "VideoEncoder", "AudioEncoder",
+        "VideoFrame", "AudioData", "AudioContext", "ImageData", "TextEncoder", "TextDecoder",
+        "window", "document", "navigator", "location", "history", "localStorage", "performance",
+        "console", "alert", "fetch", "requestAnimationFrame", "setTimeout", "clearTimeout",
+        "setInterval", "clearInterval", "globalThis", "true", "false", "null", "undefined",
+    }
+    safe_vars = {
+        d for d in decls
+        if d not in keep and d not in prop_names and d not in key_names
+        and d not in short_obj and d not in str_words
+    }
+    # Private class methods: must be defined on our own classes AND only ever accessed via `this.<m>`
+    class_methods = set(re.findall(r"(?:^|[;{}])\s*(?:async\s+)?([a-z][A-Za-z0-9_]{3,})\s*\([^)]*\)\s*\{", js))
+    priv_methods = set()
+    for m in class_methods:
+        if m in keep or m in key_names or m in short_obj or m in str_words:
+            continue
+        if m in {"if", "for", "while", "switch", "catch", "function", "constructor"}:
+            continue
+        receivers = set(re.findall(rf"([A-Za-z0-9_$]+)\.\s*{re.escape(m)}\b", js))
+        if receivers == {"this"}:
+            priv_methods.add(m)
+
+    counts = Counter(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]+\b", js))
+    cands = sorted(safe_vars | priv_methods, key=lambda k: -counts[k] * len(k))
+    used = set(counts.keys()) | {"_M"}
+    alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+    def gen_names():
+        for p in ("_", "$"):
+            for ch in alnum:
+                nm = p + ch
+                if nm not in used:
+                    yield nm
+        for p in ("_", "$"):
+            for a1 in alnum[:52]:
+                for a2 in alnum:
+                    nm = p + a1 + a2
+                    if nm not in used:
+                        yield nm
+
+    g = gen_names()
+    mp = {k: next(g) for k in cands}
+
+    out = []
+    i = 0
+    n = len(js)
+    q = None
+    esc = False
+    tmpl_stack = []
+    while i < n:
+        ch = js[i]
+        if q:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif q == "`" and ch == "$" and i + 1 < n and js[i + 1] == "{":
+                out.append("{")
+                i += 2
+                q = None
+                tmpl_stack.append(1)
+                continue
+            elif ch == q:
+                q = None
+            i += 1
+            continue
+        if tmpl_stack:
+            if ch == "{":
+                tmpl_stack[-1] += 1
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "}":
+                tmpl_stack[-1] -= 1
+                out.append(ch)
+                i += 1
+                if tmpl_stack[-1] == 0:
+                    tmpl_stack.pop()
+                    q = "`"
+                continue
+        if ch in ("'", '"', "`"):
+            q = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and js[i + 1] not in "/*":
+            prev_ns = ""
+            for k in range(len(out) - 1, -1, -1):
+                s2 = out[k].rstrip()
+                if s2:
+                    prev_ns = s2[-1]
+                    break
+            if prev_ns in "=(,[!&|?:;{}\n":
+                out.append(ch)
+                i += 1
+                in_cc = False
+                while i < n:
+                    rc = js[i]
+                    out.append(rc)
+                    i += 1
+                    if rc == "\\" and i < n:
+                        out.append(js[i])
+                        i += 1
+                        continue
+                    if rc == "[":
+                        in_cc = True
+                    elif rc == "]":
+                        in_cc = False
+                    elif rc == "/" and not in_cc:
+                        break
+                continue
+        if ch.isalpha() or ch in "_$":
+            j = i + 1
+            while j < n and (js[j].isalnum() or js[j] in "_$"):
+                j += 1
+            tok = js[i:j]
+            if tok == "Math" and j < n and js[j] == ".":
+                out.append("_M")
+            else:
+                out.append(mp.get(tok, tok))
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+
+    mangled = "".join(out)
+    return mangled.replace("'use strict';", "'use strict';const _M=Math;", 1)
+
+
+def optimize_bundle_js(js: str) -> tuple[str, str]:
+    """Use esbuild if installed on PATH, otherwise run built-in zero-dependency mangler."""
+    esbuild = shutil.which("esbuild")
+    if esbuild:
+        p = subprocess.run(
+            [esbuild, "--loader=js", "--minify", "--target=es2020"],
+            input=js.encode("utf-8"),
+            capture_output=True,
+        )
+        if p.returncode == 0 and p.stdout:
+            return p.stdout.decode("utf-8").strip(), "esbuild"
+    return mangle_bundle_js(js), "builtin"
+
+
 def minify_html_chrome(html: str) -> str:
     html = re.sub(r"<!--(?!BBS_USER_GUIDE_HTML)[\s\S]*?-->", "", html)
     def min_css(m):
@@ -304,7 +468,7 @@ def main() -> int:
             raw = f.read()
         bundled_parts.append(minify_js(strip_module_syntax(raw)))
     bundled_parts.append("})();")
-    bundle_js = "\n".join(bundled_parts)
+    bundle_js, minifier_used = optimize_bundle_js("\n".join(bundled_parts))
 
     tag = '<script type="module" src="./src/app.js"></script>'
     if tag not in html:
@@ -343,7 +507,7 @@ def main() -> int:
     with open(OUT_H, "w", encoding="utf-8") as f:
         f.write(header)
 
-    print(f"Packed BBS (+User Guide): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
+    print(f"Packed BBS (+User Guide, {minifier_used}): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
     if len(gz_bytes) > 96 * 1024:
         print("WARNING: Gzipped BBS exceeds 96 kB target!", file=sys.stderr)
         return 1

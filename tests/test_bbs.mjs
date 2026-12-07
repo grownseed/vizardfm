@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import zlib from 'node:zlib';
 
 import {
@@ -387,5 +388,71 @@ assert.equal(decodeLookHash('#v=bad'), null);
 const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
 assert.ok(m, 'Missing inlined script in bbs.html.gz');
 new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!
+
+// Runtime VM smoke test: execute the minified packed BBS bundle across every scene & randomization button
+{
+  const els = new Map();
+  let rafCb = null;
+  const mkCtx = () => ({
+    save() {}, restore() {}, setTransform() {}, translate() {}, scale() {}, rotate() {},
+    clearRect() {}, clip() {}, createPattern() { return {}; },
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, rect() {}, arc() {}, ellipse() {},
+    quadraticCurveTo() {}, bezierCurveTo() {}, stroke() {}, fill() {}, fillRect() {}, strokeRect() {},
+    drawImage() {}, setLineDash() {}, getImageData() { return { data: new Uint8ClampedArray(60 * 60 * 4) }; },
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
+    putImageData() {}, fillText() {}, measureText() { return { width: 10 }; },
+  });
+  const mkEl = (id = '') => {
+    const cls = new Set();
+    return {
+      id, value: '0', textContent: '', innerHTML: '', checked: false, disabled: false,
+      width: 1280, height: 720, style: {}, dataset: {}, options: [],
+      classList: {
+        add(c) { cls.add(c); }, remove(c) { cls.delete(c); }, contains(c) { return cls.has(c); },
+        toggle(c, f) { if (f === undefined) { if (cls.has(c)) { cls.delete(c); return false; } cls.add(c); return true; } f ? cls.add(c) : cls.delete(c); return f; },
+      },
+      addEventListener() {}, removeEventListener() {}, appendChild(c) { return c; },
+      querySelectorAll() { return []; }, querySelector() { return mkEl(); },
+      getContext(t) { return t === '2d' ? mkCtx() : null; },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 220, height: 48 }; },
+      click() { if (this.onclick) this.onclick({ target: this }); },
+      blur() {},
+    };
+  };
+  const win = {
+    innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, isSecureContext: true,
+    addEventListener() {}, removeEventListener() {},
+    requestAnimationFrame(cb) { rafCb = cb; return 1; },
+    location: { pathname: '/playground/', hostname: 'vizardfm.com', protocol: 'https:', search: '', hash: '', href: 'https://vizardfm.com/playground/' },
+    history: { replaceState() {} },
+    localStorage: { getItem() { return null; }, setItem() {} },
+    navigator: { hardwareConcurrency: 8, clipboard: { writeText: async () => {} } },
+    document: {
+      body: mkEl('body'),
+      getElementById(id) { if (!els.has(id)) els.set(id, mkEl(id)); return els.get(id); },
+      createElement(tag) { return mkEl(tag); },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener() {},
+    },
+    performance, setTimeout, clearTimeout, setInterval() { return 1; }, clearInterval() {},
+    URLSearchParams, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Float32Array,
+    DataView, ArrayBuffer, Math, Date, JSON, Map, Set, Array, Object, Number, String, Boolean,
+    Promise, Error, RegExp, console, alert() {}, fetch: async () => ({ ok: false }),
+  };
+  win.window = win; win.globalThis = win; win.self = win;
+  vm.runInContext(m[1], vm.createContext(win));
+  for (let s = 0; s < SCENE_NAMES.length; s++) {
+    els.get('btn-scene-next')?.click();
+    els.get('btn-rand-opts')?.click();
+    els.get('btn-rand-colors')?.click();
+    if (rafCb) { const cb = rafCb; rafCb = null; cb(1000 + s * 33); }
+  }
+  els.get('btn-rand-all')?.click();
+  els.get('btn-share-look')?.click();
+  if (rafCb) { const cb = rafCb; rafCb = null; cb(2000); }
+}
 
 console.log(`PASS: Milestone 2 BBS test suite (bundle ${(gz.length / 1024).toFixed(1)} kB gzipped, MP4 muxer, Auto-Rec, protocol)`);
