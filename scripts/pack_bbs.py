@@ -212,6 +212,11 @@ def minify_js_line(line: str) -> str:
             elif prev == "/" or nxt == "/":
                 out.append(" ")
             continue
+        if ch == "0" and i + 2 < n and line[i + 1] == "." and line[i + 2].isdigit():
+            prev = out[-1] if out else ""
+            if not (prev.isalnum() or prev in "_$."):
+                i += 1
+                continue
         out.append(ch)
         i += 1
     return "".join(out)

@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 
 import {
   crc16, packTelemetry, parseCtrlPacket, parseTelemetryPacket, packUserPreset, packPreviewFrame,
-  packWifiCreds, sysexEncode, sysexDecode, PKT_TYPE, CTRL_SUBTYPE, VIZ_FLAG, packRgb565,
+  packWifiCreds, sysexEncode, sysexDecode, encodeLookHash, decodeLookHash, PKT_TYPE, CTRL_SUBTYPE, VIZ_FLAG, packRgb565,
 } from '../bbs/src/protocol.js';
 import {
   Output, Mp4OutputFormat, BufferTarget, AutoRecordMachine,
@@ -379,6 +379,11 @@ assert.ok(html.includes('precision highp float;') && html.includes('void main() 
 assert.ok(html.includes('MediaRecorder') && html.includes('isConfigSupported'), 'Missing WebCodecs probe or MediaRecorder fallback');
 assert.ok(html.includes('effRmsDb'), 'Missing unified FM-1/local RMS dB for Auto-Rec');
 assert.ok(html.includes('id="btn-connect-ble"') && html.includes(BLE_MIDI_SVC), 'Missing Web Bluetooth BLE-MIDI button or service UUID');
+assert.ok(html.includes('id="btn-rand-all"') && html.includes('id="btn-share-look"'), 'Missing Rand All or Copy Look buttons in BBS');
+const lh = encodeLookHash({ sceneId: 6, paletteId: 20, params: [38, 38, 42, 42, 100, 128, 216, 128], flags: 3 });
+assert.equal(lh, '#v=6.20.38.38.42.42.100.128.216.128.3');
+assert.deepEqual(decodeLookHash(lh), { sceneId: 6, paletteId: 20, params: [38, 38, 42, 42, 100, 128, 216, 128], flags: 3 });
+assert.equal(decodeLookHash('#v=bad'), null);
 const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
 assert.ok(m, 'Missing inlined script in bbs.html.gz');
 new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!

@@ -2,7 +2,7 @@
 // Full FM-1 Hardware Control Deck (with keyboard shortcuts), Graphics-Only Mode,
 // MP4 Auto-Record, Preset/Palette Designer, Custom Shader Editor, Wi-Fi Provisioning
 
-import { CTRL_SUBTYPE, CTRL_MASK, VIZ_FLAG, packRgb565 } from './protocol.js';
+import { CTRL_SUBTYPE, CTRL_MASK, VIZ_FLAG, packRgb565, encodeLookHash, decodeLookHash } from './protocol.js';
 import {
   VizEngine, SCENE_NAMES, SCENE_PARAM_LABELS, STINGER_DEFS, DEFAULT_CUSTOM_GLSL,
 } from './renderer.js';
@@ -789,13 +789,42 @@ function initUi() {
   $('btn-glo').onclick = openWifiModal;
   $('btn-oct-minus').onclick = () => { state.sceneBank = 0; showToast('Scene Bank 1', 1000); syncUiFromState(); };
   $('btn-oct-plus').onclick = () => { state.sceneBank = 1; showToast('Scene Bank 2', 1000); syncUiFromState(); };
+  const PREFS_KEY = 'vizardfm_prefs_v1';
+  let prefsTimer = null;
+  const writePrefsNow = () => {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        t: autoRec.thresholdDb, s: autoRec.silenceStopSec,
+        k: !$('keys-panel').classList.contains('hidden'), l: encodeLookHash(state),
+      }));
+    } catch {}
+  };
+  const savePrefs = () => { clearTimeout(prefsTimer); prefsTimer = setTimeout(writePrefsNow, 250); };
+  window.addEventListener('beforeunload', writePrefsNow);
+
   $('btn-keys-toggle').onclick = () => {
     const hidden = $('keys-panel').classList.toggle('hidden');
     $('btn-keys-toggle').classList.toggle('active', !hidden);
+    savePrefs();
   };
-  $('btn-rand-opts').onclick = () => randomizeCurrentOptions();
-  $('btn-rand-preset').onclick = () => randomizePresetOrScene();
-  $('btn-rand-colors').onclick = () => randomizeColors();
+  $('btn-rand-all').onclick = () => {
+    const mask = isEditActive() ? 6 : (state.autoRandMode || 7);
+    if (mask & 1) randomizePresetOrScene(true);
+    if (mask & 2) randomizeCurrentOptions(true);
+    if (mask & 4) randomizeColors(true);
+    beatCount = 0; lastBeatMs = lastAutoRandMs = performance.now();
+    showToast(`${isEditActive() ? 'Rand Look' : (state.autoRandMode ? 'Randomize' : 'Random All')}: ${SCENE_NAMES[state.sceneId]}`, 1500);
+    savePrefs();
+  };
+  $('btn-rand-opts').onclick = () => { randomizeCurrentOptions(); savePrefs(); };
+  $('btn-rand-preset').onclick = () => { randomizePresetOrScene(); savePrefs(); };
+  $('btn-rand-colors').onclick = () => { randomizeColors(); savePrefs(); };
+  $('btn-share-look').onclick = async () => {
+    const h = encodeLookHash(state);
+    try { history.replaceState(null, '', h); } catch {}
+    try { await navigator.clipboard.writeText(location.href); showToast('Look URL copied!', 1600); }
+    catch { showToast(`Look URL: ${h}`, 2000); }
+  };
 
   // Audio Input section (clicking Test Synth again stops it cleanly)
   $('btn-audio-mic').onclick = () => audio.startMicOrUsb().then(() => { applyFftSmoothing(); setAudioSourceUi('mic', 'Mic / USB'); }).catch((e) => alert(e.message));
@@ -839,7 +868,7 @@ function initUi() {
     transport.sendRecState(recCode(autoRec.state), autoRec.thresholdDb);
   };
   $('btn-rec').onclick = () => autoRec.manualToggle();
-  $('sel-silence').onchange = (e) => { autoRec.silenceStopSec = +e.target.value; };
+  $('sel-silence').onchange = (e) => { autoRec.silenceStopSec = +e.target.value; savePrefs(); };
   $('btn-stream-target').onclick = async () => {
     if (!window.showSaveFilePicker) { alert('StreamTarget requires desktop File System Access API'); return; }
     pendingStreamHandle = await window.showSaveFilePicker({ suggestedName: 'vizardfm-set.mp4', types: [{ description: 'MP4 Video', accept: { 'video/mp4': ['.mp4'] } }] });
@@ -853,6 +882,7 @@ function initUi() {
     const frac = 1 - Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
     autoRec.thresholdDb = Math.round(frac * 96 - 96);
     $('thr-range').value = String(autoRec.thresholdDb);
+    savePrefs();
   };
   wf.addEventListener('pointerdown', (ev) => {
     setThrFromY(ev);
@@ -860,7 +890,7 @@ function initUi() {
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', () => window.removeEventListener('pointermove', mv), { once: true });
   });
-  $('thr-range').oninput = (e) => { autoRec.thresholdDb = +e.target.value; };
+  $('thr-range').oninput = (e) => { autoRec.thresholdDb = +e.target.value; savePrefs(); };
   $('chk-wave').onchange = (e) => wf.classList.toggle('hidden', !e.target.checked);
 
   // Authoring modals + close buttons
@@ -1014,6 +1044,7 @@ function initUi() {
     else if (k === 'k') { $('btn-save').click(); }
     else if (k === 'o') { toggleGraphicsOnly(); }
     else if (k === 'l') { $('btn-glo').click(); }
+    else if (e.key === '/') { e.preventDefault(); $('btn-rand-all').click(); }
     else if (e.key === ';') { $('btn-rand-opts').click(); }
     else if (e.key === "'") { $('btn-rand-preset').click(); }
     else if (e.key === '\\') { $('btn-rand-colors').click(); }
@@ -1039,6 +1070,25 @@ function initUi() {
       for (let i = 0; i < STINGER_DEFS.length; i++) setStinger(i, false);
     }
   });
+
+  const applyLook = (lk) => {
+    if (!lk) return;
+    state.sceneId = Math.max(0, Math.min(SCENE_NAMES.length - 1, lk.sceneId));
+    state.paletteId = lk.paletteId % engine.palettes.length;
+    state.params = lk.params.slice(0, 8);
+    state.flags = lk.flags & ~(VIZ_FLAG.FREEZE | VIZ_FLAG.REC_ACTIVE);
+  };
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    if (p) {
+      if (Number.isFinite(p.t)) { autoRec.thresholdDb = p.t; $('thr-range').value = String(p.t); }
+      if (Number.isFinite(p.s)) { autoRec.silenceStopSec = p.s; $('sel-silence').value = String(p.s); }
+      if (p.k) { $('keys-panel').classList.remove('hidden'); $('btn-keys-toggle').classList.add('active'); }
+      if (p.l) applyLook(decodeLookHash(p.l));
+    }
+  } catch {}
+  const hashLook = decodeLookHash(location.hash);
+  if (hashLook) applyLook(hashLook);
 
   const urlParams = new URLSearchParams(location.search);
   const reqScene = urlParams.get('scene');

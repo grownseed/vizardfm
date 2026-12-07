@@ -247,3 +247,22 @@ export function sysexDecode(sysex) {
   }
   return new Uint8Array(out);
 }
+
+// Compact shareable URL hash (#v=scene.palette.p0..p7.flags) for BBS Playground looks
+export function encodeLookHash(st) {
+  const nums = [
+    st.sceneId & 0xff,
+    st.paletteId & 0xff,
+    ...Array.from({ length: 8 }, (_, i) => (st.params?.[i] ?? 0) & 0xff),
+    (st.flags ?? 0) & 0xff,
+  ];
+  return `#v=${nums.join('.')}`;
+}
+
+export function decodeLookHash(hash) {
+  const m = String(hash || '').match(/(?:^|[#&])v=([0-9.]+)/);
+  if (!m) return null;
+  const parts = m[1].split('.').map(Number);
+  if (parts.length !== 11 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return { sceneId: parts[0], paletteId: parts[1], params: parts.slice(2, 10), flags: parts[10] };
+}
