@@ -105,6 +105,7 @@ export class ZenithWorldEngine {
     this.actionDur = 2.2;
     this.actionCooldown = 1.6;
     this.lastMainOpt = -1;
+    this.scan = null;
     this.prevOpts = null;
     this.fades = {};
   }
@@ -136,14 +137,8 @@ export class ZenithWorldEngine {
   style(ctx, col, pulse = 0, alpha = 1, glow = false, fade = 1) {
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
-    ctx.globalAlpha = Math.max(0, Math.min(1, alpha * fade));
-    ctx.lineWidth = 2.0 + pulse * 1.4;
-    if (glow) {
-      ctx.shadowColor = col;
-      ctx.shadowBlur = 7 + pulse * 12;
-    } else {
-      ctx.shadowBlur = 0;
-    }
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha * (glow ? 1.1 : 1) * fade));
+    ctx.lineWidth = (glow ? 2.4 : 2.0) + pulse * 1.4;
   }
 
   poly(ctx, pts, close = false, fill = false) {
@@ -272,14 +267,22 @@ export class ZenithWorldEngine {
     // 5. Main Character (top-down craft/flyer facing upward near bottom-center)
     this.drawWithFade(ctx, 'main', opts.main, (opt, fade) => this.drawMain(ctx, VW, opt, cols.main, fade));
 
-    // Optional CRT scanline sheen when FX flag is active (in screen space)
+    // Optional CRT scanline sheen when FX flag is active (cached pattern -> 1 fillRect)
     if (state.flags & VIZ_FLAG.FX_TRAILS) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(0,0,0,0.16)';
-      ctx.globalAlpha = 1;
       const step = Math.max(4, Math.round(6 * baseScale));
-      for (let y = 0; y < H; y += step) ctx.fillRect(0, y, W, Math.max(1, Math.round(2 * baseScale)));
+      const thick = Math.max(1, Math.round(2 * baseScale));
+      if (!this.scan || this.scan[0] !== step || this.scan[1] !== thick) {
+        const sc = document.createElement('canvas');
+        sc.width = 1; sc.height = step;
+        const sctx = sc.getContext('2d');
+        sctx.fillStyle = 'rgba(0,0,0,0.16)';
+        sctx.fillRect(0, 0, 1, thick);
+        this.scan = [step, thick, ctx.createPattern(sc, 'repeat')];
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = this.scan[2];
+      ctx.fillRect(0, 0, W, H);
     }
     ctx.restore();
   }

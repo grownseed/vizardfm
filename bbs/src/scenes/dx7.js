@@ -22,15 +22,12 @@ export function drawDx7(ctx, W, H, palCss, bands, energy, beat, p, t) {
   const slices = 9;
   const pts = 80;
   ctx.save();
-  ctx.shadowBlur = p[7] * 16;
+  const glow = p[7];
   for (let z = slices - 1; z >= 0; z--) {
     const b = bands[(z * 2) & 15];
     const depth = 1 - z * 0.085;
     const baseY = H * 0.66 - z * (H * spread) + tilt * (z / slices);
-    const strokeCol = palCss(0.95 - z * 0.08, 0.92);
-    ctx.strokeStyle = strokeCol;
-    ctx.shadowColor = strokeCol;
-    ctx.lineWidth = Math.max(1.5, (1 - z / slices) * (2.6 + p[7] * 1.4));
+    const lw = Math.max(1.5, (1 - z / slices) * (2.6 + glow * 1.4));
     ctx.beginPath();
     for (let i = 0; i < pts; i++) {
       const u = (i / (pts - 1)) * Math.PI * 4 + t * (1 + p[4] * 4) + z * 0.4;
@@ -39,6 +36,13 @@ export function drawDx7(ctx, W, H, palCss, bands, energy, beat, p, t) {
       const y = baseY - fm * (H * (0.04 + b * 0.12 + energy * 0.04 + beat * 0.02) * depthGain) * depth;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
+    if (glow > 0.08) {
+      ctx.strokeStyle = palCss(0.95 - z * 0.08, 0.22 * glow);
+      ctx.lineWidth = lw * (2.2 + glow * 2.2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = palCss(0.95 - z * 0.08, 0.92);
+    ctx.lineWidth = lw;
     ctx.stroke();
   }
   ctx.restore();
