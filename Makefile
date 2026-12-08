@@ -1,13 +1,19 @@
 CC      ?= gcc
 AR      ?= ar
-CFLAGS  := -std=c11 -Wall -Wextra -Werror -O2 -Isrc -DFM1_TARGET_HOST=1
+VIZARD_VERSION ?= $(shell if [ -n "$${GITHUB_REF_NAME}" ] && [ "$${GITHUB_REF_NAME#v}" != "$${GITHUB_REF_NAME}" ]; then printf '%s' "$${GITHUB_REF_NAME#v}"; elif [ -n "$${GITEA_REF_NAME}" ] && [ "$${GITEA_REF_NAME#v}" != "$${GITEA_REF_NAME}" ]; then printf '%s' "$${GITEA_REF_NAME#v}"; else v=`git -c safe.directory='*' describe --tags --abbrev=0 2>/dev/null`; printf '%s' "$${v#v}"; fi)
+ifeq ($(strip $(VIZARD_VERSION)),)
+  override VIZARD_VERSION := 1.0.0
+endif
+override VIZARD_VERSION := $(patsubst v%,%,$(strip $(VIZARD_VERSION)))
+export VIZARD_VERSION
+CFLAGS  := -std=c11 -Wall -Wextra -Werror -O2 -Isrc -DFM1_TARGET_HOST=1 -DFM1_VIZ_VERSION_STR=\"$(VIZARD_VERSION)\"
 LDFLAGS := -lm
 
 # JieLi AC7911B (wl82) cross-compilation toolchain settings
 WL82_CC      ?= pi32v2-lto-gcc
 WL82_AR      ?= pi32v2-lto-ar
 WL82_SDK_DIR ?=
-WL82_CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -Os -Isrc -DFM1_TARGET_WL82=1
+WL82_CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -Os -Isrc -DFM1_TARGET_WL82=1 -DFM1_VIZ_VERSION_STR=\"$(VIZARD_VERSION)\"
 
 BUILD_DIR := build
 DIST_DIR  := $(BUILD_DIR)/dist
@@ -81,7 +87,7 @@ $(BUILD_DIR)/vizard_host: src/net/bbs_assets.h $(ALL_HOST_SRCS) src/main.c | $(B
 # Compile-check all FM1_TARGET_WL82=1 sources against SDK interface stubs
 $(BUILD_DIR)/wl82_check/%.o: %.c src/net/bbs_assets.h
 	@mkdir -p $(dir $@)
-	$(CC) -std=c11 -Wall -Wextra -Werror -Os -Isrc -Itools/wl82_sdk_stubs -DFM1_TARGET_WL82=1 -c $< -o $@
+	$(CC) -std=c11 -Wall -Wextra -Werror -Os -Isrc -Itools/wl82_sdk_stubs -DFM1_TARGET_WL82=1 -DFM1_VIZ_VERSION_STR=\"$(VIZARD_VERSION)\" -c $< -o $@
 
 wl82-check: $(WL82_CHECK_OBJS)
 	$(AR) rcs $(BUILD_DIR)/libvizard_wl82_check.a $(WL82_CHECK_OBJS)

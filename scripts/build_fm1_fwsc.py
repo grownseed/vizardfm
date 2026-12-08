@@ -204,6 +204,30 @@ def wrap_ota_loader(image: bytes) -> bytes:
     return jlfs_hdr(crc16_ccitt_zero(body), 0x20, len(body), 0x41, LOADER_NAME) + body
 
 
+def detect_version() -> str:
+    """Resolve release version (without leading 'v') from env or latest git tag."""
+    for env_key in ("VIZARD_VERSION", "GITHUB_REF_NAME", "GITEA_REF_NAME"):
+        val = os.environ.get(env_key, "").strip()
+        if env_key == "VIZARD_VERSION" and val:
+            val = val[1:] if val.startswith("v") else val
+            if re.match(r"^[0-9A-Za-z._-]{1,12}$", val):
+                return val
+        elif re.match(r"^v[0-9][0-9A-Za-z._-]{0,11}$", val):
+            return val[1:]
+    try:
+        out = subprocess.check_output(
+            ["git", "-c", "safe.directory=*", "describe", "--tags", "--abbrev=0"],
+            cwd=str(ROOT), stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+        if out.startswith("v"):
+            out = out[1:]
+        if re.match(r"^[0-9A-Za-z._-]{1,12}$", out):
+            return out
+    except Exception:
+        pass
+    return "1.0.0"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build flashable Vizard .fwsc for M-VAVE FM-1")
     ap.add_argument("--toolchain", default=os.environ.get("JIELI_TOOLCHAIN", "/opt/jieli/toolchain"))
@@ -260,7 +284,8 @@ def main() -> int:
     print(f"      ota.bin: {len(ota_bytes)} bytes")
 
     # 2. Build Vizard bare-metal FM-1 app -> build/fm1/vizard.bin
-    print("[2/3] Compiling Vizard FM-1 firmware (vizard.bin)...")
+    version = detect_version()
+    print(f"[2/3] Compiling Vizard FM-1 firmware v{version} (vizard.bin)...")
     asm_objs = []
     for name in ("crt0.S", "fm1_vec.S", "fm1_isr.S", "fm1_cpu1.S"):
         obj = app_dir / f"{Path(name).stem}.o"
@@ -276,6 +301,7 @@ def main() -> int:
     c_flags = [
         *cc_base, "-std=c11", "-Wall", "-Wno-unused-function",
         "-DFM1_TARGET_FM1_BAREMETAL=1",
+        f'-DFM1_VIZ_VERSION_STR="{version}"',
         f'-DFELUCCA_ID="{args.product}"',
         f"-I{app_dir}",
         "-Isrc/platform/fm1/freestanding",

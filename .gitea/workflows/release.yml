@@ -37,9 +37,15 @@ jobs:
           WL82_SDK_REPO: ${{ vars.WL82_SDK_REPO }}
           WL82_SDK_REF: ${{ vars.WL82_SDK_REF }}
         run: |
+          REL_TAG="${{ github.event.inputs.tag }}"
+          if [ -z "${REL_TAG}" ]; then
+            REL_TAG="${GITHUB_REF_NAME}"
+          fi
+          export VIZARD_VERSION="${REL_TAG#v}"
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             docker build -f docker/Dockerfile.build -t vizard-builder:release .
-            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-builder:release \
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
+              -e VIZARD_VERSION="${VIZARD_VERSION}" vizard-builder:release \
               sh -c "make clean && make all"
 
             FELUCCA_BSP_REF="1469240242ff4bd7a5d8b0fe4ea910cb3c894daa"
@@ -53,7 +59,8 @@ jobs:
                 git -C build/felucca-bsp checkout -q FETCH_HEAD
                 BSP_ENV_ARGS="-e FELUCCA_BSP=/work/build/felucca-bsp"
               fi
-              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work ${BSP_ENV_ARGS} "${WL82_DOCKER_IMAGE}" \
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
+                -e VIZARD_VERSION="${VIZARD_VERSION}" ${BSP_ENV_ARGS} "${WL82_DOCKER_IMAGE}" \
                 make firmware-fm1
             elif [ -n "${WL82_TOOLCHAIN_URL}" ] && [ -n "${WL82_SDK_REPO}" ]; then
               docker build -f docker/Dockerfile.wl82 \
@@ -62,11 +69,13 @@ jobs:
                 --build-arg WL82_SDK_REF="${WL82_SDK_REF:-}" \
                 --build-arg FELUCCA_BSP_REF="${FELUCCA_BSP_REF}" \
                 -t vizard-wl82:release .
-              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-wl82:release \
+              docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
+                -e VIZARD_VERSION="${VIZARD_VERSION}" vizard-wl82:release \
                 make firmware-fm1
             fi
 
-            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work vizard-builder:release make dist
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
+              -e VIZARD_VERSION="${VIZARD_VERSION}" vizard-builder:release make dist
           else
             make clean && make all && make dist
           fi

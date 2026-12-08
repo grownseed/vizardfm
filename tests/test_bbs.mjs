@@ -381,7 +381,7 @@ assert.ok(html.includes('MediaRecorder') && html.includes('isConfigSupported'), 
 assert.ok(html.includes('effRmsDb'), 'Missing unified FM-1/local RMS dB for Auto-Rec');
 assert.ok(html.includes('id="btn-connect-ble"') && html.includes(BLE_MIDI_SVC), 'Missing Web Bluetooth BLE-MIDI button or service UUID');
 assert.ok(html.includes('id="btn-rand-all"') && html.includes('id="btn-share-look"'), 'Missing Rand All or Copy Look buttons in BBS');
-assert.ok(html.includes('id="btn-stage-pop"') && html.includes('v1.0.0'), 'Missing Stage Window button or v1.0.0 stamp in BBS');
+assert.ok(html.includes('id="btn-stage-pop"') && /v\d+\.\d+\.\d+/.test(html), 'Missing Stage Window button or version stamp in BBS');
 const lh = encodeLookHash({ sceneId: 6, paletteId: 20, params: [38, 38, 42, 42, 100, 128, 216, 128], flags: 3 });
 assert.equal(lh, '#v=6.20.38.38.42.42.100.128.216.128.3');
 assert.deepEqual(decodeLookHash(lh), { sceneId: 6, paletteId: 20, params: [38, 38, 42, 42, 100, 128, 216, 128], flags: 3 });

@@ -453,9 +453,35 @@ def minify_html_chrome(html: str) -> str:
     html = re.sub(r">\s+<", "><", html)
     return html
 
+def detect_version() -> str:
+    """Resolve release version (without leading 'v') from env or latest git tag."""
+    for env_key in ("VIZARD_VERSION", "GITHUB_REF_NAME", "GITEA_REF_NAME"):
+        val = os.environ.get(env_key, "").strip()
+        if env_key == "VIZARD_VERSION" and val:
+            val = val[1:] if val.startswith("v") else val
+            if re.match(r"^[0-9A-Za-z._-]{1,12}$", val):
+                return val
+        elif re.match(r"^v[0-9][0-9A-Za-z._-]{0,11}$", val):
+            return val[1:]
+    try:
+        out = subprocess.check_output(
+            ["git", "-c", "safe.directory=*", "describe", "--tags", "--abbrev=0"],
+            cwd=ROOT, stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+        if out.startswith("v"):
+            out = out[1:]
+        if re.match(r"^[0-9A-Za-z._-]{1,12}$", out):
+            return out
+    except Exception:
+        pass
+    return "1.0.0"
+
+
 def main() -> int:
+    version = detect_version()
     with open(os.path.join(BBS_DIR, "index.html"), "r", encoding="utf-8") as f:
         html = minify_html_chrome(f.read())
+    html = re.sub(r"(FM-1 Browser-Based Sister\s*·\s*)v[0-9A-Za-z._-]+", rf"\1v{version}", html, count=1)
 
     if os.path.exists(DOCS_MD):
         with open(DOCS_MD, "r", encoding="utf-8") as f:
