@@ -215,9 +215,10 @@ static bool hw_step_bank2_setlist(hw_ui_t *ui, viz_frame_t *frame, uint32_t now_
             for (uint8_t p = 0; p < 8u; p++) {
                 emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
             }
-            char sub[32];
-            if (pname[0]) snprintf(sub, sizeof(sub), "%u: %.24s", (unsigned)(slot + 1u), pname);
-            else snprintf(sub, sizeof(sub), "SLOT %u", (unsigned)(slot + 1u));
+            char sub[24];
+            unsigned snum = (unsigned)((slot % 10u) + 1u);
+            if (pname[0]) snprintf(sub, sizeof(sub), "%u: %.18s", snum, pname);
+            else snprintf(sub, sizeof(sub), "SLOT %u", snum);
             hw_ui_show_toast(ui, "SETLIST", sub, now_ms);
             return true;
         }
@@ -240,8 +241,10 @@ void hw_ui_init(hw_ui_t *ui, const hw_ui_callbacks_t *cb) {
 void hw_ui_show_toast(hw_ui_t *ui, const char *title, const char *subtitle, uint32_t now_ms) {
     ui->hud_kind = HUD_TOAST;
     ui->hud_expire_ms = now_ms + VIZ_HUD_TIMEOUT_MS;
-    snprintf(ui->hud_label, sizeof(ui->hud_label), "%s", title ? title : "");
-    snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%s", subtitle ? subtitle : "");
+    snprintf(ui->hud_label, sizeof(ui->hud_label), "%.*s",
+             (int)(sizeof(ui->hud_label) - 1u), title ? title : "");
+    snprintf(ui->hud_sublabel, sizeof(ui->hud_sublabel), "%.*s",
+             (int)(sizeof(ui->hud_sublabel) - 1u), subtitle ? subtitle : "");
 }
 
 void hw_ui_set_network_status(hw_ui_t *ui, fm1_op_mode_t mode, const char *net_info, const char *url) {
