@@ -153,6 +153,8 @@ static void on_incoming_preset(const viz_user_preset_t *preset, void *ctx) {
             app->ui.preset_occupied_mask |= (uint16_t)(1u << preset->slot_id);
             app->ui.active_preset_slot = (int8_t)preset->slot_id;
         }
+        app->config.globals.boot_preset_slot = preset->slot_id;
+        flash_store_save_config(&app->config);
         hw_ui_show_toast(&app->ui, "PRESET LOADED", preset->name, hal_millis());
     }
 }
@@ -195,10 +197,10 @@ static void on_status_json(char *buf, size_t cap, void *ctx) {
     }
     safe_ssid[si] = '\0';
     snprintf(buf, cap,
-             "{\"product\":\"%s\",\"mode\":%d,\"usb_host\":%u,\"wifi_mode\":%u,\"wifi_state\":%u,\"ip\":\"%s\",\"url\":\"%s\","
+             "{\"product\":\"%s\",\"version\":\"%s\",\"mode\":%d,\"usb_host\":%u,\"wifi_mode\":%u,\"wifi_state\":%u,\"ip\":\"%s\",\"url\":\"%s\","
              "\"saved_ssid\":\"%s\",\"diag\":\"%s\",\"battery\":%u,\"scene\":%u,\"palette\":%u,"
              "\"wifi_on\":%u,\"ble_on\":%u,\"usb_eco\":%u,\"wifi_paused\":%u,\"audio_thru\":%u}",
-             FM1_VIZ_PRODUCT_STRING, (int)app->mode,
+             FM1_VIZ_PRODUCT_STRING, FM1_VIZ_VERSION_STR, (int)app->mode,
              (unsigned)(app->usb_host_mode ? 1u : 0u), (unsigned)app->wifi_mode,
              (unsigned)hal_wifi_get_state(),
              app->wifi.ip_str, app->wifi.url_str,
@@ -229,7 +231,10 @@ static void on_ui_save_preset(uint8_t slot, void *ctx) {
     fm1_viz_app_t *app = (fm1_viz_app_t *)ctx;
     char name[24];
     snprintf(name, sizeof(name), "SNAP %u", slot + 1u);
-    flash_store_snapshot_frame(slot, &app->frame, name);
+    if (flash_store_snapshot_frame(slot, &app->frame, name)) {
+        app->config.globals.boot_preset_slot = slot;
+        flash_store_save_config(&app->config);
+    }
 }
 
 static bool on_ui_load_preset(uint8_t slot, viz_frame_t *frame, char *name_out, size_t name_cap, void *ctx) {
@@ -520,6 +525,17 @@ bool fm1_viz_app_init(fm1_viz_app_t *app, uint16_t http_port, bool dac_passthrou
         viz_user_preset_t p;
         if (flash_store_load_preset(slot, &p)) {
             app->ui.preset_occupied_mask |= (uint16_t)(1u << slot);
+        }
+    }
+
+    /* Boot-to-Saved-Look: auto-load the user's last saved preset slot on reboot */
+    if (app->config.globals.boot_preset_slot < VIZ_MAX_USER_PRESETS) {
+        char boot_name[24] = {0};
+        if (on_ui_load_preset(app->config.globals.boot_preset_slot, &app->frame, boot_name, sizeof(boot_name), app)) {
+            viz_palettes_tick(app->frame.palette_id, true);
+            if (app->config.globals.boot_preset_slot < 10u) {
+                app->ui.active_preset_slot = (int8_t)app->config.globals.boot_preset_slot;
+            }
         }
     }
 

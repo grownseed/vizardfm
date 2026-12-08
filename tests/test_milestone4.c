@@ -1041,6 +1041,50 @@ static void test_wireless_power_and_glo_menu(void) {
     fm1_viz_app_shutdown(&app);
 }
 
+static void test_boot_to_saved_look_and_version_stamp(void) {
+    hal_host_reset();
+    hal_host_state_t *hs = hal_host_state();
+    hs->use_sim_time = true;
+    hs->sim_time_ms = 1000;
+    hs->vbus_present = true;
+
+    static fm1_viz_app_t app;
+    assert(fm1_viz_app_init(&app, 0, false));
+    /* Fresh boot -> default Vizard Hat (scene 0) and boot_preset_slot == 0xFF */
+    assert(app.frame.scene_id == 0u);
+    assert(app.config.globals.boot_preset_slot == 0xFFu);
+
+    /* Customize scene + palette + params, then Hold SAVE + Black Key 4 (C#4 = key idx 8 = slot 3) to save & pin boot look */
+    app.splash_active = false;
+    app.frame.scene_id = VIZ_SCENE_ZENITH;
+    app.frame.palette_id = 20u;
+    app.frame.params[0] = 185u;
+    app.frame.params[7] = 164u;
+    hs->next_input.buttons_state = (1u << BTN_SAVE);
+    hs->next_input.keys_state    = (1u << 8);
+    fm1_viz_app_step(&app, 1050);
+    hs->next_input.buttons_state = 0;
+    hs->next_input.keys_state    = 0;
+    fm1_viz_app_step(&app, 1100);
+    assert(app.config.globals.boot_preset_slot == 3u);
+
+    /* Verify /api/status JSON includes v1.0.0 version stamp */
+    char status_json[512] = {0};
+    assert(app.net_srv.cb.on_get_status_json != NULL);
+    app.net_srv.cb.on_get_status_json(status_json, sizeof(status_json), app.net_srv.cb.ctx);
+    assert(strstr(status_json, "\"version\":\"" FM1_VIZ_VERSION_STR "\"") != NULL);
+
+    /* Simulated reboot (preserve flash partitions, re-init app) -> restores slot 3 look automatically! */
+    fm1_viz_app_shutdown(&app);
+    assert(fm1_viz_app_init(&app, 0, false));
+    assert(app.config.globals.boot_preset_slot == 3u);
+    assert(app.frame.scene_id == VIZ_SCENE_ZENITH);
+    assert(app.frame.palette_id == 20u);
+    assert(app.frame.params[0] == 185u && app.frame.params[7] == 164u);
+    assert(app.ui.active_preset_slot == 3);
+    fm1_viz_app_shutdown(&app);
+}
+
 int main(void) {
     test_fixed_point_fft_and_sync_delay();
     test_auto_bpm_detection();
@@ -1054,6 +1098,7 @@ int main(void) {
     test_usb_ncm_wired_bbs();
     test_ble_midi_decoder_and_routing();
     test_wireless_power_and_glo_menu();
-    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, BLE-MIDI decoder, wireless power saving & GLO settings menu, Mode 2/3 switching, audio-master sync, boot splash, overlay isolation)\n");
+    test_boot_to_saved_look_and_version_stamp();
+    printf("PASS: Milestone 4 & End-to-End integration test suite (Q15 FFT, Auto-BPM, sync delay, USB Host Mode 1, UAC1+MIDI parser, TRS MIDI UART, CPU1 dual-core renderer, USB CDC-NCM BBS, BLE-MIDI decoder, wireless power saving & GLO settings menu, Mode 2/3 switching, audio-master sync, boot splash, boot-to-saved-look, overlay isolation)\n");
     return 0;
 }

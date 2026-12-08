@@ -10,7 +10,7 @@
 void flash_store_default_config(fm1_stored_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->magic = FLASH_CFG_MAGIC;
-    cfg->version = 3;
+    cfg->version = 4;
     cfg->has_wifi = 0;
     cfg->globals.tft_brightness    = 220;
     cfg->globals.sync_delay_ms     = 0;
@@ -22,6 +22,7 @@ void flash_store_default_config(fm1_stored_config_t *cfg) {
     cfg->globals.ble_enabled       = 1;
     cfg->globals.wifi_usb_auto_off = 1;
     cfg->globals.audio_thru        = 0; /* Muted by default so FM-1 B doesn't double-play FM-1 A */
+    cfg->globals.boot_preset_slot  = 0xFFu; /* Default Vizard Hat until user saves a look */
 }
 
 bool flash_store_load_config(fm1_stored_config_t *cfg) {
@@ -31,27 +32,33 @@ bool flash_store_load_config(fm1_stored_config_t *cfg) {
         flash_store_default_config(cfg);
         return false;
     }
-    if (tmp.magic != FLASH_CFG_MAGIC || (tmp.version < 1 || tmp.version > 3)) {
+    if (tmp.magic != FLASH_CFG_MAGIC || (tmp.version < 1 || tmp.version > 4)) {
         flash_store_default_config(cfg);
         return false;
     }
-    if (tmp.version == 3) {
+    if (tmp.version == 4) {
         uint16_t expected = viz_crc16((const uint8_t *)&tmp, offsetof(fm1_stored_config_t, crc16));
         if (expected != tmp.crc16) {
             flash_store_default_config(cfg);
             return false;
         }
+    } else if (tmp.version == 3) {
+        /* Migrate v3 -> v4 cleanly (preserve Wi-Fi creds + radio/audio toggles, default boot_preset_slot) */
+        tmp.version = 4;
+        tmp.globals.boot_preset_slot = 0xFFu;
     } else if (tmp.version == 2) {
-        /* Migrate v2 -> v3 cleanly (preserve Wi-Fi creds + radio toggles, default audio_thru OFF) */
-        tmp.version = 3;
+        /* Migrate v2 -> v4 cleanly (preserve Wi-Fi creds + radio toggles, default audio_thru OFF) */
+        tmp.version = 4;
         tmp.globals.audio_thru = 0;
+        tmp.globals.boot_preset_slot = 0xFFu;
     } else {
-        /* Migrate v1 -> v3 cleanly (preserve saved Wi-Fi SSID/password + globals) */
-        tmp.version = 3;
+        /* Migrate v1 -> v4 cleanly (preserve saved Wi-Fi SSID/password + globals) */
+        tmp.version = 4;
         tmp.globals.wifi_enabled      = 1;
         tmp.globals.ble_enabled       = 1;
         tmp.globals.wifi_usb_auto_off = 1;
         tmp.globals.audio_thru        = 0;
+        tmp.globals.boot_preset_slot  = 0xFFu;
     }
     tmp.wifi_ssid[FLASH_WIFI_SSID_MAX - 1] = '\0';
     tmp.wifi_pass[FLASH_WIFI_PASS_MAX - 1] = '\0';
@@ -63,7 +70,7 @@ bool flash_store_save_config(const fm1_stored_config_t *cfg) {
     if (!cfg) return false;
     fm1_stored_config_t tmp = *cfg;
     tmp.magic = FLASH_CFG_MAGIC;
-    tmp.version = 3;
+    tmp.version = 4;
     tmp.crc16 = viz_crc16((const uint8_t *)&tmp, offsetof(fm1_stored_config_t, crc16));
     if (!hal_flash_erase(HAL_FLASH_PART_CONFIG)) return false;
     return hal_flash_write(HAL_FLASH_PART_CONFIG, 0, &tmp, sizeof(tmp));

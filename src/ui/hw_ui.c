@@ -215,8 +215,8 @@ static bool hw_step_bank2_setlist(hw_ui_t *ui, viz_frame_t *frame, uint32_t now_
             for (uint8_t p = 0; p < 8u; p++) {
                 emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
             }
-            char sub[24];
-            if (pname[0]) snprintf(sub, sizeof(sub), "%u: %s", (unsigned)(slot + 1u), pname);
+            char sub[32];
+            if (pname[0]) snprintf(sub, sizeof(sub), "%u: %.24s", (unsigned)(slot + 1u), pname);
             else snprintf(sub, sizeof(sub), "SLOT %u", (unsigned)(slot + 1u));
             hw_ui_show_toast(ui, "SETLIST", sub, now_ms);
             return true;
@@ -883,7 +883,7 @@ static void render_glo_screen(const hw_ui_t *ui, uint16_t *fb, const viz_global_
     gfx_fill_rect(fb, 2, 2, 236, 20, rgb565(18, 48, 44));
     gfx_draw_text(fb, 10, 8, "VIZARD", fg, 1);
     gfx_draw_text(fb, 46, 8, "FM", amber, 1);
-    gfx_draw_text(fb, 64, 8, ui->glo_qr_view ? "QR CODE" : "SETTINGS", acc, 1);
+    gfx_draw_text(fb, 64, 8, ui->glo_qr_view ? "QR CODE" : ("SET V" FM1_VIZ_VERSION_STR), acc, 1);
 
     char bat[16];
     snprintf(bat, sizeof(bat), "BAT %u%%", hal_battery_percent());

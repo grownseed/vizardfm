@@ -55,12 +55,18 @@ static void test_flash_store(void) {
     /* Blank flash -> loads defaults */
     assert(!flash_store_load_config(&cfg));
     assert(cfg.has_wifi == 0 && cfg.globals.tft_brightness == 220);
+    assert(cfg.version == 4 && cfg.globals.boot_preset_slot == 0xFFu);
 
     assert(flash_store_save_wifi_creds("StudioWiFi", "s3cr3tpass"));
     assert(flash_store_load_config(&cfg));
     assert(cfg.has_wifi == 1);
     assert(strcmp(cfg.wifi_ssid, "StudioWiFi") == 0);
     assert(strcmp(cfg.wifi_pass, "s3cr3tpass") == 0);
+    assert(cfg.globals.boot_preset_slot == 0xFFu);
+    cfg.globals.boot_preset_slot = 3u;
+    assert(flash_store_save_config(&cfg));
+    assert(flash_store_load_config(&cfg));
+    assert(cfg.globals.boot_preset_slot == 3u);
 
     viz_palettes_init();
     viz_frame_t f;

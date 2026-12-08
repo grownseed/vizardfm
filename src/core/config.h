@@ -9,6 +9,7 @@
 #define FM1_VIZ_VERSION_MAJOR   1
 #define FM1_VIZ_VERSION_MINOR   0
 #define FM1_VIZ_VERSION_PATCH   0
+#define FM1_VIZ_VERSION_STR     "1.0.0"
 #define FM1_VIZ_PRODUCT_STRING  "VizardFM"
 #define FM1_VIZ_MDNS_HOSTNAME   "vizardfm"
 #define FM1_VIZ_SOFTAP_SSID     "VizardFM"

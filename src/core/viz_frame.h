@@ -93,6 +93,7 @@ typedef struct {
     uint8_t ble_enabled;        /* 0=BLE-MIDI off, 1=BLE-MIDI peripheral enabled */
     uint8_t wifi_usb_auto_off;  /* 1=Auto-pause SoftAP after 30s when USB-C BBS active & 0 Wi-Fi clients */
     uint8_t audio_thru;         /* 0=Mute FM-1 speaker/headphone pass-through (default), 1=Pass-through ON */
+    uint8_t boot_preset_slot;   /* 0xFF=default Vizard Hat, 0..23=auto-load saved preset slot on boot */
 } viz_global_cfg_t;
 
 /* Indexed-color preview buffer for custom browser shaders (60x60 or 80x80) */
