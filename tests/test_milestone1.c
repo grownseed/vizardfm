@@ -23,7 +23,17 @@ static int g_preview_rx = 0;
 static int g_rec_rx = 0;
 static uint8_t g_last_rec_state = 0;
 static int g_saved_slot = -1;
+static int g_loaded_slot = -1;
 static int g_mode_req = -1;
+
+static bool on_load(uint8_t slot, viz_frame_t *frame, char *name_out, size_t name_cap, void *ctx) {
+    (void)ctx;
+    if (slot != 1u && slot != 4u) return false;
+    g_loaded_slot = (int)slot;
+    frame->scene_id = slot;
+    if (name_out && name_cap) snprintf(name_out, name_cap, "SNAP %u", (unsigned)(slot + 1u));
+    return true;
+}
 
 static void on_ctrl(const viz_ctrl_pkt_t *evt, void *ctx) {
     (void)ctx;
@@ -279,6 +289,7 @@ static void test_hw_ui_and_usb_device(void) {
     hw_ui_callbacks_t uicb = {
         .on_ctrl_event = on_ctrl,
         .on_save_preset = on_save,
+        .on_load_preset = on_load,
         .on_mode_change_req = on_mode_req
     };
     hw_ui_init(&ui, &uicb);
@@ -370,7 +381,44 @@ static void test_hw_ui_and_usb_device(void) {
     assert(hal_host_state()->key_leds[hw_ui_preset_key_index(4)] == 255u);
     assert(hal_host_state()->key_leds[hw_ui_preset_key_index(1)] == 48u);
     assert(hal_host_state()->key_leds[hw_ui_preset_key_index(7)] == 0u);
+
+    /* Test Bank 2 Setlist Sequencer: SEL with SEQ active advances 4 -> 1 -> 4 in order */
+    ui.auto_rand_mode = VIZ_AUTO_PRESETS;
+    f.flags |= VIZ_FLAG_SEQ_AUTO;
+    g_loaded_slot = -1;
+    in.buttons_state = (1u << BTN_TEMPO_AUX);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1015);
+    assert(g_loaded_slot == 1 && ui.active_preset_slot == 1 && f.scene_id == 1);
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1015);
+    /* Beat-synced setlist tick (1 bar = 4 beats @ 120 BPM = 2000ms) -> advances 1 -> 4 */
+    gcfg.auto_cycle_bars = 1;
+    ui.beat_count = 0;
+    ui.last_beat_ms = 2000;
+    for (uint32_t b = 1; b <= 4; b++) hw_ui_tick(&ui, &f, &gcfg, 2000u + b * 500u);
+    assert(g_loaded_slot == 4 && ui.active_preset_slot == 4 && f.scene_id == 4);
+    ui.auto_rand_mode = VIZ_AUTO_OFF;
+    f.flags &= (uint8_t)~VIZ_FLAG_SEQ_AUTO;
+    gcfg.auto_cycle_bars = 4;
     ui.scene_bank = 0;
+
+    /* Test Latchable VJ Stingers: EDIT + White Key latches ON across release; EDIT + HOME clears all */
+    memset(&in, 0, sizeof(in));
+    in.master_pot = 128;
+    in.buttons_state = (1u << BTN_EDIT);
+    in.keys_state = (1u << hw_ui_stinger_key_index(3)); /* GLITCH */
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1015);
+    assert((ui.latched_stingers & (1u << 3)) != 0);
+    assert((ui.stinger_mask & (1u << 3)) != 0);
+    in.buttons_state = 0;
+    in.keys_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1015);
+    assert((ui.stinger_mask & (1u << 3)) != 0); /* Still latched after key release! */
+    in.buttons_state = (1u << BTN_EDIT) | (1u << BTN_HOME);
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1015);
+    assert(ui.latched_stingers == 0u && ui.stinger_mask == 0u);
+    in.buttons_state = 0;
+    hw_ui_process_input(&ui, &in, &f, &gcfg, 1015);
 
     /* Test low-battery gentle backlight cap (<15% on battery) and USB recovery */
     hal_host_state()->vbus_present = false;

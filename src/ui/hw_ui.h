@@ -60,7 +60,9 @@ typedef struct {
     uint32_t          prev_keys;
     uint8_t           prev_master_pot;
 
-    /* Active momentary VJ stingers (bits 0..14 from white keys 1..15) */
+    /* Active momentary + latched VJ stingers (bits 0..14 from white keys 1..15) */
+    uint16_t          momentary_stingers;
+    uint16_t          latched_stingers;
     uint16_t          stinger_mask;
 
     /* Tap tempo state (REC button) */

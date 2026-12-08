@@ -192,6 +192,39 @@ static void hw_randomize_preset(hw_ui_t *ui, viz_frame_t *frame) {
     emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
 }
 
+static const char *const k_stinger_names[FM1_FX_KEYS_COUNT] = {
+    "INVERT", "FLASH", "ZOOM", "GLITCH", "SPIN",
+    "STROBE", "SOLAR", "MOSAIC", "RGB", "MIR X",
+    "MIR Y", "SMEAR", "NOISE", "HUE", "DROP"
+};
+
+/* Advance to the next occupied Bank 2 preset slot (0..9) in order; returns true if loaded */
+static bool hw_step_bank2_setlist(hw_ui_t *ui, viz_frame_t *frame, uint32_t now_ms) {
+    if (!ui || !frame || !ui->cb.on_load_preset || ui->preset_occupied_mask == 0u) return false;
+    int start = (ui->active_preset_slot >= 0 && ui->active_preset_slot < (int)FM1_PRESET_KEYS_COUNT)
+                    ? (ui->active_preset_slot + 1) : 0;
+    for (uint8_t step = 0; step < FM1_PRESET_KEYS_COUNT; step++) {
+        uint8_t slot = (uint8_t)((start + (int)step) % (int)FM1_PRESET_KEYS_COUNT);
+        if ((ui->preset_occupied_mask & (1u << slot)) == 0u) continue;
+        char pname[24] = {0};
+        if (ui->cb.on_load_preset(slot, frame, pname, sizeof(pname), ui->cb.ctx)) {
+            ui->active_preset_slot = (int8_t)slot;
+            emit_ctrl(ui, VIZ_CTRL_SCENE, 0, frame->scene_id, 0);
+            emit_ctrl(ui, VIZ_CTRL_PALETTE, 0, frame->palette_id, 0);
+            emit_ctrl(ui, VIZ_CTRL_FLAGS, 0, frame->flags, 0);
+            for (uint8_t p = 0; p < 8u; p++) {
+                emit_ctrl(ui, VIZ_CTRL_KNOB, p, frame->params[p], 0);
+            }
+            char sub[24];
+            if (pname[0]) snprintf(sub, sizeof(sub), "%u: %s", (unsigned)(slot + 1u), pname);
+            else snprintf(sub, sizeof(sub), "SLOT %u", (unsigned)(slot + 1u));
+            hw_ui_show_toast(ui, "SETLIST", sub, now_ms);
+            return true;
+        }
+    }
+    return false;
+}
+
 void hw_ui_init(hw_ui_t *ui, const hw_ui_callbacks_t *cb) {
     memset(ui, 0, sizeof(*ui));
     ui->screen = UI_SCREEN_CANVAS;
@@ -276,13 +309,25 @@ void hw_ui_process_input(hw_ui_t *ui,
         return;
     }
 
-    /* ---- HOME (Short): dismiss overlays / GLO screen to pure canvas & notify BBS ---- */
+    /* ---- HOME: EDIT+HOME clears all latched VJ stingers; normal HOME dismisses overlays ---- */
     if (pressed & (1u << BTN_HOME)) {
-        ui->screen = UI_SCREEN_CANVAS;
-        ui->glo_qr_view = false;
-        ui->hud_kind = HUD_NONE;
-        ui->hud_expire_ms = 0;
-        emit_ctrl(ui, VIZ_CTRL_GRAPHICS_ONLY, 0, 1, 0);
+        if (edit_held) {
+            uint16_t prev_latch = ui->latched_stingers;
+            ui->latched_stingers = 0u;
+            ui->stinger_mask = ui->momentary_stingers;
+            for (uint8_t s = 0; s < FM1_FX_KEYS_COUNT; s++) {
+                if ((prev_latch & (1u << s)) && !(ui->stinger_mask & (1u << s))) {
+                    emit_ctrl(ui, VIZ_CTRL_STINGER, s, 0, 0);
+                }
+            }
+            hw_ui_show_toast(ui, "FX LATCH", "CLEARED", now_ms);
+        } else {
+            ui->screen = UI_SCREEN_CANVAS;
+            ui->glo_qr_view = false;
+            ui->hud_kind = HUD_NONE;
+            ui->hud_expire_ms = 0;
+            emit_ctrl(ui, VIZ_CTRL_GRAPHICS_ONLY, 0, 1, 0);
+        }
         ui->prev_buttons = in->buttons_state;
         ui->prev_keys    = in->keys_state;
         return;
@@ -489,35 +534,43 @@ void hw_ui_process_input(hw_ui_t *ui,
         hw_ui_show_toast(ui, "KNOB PAGE", sub, now_ms);
     }
 
-    /* ---- SEL button (Canvas): 1-tap Instant Randomize ----
+    /* ---- SEL button (Canvas): 1-tap Instant Randomize (or next Bank 2 Setlist slot when SEQ active) ----
+     * - Bank 2 + SEQ active:        advances to next saved Bank 2 preset immediately
      * - Normal tap with SEQ active: fires the active SEQ auto-rand mask immediately
      * - Normal tap with SEQ off:    randomizes All (Preset + Options + Colors)
      * - EDIT + SEL:                 randomizes Options + Colors (keeps current scene) */
     if (pressed & (1u << BTN_TEMPO_AUX)) {
-        uint8_t mask;
-        const char *title;
-        if (edit_held) {
-            mask = (uint8_t)(VIZ_AUTO_OPTIONS | VIZ_AUTO_COLORS);
-            title = "RAND LOOK";
-        } else if (ui->auto_rand_mode != VIZ_AUTO_OFF) {
-            mask = ui->auto_rand_mode;
-            title = "RANDOMIZE";
+        if (!edit_held && ui->scene_bank > 0u && ui->auto_rand_mode != VIZ_AUTO_OFF &&
+            hw_step_bank2_setlist(ui, frame, now_ms)) {
             ui->beat_count = 0;
             ui->last_beat_ms = now_ms;
+            ui->sel_flash_until_ms = now_ms + 250u;
         } else {
-            mask = (uint8_t)(VIZ_AUTO_PRESETS | VIZ_AUTO_OPTIONS | VIZ_AUTO_COLORS);
-            title = "RANDOM ALL";
+            uint8_t mask;
+            const char *title;
+            if (edit_held) {
+                mask = (uint8_t)(VIZ_AUTO_OPTIONS | VIZ_AUTO_COLORS);
+                title = "RAND LOOK";
+            } else if (ui->auto_rand_mode != VIZ_AUTO_OFF) {
+                mask = ui->auto_rand_mode;
+                title = "RANDOMIZE";
+                ui->beat_count = 0;
+                ui->last_beat_ms = now_ms;
+            } else {
+                mask = (uint8_t)(VIZ_AUTO_PRESETS | VIZ_AUTO_OPTIONS | VIZ_AUTO_COLORS);
+                title = "RANDOM ALL";
+            }
+            ui->rng_state ^= now_ms ^ 0xA5A5F133u;
+            if (mask & VIZ_AUTO_PRESETS) hw_randomize_preset(ui, frame);
+            if (mask & VIZ_AUTO_OPTIONS) hw_randomize_options(ui, frame);
+            if (mask & VIZ_AUTO_COLORS)  hw_randomize_colors(ui, frame);
+            ui->sel_flash_until_ms = now_ms + 250u;
+            hw_ui_show_toast(ui, title,
+                             (mask == VIZ_AUTO_COLORS)
+                                 ? viz_palette_get(frame->palette_id)->name
+                                 : viz_scene_get(frame->scene_id)->name,
+                             now_ms);
         }
-        ui->rng_state ^= now_ms ^ 0xA5A5F133u;
-        if (mask & VIZ_AUTO_PRESETS) hw_randomize_preset(ui, frame);
-        if (mask & VIZ_AUTO_OPTIONS) hw_randomize_options(ui, frame);
-        if (mask & VIZ_AUTO_COLORS)  hw_randomize_colors(ui, frame);
-        ui->sel_flash_until_ms = now_ms + 250u;
-        hw_ui_show_toast(ui, title,
-                         (mask == VIZ_AUTO_COLORS)
-                             ? viz_palette_get(frame->palette_id)->name
-                             : viz_scene_get(frame->scene_id)->name,
-                         now_ms);
     }
 
     /* ---- KNOB 1-4 (Normal = Scene params[0..7], Shift EDIT held = Global settings) ---- */
@@ -650,15 +703,31 @@ void hw_ui_process_input(hw_ui_t *ui,
         }
     }
 
-    /* White keys 1..15 (F3..F5): momentary VJ effects/stingers (16th white key G5 ignored, no repeats) */
+    /* White keys 1..15 (F3..F5): momentary VJ effects, or EDIT + White Key to latch/unlatch hands-free */
     for (uint8_t s = 0; s < FM1_FX_KEYS_COUNT; s++) {
         uint32_t bit = 1u << k_fx_white_keys[s];
+        uint16_t sbit = (uint16_t)(1u << s);
         if (key_pressed & bit) {
-            ui->stinger_mask |= (uint16_t)(1u << s);
-            emit_ctrl(ui, VIZ_CTRL_STINGER, s, 1, 0);
+            if (edit_held) {
+                ui->latched_stingers ^= sbit;
+                ui->stinger_mask = (uint16_t)(ui->momentary_stingers | ui->latched_stingers);
+                bool on = (ui->latched_stingers & sbit) != 0;
+                emit_ctrl(ui, VIZ_CTRL_STINGER, s, on ? 1 : 0, 0);
+                char sub[24];
+                snprintf(sub, sizeof(sub), "%s %s", k_stinger_names[s], on ? "ON" : "OFF");
+                hw_ui_show_toast(ui, "FX LATCH", sub, now_ms);
+            } else {
+                ui->momentary_stingers |= sbit;
+                ui->stinger_mask = (uint16_t)(ui->momentary_stingers | ui->latched_stingers);
+                emit_ctrl(ui, VIZ_CTRL_STINGER, s, 1, 0);
+            }
         } else if (key_released & bit) {
-            ui->stinger_mask &= (uint16_t)~(1u << s);
-            emit_ctrl(ui, VIZ_CTRL_STINGER, s, 0, 0);
+            ui->momentary_stingers &= (uint16_t)~sbit;
+            uint16_t next_mask = (uint16_t)(ui->momentary_stingers | ui->latched_stingers);
+            if (next_mask != ui->stinger_mask) {
+                ui->stinger_mask = next_mask;
+                emit_ctrl(ui, VIZ_CTRL_STINGER, s, 0, 0);
+            }
         }
     }
 
@@ -720,10 +789,14 @@ void hw_ui_tick(hw_ui_t *ui,
             !(frame->flags & VIZ_FLAG_FREEZE) && ui->auto_rand_mode != VIZ_AUTO_OFF) {
             uint32_t beats_per_cycle = (uint32_t)(gcfg->auto_cycle_bars ? gcfg->auto_cycle_bars : 4u) * 4u;
             if (ui->beat_count % beats_per_cycle == 0) {
-                ui->rng_state ^= now_ms ^ (ui->beat_count * 2654435761u);
-                if (ui->auto_rand_mode & VIZ_AUTO_PRESETS) hw_randomize_preset(ui, frame);
-                if (ui->auto_rand_mode & VIZ_AUTO_OPTIONS) hw_randomize_options(ui, frame);
-                if (ui->auto_rand_mode & VIZ_AUTO_COLORS)  hw_randomize_colors(ui, frame);
+                if (ui->scene_bank > 0u && hw_step_bank2_setlist(ui, frame, now_ms)) {
+                    /* Bank 2 Setlist mode stepped cleanly to next saved preset */
+                } else {
+                    ui->rng_state ^= now_ms ^ (ui->beat_count * 2654435761u);
+                    if (ui->auto_rand_mode & VIZ_AUTO_PRESETS) hw_randomize_preset(ui, frame);
+                    if (ui->auto_rand_mode & VIZ_AUTO_OPTIONS) hw_randomize_options(ui, frame);
+                    if (ui->auto_rand_mode & VIZ_AUTO_COLORS)  hw_randomize_colors(ui, frame);
+                }
             }
         }
     }
