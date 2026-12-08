@@ -57,7 +57,7 @@ The 240×240 screen opens with a 2-second animated **VizardFM** boot splash (pre
 
 ### 27 Backlit Keys (`F3–G5`)
 * **Black Keys 1–10 (`F#3–D#5`):** Direct 1-press preset/scene select (`1–10`, active black key stays brightly lit; 11th black key `F#5` unused; use `OCT−`/`OCT+` to switch Bank 1 scenes / Bank 2 flash presets).
-* **White Keys 1–15 (`F3–F5`):** Momentary **VJ Effects & Stingers** (active while held; 16th white key `G5` unused):
+* **White Keys 1–15 (`F3–F5`):** Momentary **VJ Effects & Stingers** (active while held; **Hold `EDIT` + White Key** latches/unlatches hands-free, **`EDIT + HOME`** clears all latched FX; 16th white key `G5` unused):
   1. `F3`: Color Invert
   2. `G3`: Phosphor Flash
   3. `A3`: Radial Zoom Burst
@@ -107,7 +107,7 @@ Every layer in **Horizon World** (Scene 7 — native on FM-1 standalone & full-r
 * **`K4` Sky & Weather (`25–100 Hz`):** `None` / Sun & Clouds / Rainy Night / Deep Space / Fireworks / Snowy Sky / **Alien Ship** *(underside of giant mothership + tractor beam)* / **Tornado Eye** *(inside swirling funnel)* / **Bubbles**
 * **`K5` Audio Visualizer:** `None` / Spectrum Bars / Waveform / 3D Spectral Mesh / Lissajous Vectorscope / Radial Halo / 3D Frequency Tunnel / Phosphor Waterfall / **Liquid Mesh** *(3D water mesh rippled by falling droplets)*
 * **`K6–K8`:** Scroll Speed (`25%–200%`), Landscape Opacity (`0%–100%`), and **Camera Zoom** (`50%–200%`, centered at `100%`; `ALGORITHM` selects from all **28 global color palettes**, and `FX` toggles CRT scanlines).
-* **Auto-Randomize & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle all 8 combinations of **Presets**, **Options**, and **Colors** (`Off`, `Presets`, `Options`, `Presets+Opts`, `Colors`, `Presets+Colors`, `Opts+Colors`, `All`), or pick directly from the **Auto** mode and **Timer** (`2–16 bars` or `3s–30s`) dropdowns in the BBS deck header. For instant one-shot randomization, press **`;`** (`EDIT + SEQ`) for **Rand Opts**, **`'`** (`EDIT + PLAY`) for **Rand Preset**, or **`\`** (`EDIT + REC`) for **Rand Colors**.
+* **Auto-Randomize, Setlist & Instant Randomizers:** Press **`SEQ`** (`B` in BBS) on any scene to cycle all 8 combinations of **Presets**, **Options**, and **Colors** (`Off`, `Presets`, `Options`, `Presets+Opts`, `Colors`, `Presets+Colors`, `Opts+Colors`, `All`), or switch to **Bank 2 (`OCT+`)** with `SEQ` active to step sequentially through saved presets as a beat-synced **Setlist** (tap **`SEL`** / **`/`** to advance early). For instant one-shot randomization, press **`;`** (`EDIT + SEQ`) for **Rand Opts**, **`'`** (`EDIT + PLAY`) for **Rand Preset**, or **`\`** (`EDIT + REC`) for **Rand Colors**. Saving any preset with **`SAVE`** also pins it as your **Boot-to-Saved-Look** preset.
 * **Factory Presets (Bank 2 `OCT+` keys `1–6` & BBS Preset panel):** *Outrun Cruise*, *Rainy Groove*, *Dirtbike Snow*, *Neon Motorbike*, *Coastal Drift*, and *Pure Horizon* (pre-seeded into empty flash slots 0–5 without overwriting your saved patches).
 
 ### Zenith World Layers, Special Actions & Factory Presets
@@ -143,7 +143,8 @@ BBS runs directly in your browser (served gzipped from FM-1 B's flash with zero 
 * **Test Synth:** Built-in 8-bar evolving 120 BPM FM groove (kick, snare, hats, bass, bell arp & chords) so you can audition scenes, presets, and MP4 recording with zero external gear (local playback starts **ON**).
 * **Monitor (`ON` / `OFF`):** Toggle local speaker playback inside BBS for any source (for example, mute **Test Synth** for silent visual testing, or enable monitoring to listen to a USB FM-1 directly through your computer).
 
-### Graphics-Only Mode & Waveform Monitor
+### Graphics-Only Mode, Stage Window & Waveform Monitor
+* Click **Stage Window** in the top bar to open a zero-chrome 60 fps pop-out projector window (drag to a 2nd display / projector and double-click for fullscreen while keeping controls on your main screen).
 * Press **`O`**, click **Graphics Only [O]**, or press **`HOME`** on FM-1 (B) to hide all floating HUD panels for clean projection or screen capture.
 * **To restore the UI:** press **`O`**, press **`Esc`**, press **`HOME`** on FM-1 (B), or **double-click / double-tap** the canvas.
 * The **Waveform** section (between **Recording** and **Authoring**) displays live time-domain audio colored by peak level (**green** nominal, **amber** `-12 dBFS` to `-3 dBFS`, **red** clipping) and a dashed yellow **Auto-Record trigger threshold line** (toggleable via **Show**).

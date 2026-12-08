@@ -381,6 +381,7 @@ assert.ok(html.includes('MediaRecorder') && html.includes('isConfigSupported'), 
 assert.ok(html.includes('effRmsDb'), 'Missing unified FM-1/local RMS dB for Auto-Rec');
 assert.ok(html.includes('id="btn-connect-ble"') && html.includes(BLE_MIDI_SVC), 'Missing Web Bluetooth BLE-MIDI button or service UUID');
 assert.ok(html.includes('id="btn-rand-all"') && html.includes('id="btn-share-look"'), 'Missing Rand All or Copy Look buttons in BBS');
+assert.ok(html.includes('id="btn-stage-pop"') && html.includes('v1.0.0'), 'Missing Stage Window button or v1.0.0 stamp in BBS');
 const lh = encodeLookHash({ sceneId: 6, paletteId: 20, params: [38, 38, 42, 42, 100, 128, 216, 128], flags: 3 });
 assert.equal(lh, '#v=6.20.38.38.42.42.100.128.216.128.3');
 assert.deepEqual(decodeLookHash(lh), { sceneId: 6, paletteId: 20, params: [38, 38, 42, 42, 100, 128, 216, 128], flags: 3 });
@@ -416,6 +417,7 @@ new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!
       addEventListener() {}, removeEventListener() {}, appendChild(c) { return c; },
       querySelectorAll() { return []; }, querySelector() { return mkEl(); },
       getContext(t) { return t === '2d' ? mkCtx() : null; },
+      captureStream() { return { getVideoTracks() { return []; } }; },
       getBoundingClientRect() { return { left: 0, top: 0, width: 220, height: 48 }; },
       click() { if (this.onclick) this.onclick({ target: this }); },
       blur() {},
@@ -424,6 +426,15 @@ new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!
   const win = {
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, isSecureContext: true,
     addEventListener() {}, removeEventListener() {},
+    open() {
+      const vid = mkEl('video');
+      return {
+        closed: false,
+        close() { this.closed = true; },
+        addEventListener() {},
+        document: { open() {}, write() {}, close() {}, querySelector() { return vid; }, addEventListener() {} },
+      };
+    },
     requestAnimationFrame(cb) { rafCb = cb; return 1; },
     location: { pathname: '/playground/', hostname: 'vizardfm.com', protocol: 'https:', search: '', hash: '', href: 'https://vizardfm.com/playground/' },
     history: { replaceState() {} },
@@ -452,6 +463,16 @@ new Function(m[1]); // Throws SyntaxError if bundler broke JS syntax!
   }
   els.get('btn-rand-all')?.click();
   els.get('btn-share-look')?.click();
+  // Verify Stage Window open/close, Bank 2 Setlist stepping + EDIT stinger latch & clear in VM
+  els.get('btn-stage-pop')?.click();
+  assert.ok(els.get('btn-stage-pop')?.classList.contains('active'), 'Stage Window button should activate');
+  els.get('btn-stage-pop')?.click();
+  assert.ok(!els.get('btn-stage-pop')?.classList.contains('active'), 'Stage Window button should deactivate on close');
+  els.get('btn-oct-plus')?.click();
+  els.get('btn-seq')?.click();
+  els.get('btn-rand-all')?.click();
+  els.get('btn-edit')?.click();
+  els.get('btn-home')?.click();
   if (rafCb) { const cb = rafCb; rafCb = null; cb(2000); }
 }
 

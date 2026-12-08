@@ -36,6 +36,9 @@ const state = {
   params: [128, 128, 96, 160, 128, 128, 64, 128],
   flags: VIZ_FLAG.FX_TRAILS | VIZ_FLAG.BEAT_PUNCH,
   stingers: 0,
+  momentaryStingers: 0,
+  latchedStingers: 0,
+  remoteStingers: 0,
   masterGain: 128,
   bpm: 120,
   knobPage: 0,      // 0 = K1-K4, 1 = K5-K8 (SELECT encoder)
@@ -79,6 +82,8 @@ let beatCount = 0;
 let autoRandTimerUnit = 'bars'; // 'bars' | 'sec'
 let autoRandIntervalSec = 5;
 let lastAutoRandMs = 0;
+let setlistIdx = -1;
+let stageWin = null;
 let autoBpmEnabled = true;
 const AUTO_RAND_LABELS = ['OFF', 'PRESETS', 'OPTIONS', 'P+O', 'COLORS', 'P+C', 'O+C', 'ALL'];
 const AUTO_RAND_FULL_LABELS = ['Off', 'Presets', 'Options', 'Presets + Options', 'Colors', 'Presets + Colors', 'Options + Colors', 'All (Presets + Options + Colors)'];
@@ -109,7 +114,7 @@ const transport = new Fm1Transport((evt) => {
       state.flags = evt.val; syncUiFromState();
       break;
     case CTRL_SUBTYPE.STINGER:
-      setStinger(evt.id, !!evt.val);
+      setStinger(evt.id, !!evt.val, 'remote');
       break;
     case CTRL_SUBTYPE.MASTER_GAIN:
       state.masterGain = evt.val; syncUiFromState();
@@ -336,12 +341,92 @@ function setPalette(idx) {
   syncUiFromState();
 }
 
-function setStinger(idx, on) {
-  if (idx < 0 || idx >= STINGER_DEFS.length) return;
-  if (on) state.stingers |= (1 << idx);
-  else state.stingers &= ~(1 << idx);
+function syncStingerBtn(idx) {
+  const mask = 1 << idx;
+  const active = !!(state.stingers & mask);
+  const latched = !!(state.latchedStingers & mask);
   const btn = $(`stinger-${idx}`);
-  if (btn) btn.classList.toggle('active', !!on);
+  if (btn) {
+    btn.classList.toggle('active', active);
+    btn.classList.toggle('amber', latched);
+  }
+}
+
+function setStinger(idx, on, mode = 'momentary') {
+  if (idx < 0 || idx >= STINGER_DEFS.length) return;
+  const bit = 1 << idx;
+  if (mode === 'remote') {
+    if (on) state.remoteStingers |= bit;
+    else state.remoteStingers &= ~bit;
+  } else {
+    if (on) state.momentaryStingers |= bit;
+    else state.momentaryStingers &= ~bit;
+  }
+  state.stingers = state.momentaryStingers | state.latchedStingers | state.remoteStingers;
+  syncStingerBtn(idx);
+}
+
+function toggleStingerLatch(idx) {
+  if (idx < 0 || idx >= STINGER_DEFS.length) return;
+  const bit = 1 << idx;
+  state.latchedStingers ^= bit;
+  state.stingers = state.momentaryStingers | state.latchedStingers | state.remoteStingers;
+  syncStingerBtn(idx);
+  const on = !!(state.latchedStingers & bit);
+  showToast(`FX Latch: ${STINGER_DEFS[idx].name} ${on ? 'ON' : 'OFF'}`, 1300);
+}
+
+function clearLatchedStingers() {
+  state.latchedStingers = 0;
+  state.stingers = state.momentaryStingers | state.remoteStingers;
+  for (let i = 0; i < STINGER_DEFS.length; i++) syncStingerBtn(i);
+  showToast('FX Latch: Cleared all', 1300);
+}
+
+function stepBank2Setlist(quiet = false) {
+  if (!ALL_FACTORY_PRESETS.length) return;
+  setlistIdx = (setlistIdx + 1) % ALL_FACTORY_PRESETS.length;
+  const fp = ALL_FACTORY_PRESETS[setlistIdx];
+  loadFactoryPreset(fp, true);
+  if (!quiet) showToast(`Setlist ${setlistIdx + 1}/${ALL_FACTORY_PRESETS.length}: ${fp.name}`, 1500);
+}
+
+function toggleStageWindow() {
+  const btn = $('btn-stage-pop');
+  if (stageWin && !stageWin.closed) {
+    stageWin.close();
+    stageWin = null;
+    btn?.classList.remove('active');
+    return;
+  }
+  const canvas = $('viz-canvas');
+  if (!canvas?.captureStream) {
+    showToast('Stage Window requires Canvas captureStream support', 2400);
+    return;
+  }
+  const win = window.open('', 'vizardfm_stage', 'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no');
+  if (!win) {
+    showToast('Pop-up blocked — allow pop-ups to open Stage Window', 2600);
+    return;
+  }
+  stageWin = win;
+  const doc = win.document;
+  doc.open();
+  doc.write('<!doctype html><title>VizardFM Stage Output</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100vw;height:100vh;object-fit:contain;display:block;background:#000}</style><video autoplay muted playsinline></video>');
+  doc.close();
+  const vid = doc.querySelector('video');
+  vid.srcObject = canvas.captureStream(60);
+  vid.play?.().catch(() => {});
+  doc.addEventListener('dblclick', () => {
+    if (doc.fullscreenElement) doc.exitFullscreen?.();
+    else vid.requestFullscreen?.();
+  });
+  win.addEventListener('beforeunload', () => {
+    if (stageWin === win) stageWin = null;
+    btn?.classList.remove('active');
+  });
+  btn?.classList.add('active');
+  showToast('Stage Window open — drag to projector & double-click for Fullscreen', 2600);
 }
 
 function handleTapTempo() {
@@ -506,7 +591,7 @@ function syncUiFromState() {
   const bpmEl = $('bpm-pill');
   bpmEl.textContent = `${state.bpm} BPM · ${autoBpmEnabled ? (audio.bpmLocked ? 'AUTO*' : 'AUTO') : 'MAN'}`;
   bpmEl.classList.toggle('ok', autoBpmEnabled && audio.bpmLocked);
-  $('bank-pill').textContent = `BANK ${state.sceneBank + 1}`;
+  $('bank-pill').textContent = (state.sceneBank === 1 && (state.flags & VIZ_FLAG.SEQ_AUTO)) ? 'BANK 2 · SETLIST' : `BANK ${state.sceneBank + 1}`;
 
   renderKnobsDeck();
 
@@ -648,8 +733,12 @@ function initUi() {
     b.title = `Scene ${i + 1}: ${name} [${keyLbl}]`;
     b.innerHTML = `${i + 1} ${name.split(' ')[0]} <kbd>${keyLbl}</kbd>`;
     b.onclick = () => {
-      if (state.sceneBank === 1 && i < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[i]);
-      else setScene(i);
+      if (state.sceneBank === 1 && i < ALL_FACTORY_PRESETS.length) {
+        setlistIdx = i;
+        loadFactoryPreset(ALL_FACTORY_PRESETS[i]);
+      } else {
+        setScene(i);
+      }
     };
     sceneKeysRow.appendChild(b);
   });
@@ -674,10 +763,11 @@ function initUi() {
     const b = document.createElement('button');
     b.id = `stinger-${idx}`;
     b.className = 'key-btn stinger';
-    b.title = `${st.note} — ${st.name} (hold [${st.key}])`;
+    b.title = `${st.note} — ${st.name} (hold [${st.key}], Shift/EDIT+${st.key} to latch)`;
     b.innerHTML = `${st.name} <kbd>${st.key}</kbd>`;
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (isEditActive()) { toggleStingerLatch(idx); return; }
       b.setPointerCapture?.(e.pointerId);
       setStinger(idx, true);
     });
@@ -760,7 +850,10 @@ function initUi() {
     showToast(ok ? `Saved Preset Slot ${+$('preset-slot').value + 1} to FM-1 Flash` : 'Preset ready — connect WS/WebMIDI or open Preset Designer', 2000);
     if (!ok) $('modal-preset').classList.remove('hidden');
   };
-  $('btn-home').onclick = () => toggleGraphicsOnly();
+  $('btn-home').onclick = () => {
+    if (isEditActive()) clearLatchedStingers();
+    else toggleGraphicsOnly();
+  };
   const refreshWifiModal = async () => {
     const infoEl = $('wifi-saved-info');
     if (transport.mode === 'BLE' || transport.mode === 'WEBMIDI') {
@@ -800,7 +893,10 @@ function initUi() {
     } catch {}
   };
   const savePrefs = () => { clearTimeout(prefsTimer); prefsTimer = setTimeout(writePrefsNow, 250); };
-  window.addEventListener('beforeunload', writePrefsNow);
+  window.addEventListener('beforeunload', () => {
+    writePrefsNow();
+    if (stageWin && !stageWin.closed) stageWin.close();
+  });
 
   $('btn-keys-toggle').onclick = () => {
     const hidden = $('keys-panel').classList.toggle('hidden');
@@ -808,6 +904,12 @@ function initUi() {
     savePrefs();
   };
   $('btn-rand-all').onclick = () => {
+    if (!isEditActive() && state.sceneBank === 1 && (state.flags & VIZ_FLAG.SEQ_AUTO)) {
+      stepBank2Setlist(false);
+      beatCount = 0; lastBeatMs = lastAutoRandMs = performance.now();
+      savePrefs();
+      return;
+    }
     const mask = isEditActive() ? 6 : (state.autoRandMode || 7);
     if (mask & 1) randomizePresetOrScene(true);
     if (mask & 2) randomizeCurrentOptions(true);
@@ -854,6 +956,7 @@ function initUi() {
   $('btn-wifi-open').onclick = openWifiModal;
   if ($('btn-wifi-refresh')) $('btn-wifi-refresh').onclick = refreshWifiModal;
   $('btn-graphics').onclick = () => toggleGraphicsOnly();
+  if ($('btn-stage-pop')) $('btn-stage-pop').onclick = () => toggleStageWindow();
 
   // Recording section
   $('btn-arm').onclick = () => {
@@ -1014,7 +1117,10 @@ function initUi() {
 
     const k = e.key.toLowerCase();
     if (stingerKeyMap.has(k)) {
-      if (!e.repeat) setStinger(stingerKeyMap.get(k), true);
+      if (!e.repeat) {
+        if (isEditActive()) toggleStingerLatch(stingerKeyMap.get(k));
+        else setStinger(stingerKeyMap.get(k), true);
+      }
       return;
     }
     if (e.repeat && k !== '-' && k !== '=') return;
@@ -1022,8 +1128,10 @@ function initUi() {
     if ((k >= '1' && k <= '9') || k === '0') {
       const idx = k === '0' ? 9 : Number(k) - 1;
       if (idx < SCENE_NAMES.length) {
-        if (state.sceneBank === 1 && idx < ALL_FACTORY_PRESETS.length) loadFactoryPreset(ALL_FACTORY_PRESETS[idx]);
-        else setScene(idx);
+        if (state.sceneBank === 1 && idx < ALL_FACTORY_PRESETS.length) {
+          setlistIdx = idx;
+          loadFactoryPreset(ALL_FACTORY_PRESETS[idx]);
+        } else setScene(idx);
       }
     }
     else if (e.key === '[') { setScene(state.sceneId - 1); }
@@ -1042,7 +1150,7 @@ function initUi() {
     else if (k === 'n') { $('btn-tap').click(); }
     else if (k === 'm') { $('btn-edit').click(); }
     else if (k === 'k') { $('btn-save').click(); }
-    else if (k === 'o') { toggleGraphicsOnly(); }
+    else if (k === 'o') { if (isEditActive()) clearLatchedStingers(); else toggleGraphicsOnly(); }
     else if (k === 'l') { $('btn-glo').click(); }
     else if (e.key === '/') { e.preventDefault(); $('btn-rand-all').click(); }
     else if (e.key === ';') { $('btn-rand-opts').click(); }
@@ -1066,7 +1174,7 @@ function initUi() {
 
   window.addEventListener('blur', () => {
     if (state.shiftHeld) { state.shiftHeld = false; syncUiFromState(); }
-    if (state.stingers) {
+    if (state.momentaryStingers) {
       for (let i = 0; i < STINGER_DEFS.length; i++) setStinger(i, false);
     }
   });
@@ -1177,6 +1285,10 @@ function frameLoop(nowMs) {
   const triggerAutoRand = () => {
     if (lastAutoRandMs && (nowMs - lastAutoRandMs) < 900) return; // Guard against consecutive double-triggers
     lastAutoRandMs = nowMs;
+    if (state.sceneBank === 1 && ALL_FACTORY_PRESETS.length > 0) {
+      stepBank2Setlist(false);
+      return;
+    }
     const mode = state.autoRandMode || 1;
     if (mode & 1) randomizePresetOrScene(true);
     if (mode & 2) randomizeCurrentOptions(true);
